@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.ArrowRight
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -296,7 +298,7 @@ fun RedactionScreen(documentId: String, onBack: () -> Unit, modifier: Modifier =
                         )
                     }
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { vm.goToPage(state.pageIndex - 1) }, enabled = state.pageIndex > 0) { Icon(Icons.Outlined.ChevronLeft, contentDescription = str("Previous page")) }
+                        IconButton(onClick = { vm.goToPage(state.pageIndex - 1) }, enabled = state.pageIndex > 0) { Icon(Icons.AutoMirrored.Outlined.ArrowLeft, contentDescription = str("Previous page")) }
                         Text(str("Page %1\$d of %2\$d", state.pageIndex + 1, state.pageCount.coerceAtLeast(1)), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                         TextButton(onClick = { vm.undoRegion() }, enabled = currentRegions.isNotEmpty()) {
                             Icon(Icons.Outlined.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -308,7 +310,7 @@ fun RedactionScreen(documentId: String, onBack: () -> Unit, modifier: Modifier =
                             Spacer(Modifier.width(4.dp))
                             Text(str("Clear"))
                         }
-                        IconButton(onClick = { vm.goToPage(state.pageIndex + 1) }, enabled = state.pageIndex < state.pageCount - 1) { Icon(Icons.Outlined.ChevronRight, contentDescription = str("Next page")) }
+                        IconButton(onClick = { vm.goToPage(state.pageIndex + 1) }, enabled = state.pageIndex < state.pageCount - 1) { Icon(Icons.AutoMirrored.Outlined.ArrowRight, contentDescription = str("Next page")) }
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp)) {
                         val bitmap = state.pageBitmap
@@ -378,7 +380,7 @@ fun RedactionScreen(documentId: String, onBack: () -> Unit, modifier: Modifier =
                         }
                     }
                     Text(
-                        str("Drag over the page to mark areas to redact. $totalRegions area(s) marked."),
+                        str("Drag over the page to mark areas to redact. %1\$d area(s) marked.", totalRegions),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),

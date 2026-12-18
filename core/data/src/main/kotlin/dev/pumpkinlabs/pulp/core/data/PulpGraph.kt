@@ -16,6 +16,9 @@ import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfiumEngine
 import dev.pumpkinlabs.pulp.core.pdf.ocr.OcrEngine
 import dev.pumpkinlabs.pulp.core.pdf.ocr.TesseractOcrEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Manual dependency container. Pulp is intentionally small enough not to need a DI framework;
@@ -24,6 +27,8 @@ import dev.pumpkinlabs.pulp.core.pdf.ocr.TesseractOcrEngine
 class PulpGraph private constructor(context: Context) {
     val appContext: Context = context.applicationContext
     val appVersion: String = APP_VERSION
+    /** Process-wide IO scope for cleanup work that must outlive a cleared ViewModel/activity. */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val database: PulpDatabase = PulpDatabase.create(appContext)
     val settings: SettingsRepository = SettingsRepository(appContext)
     val pdfEngine: PdfEngine = PdfiumEngine(appContext)
@@ -39,7 +44,7 @@ class PulpGraph private constructor(context: Context) {
     val exports: ExportRepository = ExportRepository(appContext, this)
 
     companion object {
-        const val APP_VERSION = "0.1.0-alpha.2"
+        const val APP_VERSION = "0.2.0-alpha.1"
         @Volatile
         private var instance: PulpGraph? = null
 

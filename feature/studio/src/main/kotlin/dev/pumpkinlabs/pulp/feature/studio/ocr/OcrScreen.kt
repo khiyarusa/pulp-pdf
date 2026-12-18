@@ -69,13 +69,14 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
     val app = remember(context) { context.applicationContext as android.app.Application }
     val vm: OcrViewModel = viewModel(key = "ocr-$documentId", factory = OcrViewModel.factory(app, documentId))
     val state by vm.state.collectAsStateWithLifecycle()
+    val strings = dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings.current
     val snackbar = remember { SnackbarHostState() }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
         if (uri != null) vm.exportSearchable(uri)
     }
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(strings.format(it))
             vm.clearNotice()
         }
     }
@@ -98,8 +99,10 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
             when {
                 state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 state.passwordRequired -> UnlockOcr(state, vm::submitPassword)
-                state.error != null -> EmptyState(Icons.Outlined.DocumentScanner, str("This document could not be opened"), state.error ?: "", modifier = Modifier.fillMaxSize())
-                else -> Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                state.error != null -> EmptyState(Icons.Outlined.DocumentScanner, str("This document could not be opened"), state.error ?: "", modifier = Modifier.fillMaxSize())                else -> {
+                    var startText by remember(state.pageStart) { mutableStateOf(state.pageStart.toString()) }
+                    var endText by remember(state.pageEnd) { mutableStateOf(state.pageEnd.toString()) }
+                    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Surface(shape = RoundedCornerShape(18.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(str("Offline OCR"), style = MaterialTheme.typography.titleMedium)
@@ -116,15 +119,21 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
-                                    value = state.pageStart.toString(),
-                                    onValueChange = { vm.setPageStart(it.filter { c -> c.isDigit() }.take(6).toIntOrNull() ?: 1) },
+                                    value = startText,
+                                    onValueChange = { raw ->
+                                        startText = raw.filter { c -> c.isDigit() }.take(6)
+                                        startText.toIntOrNull()?.let { vm.setPageStart(it) }
+                                    },
                                     label = { Text(str("From page")) }, singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
                                 )
                                 OutlinedTextField(
-                                    value = state.pageEnd.toString(),
-                                    onValueChange = { vm.setPageEnd(it.filter { c -> c.isDigit() }.take(6).toIntOrNull() ?: 1) },
+                                    value = endText,
+                                    onValueChange = { raw ->
+                                        endText = raw.filter { c -> c.isDigit() }.take(6)
+                                        endText.toIntOrNull()?.let { vm.setPageEnd(it) }
+                                    },
                                     label = { Text(str("To page")) }, singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
@@ -196,6 +205,7 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                         }
                     }
                     Spacer(Modifier.height(20.dp))
+                }
                 }
             }
         }

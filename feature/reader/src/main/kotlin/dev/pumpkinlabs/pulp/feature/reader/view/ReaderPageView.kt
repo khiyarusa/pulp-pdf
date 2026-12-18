@@ -6,13 +6,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.AttributeSet
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
-import androidx.core.content.ContextCompat
 import dev.pumpkinlabs.pulp.core.common.model.FitMode
 import dev.pumpkinlabs.pulp.core.common.model.PageBox
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
@@ -21,8 +22,11 @@ import dev.pumpkinlabs.pulp.core.common.model.PdfLinkInfo
 import dev.pumpkinlabs.pulp.core.common.model.ReaderLayoutMode
 import dev.pumpkinlabs.pulp.core.common.model.ReaderPreferences
 import dev.pumpkinlabs.pulp.core.common.reader.PageCoordinateMapper
+import dev.pumpkinlabs.pulp.core.common.reader.PageSlot
 import dev.pumpkinlabs.pulp.core.common.reader.ReaderLayout
 import dev.pumpkinlabs.pulp.core.common.reader.ReaderLayoutEngine
+import dev.pumpkinlabs.pulp.core.common.reader.RenderTier
+import dev.pumpkinlabs.pulp.core.common.reader.ViewportMath
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
 import dev.pumpkinlabs.pulp.feature.reader.render.PageRenderManager
 import kotlin.math.abs
@@ -32,6 +36,9 @@ import kotlin.math.roundToInt
 /**
  * Purpose-built PDF reading surface. PDF pages are rendered to bitmaps off the main thread and
  * drawn directly on a hardware-accelerated Canvas, never as Compose UI elements.
+ *
+ * Rendering is resolution-independent: the view always draws the best cached preview/full bitmap
+ * while sharper buckets or visible tiles render asynchronously, so zooming never blanks a page.
  */
 class ReaderPageView @JvmOverloads constructor(
     context: Context,
@@ -60,9 +67,25 @@ class ReaderPageView @JvmOverloads constructor(
     private var hasPendingPosition: Boolean = false
     private var flingActive: Boolean = false
     private var sizeReady: Boolean = false
+    private var renderReleased: Boolean = false
+    private var scaleGestureActive: Boolean = false
+    private var suppressSnapOnce: Boolean = false
+    private var ignoreFlingUntilUp: Boolean = false
+
+    private var lastReportAt: Long = 0L
+    private var lastReportedPage: Int = -1
+    private var lastReportedFraction: Float = -1f
+
+    /**
+     * When false, navigation touches are ignored. The reader sets this to false in annotation,
+     * selection, presentation and text-selection modes so an overlay owns the full gesture stream.
+     */
+    var acceptInput: Boolean = true
+
+    /** Invoked synchronously whenever scroll, zoom, rotation or layout geometry changes. */
+    var onGeometryChanged: (() -> Unit)? = null
 
     var linksByPage: Map<Int, List<PdfLinkInfo>> = emptyMap()
-        set(value) { field = value }
 
     var searchHighlightPage: Int = -1
     var searchHighlightRects: List<PageBox> = emptyList()
@@ -85,14 +108,16 @@ class ReaderPageView @JvmOverloads constructor(
     }
     private val baseRect = RectF()
 
+    private val paddingPx: Float get() = 20f * density
+    private val gapPx: Float get() = 16f * density
+
     init {
         isFocusable = true
         isClickable = true
         contentDescription = "PDF reader"
         gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
             override fun onDown(e: MotionEvent): Boolean {
-                scroller.forceFinished(true)
-                flingActive = false
+                stopAnimations()
                 return true
             }
 
@@ -104,18 +129,19 @@ class ReaderPageView @JvmOverloads constructor(
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 val target = if (zoom > 1.08f) 1f else 2.5f
+                suppressSnapOnce = true
                 setZoomAnchored(target, e.x, e.y)
                 return true
             }
 
             override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-                if (scaleDetector.isInProgress) return false
+                if (scaleDetector.isInProgress || scaleGestureActive) return false
                 scrollByContent(distanceX, distanceY)
                 return true
             }
 
             override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-                if (scaleDetector.isInProgress) return false
+                if (scaleDetector.isInProgress || scaleGestureActive || ignoreFlingUntilUp) return false
                 val l = readerLayout ?: return false
                 val maxX = max(0f, l.contentWidth - width).roundToInt()
                 val maxY = max(0f, l.contentHeight - height).roundToInt()
@@ -128,11 +154,24 @@ class ReaderPageView @JvmOverloads constructor(
         })
         gestureDetector.setIsLongpressEnabled(false)
         scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean = true
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                val target = (zoom * detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
-                if (abs(target - zoom) > 0.0005f) setZoomAnchored(target, detector.focusX, detector.focusY, fromGesture = true)
+            override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+                stopAnimations()
+                scaleGestureActive = true
+                ignoreFlingUntilUp = true
                 return true
+            }
+
+            override fun onScale(detector: ScaleGestureDetector): Boolean {
+                if (detector.scaleFactor == 1f || !detector.scaleFactor.isFinite()) return true
+                val target = (zoom * detector.scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                if (abs(target - zoom) > 0.0005f) {
+                    setZoomAnchored(target, detector.focusX, detector.focusY, fromGesture = true)
+                }
+                return true
+            }
+
+            override fun onScaleEnd(detector: ScaleGestureDetector) {
+                scaleGestureActive = false
             }
         })
     }
@@ -149,13 +188,16 @@ class ReaderPageView @JvmOverloads constructor(
         pendingStartPage = startPage.coerceIn(0, (sizes.size - 1).coerceAtLeast(0))
         pendingStartFraction = startFraction.coerceIn(0f, 1f)
         hasPendingPosition = true
-        renderManager.load(newSession) { invalidate() }
+        stopAnimations()
+        renderManager.load(newSession) { invalidateViews(forceReport = false) }
+        renderReleased = false
         if (sizeReady) {
             rebuildLayout()
             restorePendingPosition()
-            reportViewport()
+            invalidateViews(forceReport = true)
+        } else {
+            invalidateViews(forceReport = false)
         }
-        invalidate()
     }
 
     fun detachDocument() {
@@ -164,12 +206,13 @@ class ReaderPageView @JvmOverloads constructor(
         readerLayout = null
         hasPendingPosition = false
         renderManager.load(null) { }
-        invalidate()
+        invalidateViews(forceReport = false)
     }
 
     fun applyPreferences(newPrefs: ReaderPreferences, isRtl: Boolean, background: Int) {
         val layoutChanged = newPrefs.layoutMode != prefs.layoutMode || newPrefs.fitMode != prefs.fitMode
         val rtlChanged = isRtl != rtl
+        val backgroundChanged = background != backgroundArgb
         prefs = newPrefs
         rtl = isRtl
         backgroundArgb = background
@@ -177,23 +220,25 @@ class ReaderPageView @JvmOverloads constructor(
             if (sizeReady && pageSizes.isNotEmpty()) {
                 val page = currentPage()
                 val fraction = currentFraction()
+                stopAnimations()
                 rebuildLayout()
                 scrollToPageFraction(page, fraction, smooth = false)
-                reportViewport()
+                invalidateViews(forceReport = true)
             }
+        } else if (backgroundChanged) {
+            invalidateViews(forceReport = false)
         }
-        invalidate()
     }
 
     fun rotateClockwise() {
         if (!sizeReady || pageSizes.isEmpty()) return
         val page = currentPage()
         val fraction = currentFraction()
+        stopAnimations()
         rotationSteps = (rotationSteps + 1) % 4
         rebuildLayout()
         scrollToPageFraction(page, fraction, smooth = false)
-        reportViewport()
-        invalidate()
+        invalidateViews(forceReport = true)
     }
 
     fun goToPage(pageIndex: Int, fraction: Float = 0f) {
@@ -204,9 +249,9 @@ class ReaderPageView @JvmOverloads constructor(
             return
         }
         val page = pageIndex.coerceIn(0, (l.pageCount - 1).coerceAtLeast(0))
+        stopAnimations()
         scrollToPageFraction(page, fraction, smooth = prefs.pageTransition == PageTransition.SLIDE, center = true)
-        reportViewport()
-        invalidate()
+        invalidateViews(forceReport = true)
     }
 
     fun nextPage() {
@@ -254,17 +299,66 @@ class ReaderPageView @JvmOverloads constructor(
     }
 
     /** Slot currently under a view-space point, falling back to the nearest visible slot. */
-    fun slotAtView(viewX: Float, viewY: Float): dev.pumpkinlabs.pulp.core.common.reader.PageSlot? {
+    fun slotAtView(viewX: Float, viewY: Float): PageSlot? {
         val l = readerLayout ?: return null
-        val cx = contentX + viewX
-        val cy = contentY + viewY
-        ReaderLayoutEngine.pageAt(l, cx, cy)?.let { return it }
-        val visible = ReaderLayoutEngine.visiblePages(l, contentX, contentY, 0f)
-        return (visible.ifEmpty { l.slots }).minByOrNull { slot ->
-            val dx = max(max(slot.rect.left - cx, 0f), cx - slot.rect.right)
-            val dy = max(max(slot.rect.top - cy, 0f), cy - slot.rect.bottom)
-            dx * dx + dy * dy
+        return ViewportMath.slotAtView(l, contentX, contentY, viewX, viewY)
+    }
+
+    /** True when a view-space point lies inside an actual page (no nearest-slot fallback). */
+    fun pageSlotAtView(viewX: Float, viewY: Float): PageSlot? {
+        val l = readerLayout ?: return null
+        return ReaderLayoutEngine.pageAt(l, contentX + viewX, contentY + viewY)
+    }
+
+    fun stopAnimations() {
+        if (!scroller.isFinished) scroller.forceFinished(true)
+        flingActive = false
+    }
+
+    /**
+     * Applies one two-finger navigation update from [AnnotationOverlayView] while drawing or
+     * selecting. Finger movement pans; span change anchors zoom at the moving focal point.
+     */
+    fun applyNavigationGesture(panDxView: Float, panDyView: Float, scaleFactor: Float, focusX: Float, focusY: Float) {
+        stopAnimations()
+        var changed = false
+        if (panDxView != 0f || panDyView != 0f) {
+            contentX = (contentX - panDxView).coerceIn(0f, maxScrollX())
+            contentY = (contentY - panDyView).coerceIn(0f, maxScrollY())
+            changed = true
         }
+        if (scaleFactor.isFinite() && abs(scaleFactor - 1f) > 0.0005f) {
+            val currentLayout = readerLayout
+            if (currentLayout != null && currentLayout.pageCount > 0) {
+                val target = (zoom * scaleFactor).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                val result = ViewportMath.zoomAnchored(
+                    currentLayout = currentLayout,
+                    currentScrollX = contentX,
+                    currentScrollY = contentY,
+                    targetZoom = target,
+                    focusViewX = focusX,
+                    focusViewY = focusY,
+                    pageSizesPt = pageSizes,
+                    mode = prefs.layoutMode,
+                    fitMode = prefs.fitMode,
+                    rotationSteps = rotationSteps,
+                    rtl = rtl,
+                    padding = paddingPx,
+                    gap = gapPx,
+                    minZoom = MIN_ZOOM,
+                    maxZoom = MAX_ZOOM,
+                )
+                if (result != null) {
+                    zoom = result.layout.zoom
+                    readerLayout = result.layout
+                    contentX = result.scrollX
+                    contentY = result.scrollY
+                    onZoomChanged?.invoke(zoom)
+                    changed = true
+                }
+            }
+        }
+        if (changed) invalidateViews(forceReport = false)
     }
 
     val layoutOrNull: ReaderLayout? get() = readerLayout
@@ -279,6 +373,22 @@ class ReaderPageView @JvmOverloads constructor(
     // Layout and scrolling
     // ---------------------------------------------------------------------------------------
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (renderReleased && session != null) {
+            renderManager.load(session) { invalidateViews(forceReport = false) }
+            renderReleased = false
+            invalidateViews(forceReport = false)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        stopAnimations()
+        renderManager.release()
+        renderReleased = true
+        super.onDetachedFromWindow()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
@@ -286,44 +396,38 @@ class ReaderPageView @JvmOverloads constructor(
         if (oldw == 0 && hasPendingPosition) {
             rebuildLayout()
             restorePendingPosition()
-            reportViewport()
+            invalidateViews(forceReport = true)
         } else if (oldw > 0 && pageSizes.isNotEmpty()) {
             val page = if (readerLayout != null) ReaderLayoutEngine.currentPage(readerLayout!!, contentX, contentY) else 0
             val frac = if (readerLayout != null) fractionAtAnchor(readerLayout!!, page) else 0f
             rebuildLayout()
             scrollToPageFraction(page, frac, smooth = false)
-            reportViewport()
+            invalidateViews(forceReport = true)
         } else {
             rebuildLayout()
+            invalidateViews(forceReport = false)
         }
-    }
-
-    override fun onDetachedFromWindow() {
-        renderManager.release()
-        super.onDetachedFromWindow()
     }
 
     private fun rebuildLayout() {
-        if (!sizeReady || width <= 0 || height <= 0 || pageSizes.isEmpty()) {
-            readerLayout = if (pageSizes.isEmpty()) null else ReaderLayoutEngine.layout(
-                pageSizes, width.coerceAtLeast(1).toFloat(), height.coerceAtLeast(1).toFloat(),
-                prefs.layoutMode, prefs.fitMode, zoom, rotationSteps, customScale = null, rtl = rtl,
-                padding = 20f * density, gap = 16f * density,
-            )
+        if (pageSizes.isEmpty()) {
+            readerLayout = null
             return
         }
+        val vw = width.coerceAtLeast(1).toFloat()
+        val vh = height.coerceAtLeast(1).toFloat()
         readerLayout = ReaderLayoutEngine.layout(
             pageSizesPt = pageSizes,
-            viewportWidth = width.toFloat(),
-            viewportHeight = height.toFloat(),
+            viewportWidth = vw,
+            viewportHeight = vh,
             mode = prefs.layoutMode,
             fitMode = prefs.fitMode,
             zoom = zoom,
             rotationSteps = rotationSteps,
             customScale = null,
             rtl = rtl,
-            padding = 20f * density,
-            gap = 16f * density,
+            padding = paddingPx,
+            gap = gapPx,
         )
         clampScroll()
     }
@@ -354,9 +458,12 @@ class ReaderPageView @JvmOverloads constructor(
     private fun scrollByContent(dx: Float, dy: Float) {
         contentX = (contentX + dx).coerceIn(0f, maxScrollX())
         contentY = (contentY + dy).coerceIn(0f, maxScrollY())
-        invalidate()
-        reportViewport()
+        invalidateViews(forceReport = false)
     }
+
+    private fun animationsEnabled(): Boolean = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0.01f
+    }.getOrDefault(true)
 
     private fun scrollToPageFraction(pageIndex: Int, fraction: Float, smooth: Boolean, center: Boolean = false) {
         val l = readerLayout ?: return
@@ -372,7 +479,6 @@ class ReaderPageView @JvmOverloads constructor(
         } else {
             targetY = slot.rect.top + fraction.coerceIn(0f, 1f) * slot.rect.height - height * FRACTION_ANCHOR
             if (paged) {
-                // In zoomed paged mode, horizontally align group leading edge.
                 val groupSlots = l.slots.filter { it.groupIndex == slot.groupIndex }
                 val left = groupSlots.minOf { it.rect.left }
                 val right = groupSlots.maxOf { it.rect.right }
@@ -381,7 +487,7 @@ class ReaderPageView @JvmOverloads constructor(
         }
         targetX = targetX.coerceIn(0f, maxScrollX())
         targetY = targetY.coerceIn(0f, maxScrollY())
-        if (smooth && prefs.pageTransition != PageTransition.NONE) {
+        if (smooth && prefs.pageTransition != PageTransition.NONE && animationsEnabled()) {
             scroller.forceFinished(true)
             scroller.startScroll(contentX.roundToInt(), contentY.roundToInt(), (targetX - contentX).roundToInt(), (targetY - contentY).roundToInt(), 260)
             postInvalidateOnAnimation()
@@ -389,7 +495,6 @@ class ReaderPageView @JvmOverloads constructor(
             scroller.forceFinished(true)
             contentX = targetX
             contentY = targetY
-            invalidate()
         }
     }
 
@@ -402,30 +507,45 @@ class ReaderPageView @JvmOverloads constructor(
 
     private fun snapToNearestPage() {
         val l = readerLayout ?: return
-        if (l.pageCount == 0) return
+        if (l.pageCount == 0 || l.mode == ReaderLayoutMode.CONTINUOUS) return
+        if (zoom > 1.02f) return // Never fight anchored zoom / free panning while zoomed.
         val page = ReaderLayoutEngine.currentPage(l, contentX, contentY)
-        val slot = ReaderLayoutEngine.slotForPage(l, page) ?: return
-        val (sx, sy) = ReaderLayoutEngine.scrollForPage(l, page, contentX, contentY)
-        val targetX = sx
-        val targetY = if (zoom <= 1.02f) sy else contentY.coerceIn(0f, maxScrollY())
+        val (targetX, targetY) = ViewportMath.pagedSnapTarget(l, contentX, contentY, zoom, page, rtl)
         if (abs(targetX - contentX) > 1f || abs(targetY - contentY) > 1f) {
             scroller.forceFinished(true)
-            scroller.startScroll(contentX.roundToInt(), contentY.roundToInt(), (targetX - contentX).roundToInt(), (targetY - contentY).roundToInt(), 220)
-            flingActive = true
-            postInvalidateOnAnimation()
+            if (animationsEnabled()) {
+                scroller.startScroll(contentX.roundToInt(), contentY.roundToInt(), (targetX - contentX).roundToInt(), (targetY - contentY).roundToInt(), 220)
+                flingActive = true
+                postInvalidateOnAnimation()
+            } else {
+                contentX = targetX
+                contentY = targetY
+                invalidateViews(forceReport = true)
+            }
         } else {
             contentX = targetX
             contentY = targetY
-            invalidate()
-            reportViewport()
+            invalidateViews(forceReport = true)
         }
     }
 
-    private fun reportViewport() {
+    private fun invalidateViews(forceReport: Boolean = false) {
+        invalidate()
+        onGeometryChanged?.invoke()
+        reportViewport(forceReport)
+    }
+
+    private fun reportViewport(force: Boolean = false) {
         val l = readerLayout ?: return
         if (l.pageCount == 0) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - lastReportAt < REPORT_INTERVAL_MS) return
         val page = ReaderLayoutEngine.currentPage(l, contentX, contentY)
         val frac = fractionAtAnchor(l, page)
+        if (!force && page == lastReportedPage && abs(frac - lastReportedFraction) < 0.0008f) return
+        lastReportAt = now
+        lastReportedPage = page
+        lastReportedFraction = frac
         val progress = ((page + frac) / l.pageCount).coerceIn(0f, 1f)
         onViewportChanged?.invoke(page, frac, progress)
     }
@@ -435,27 +555,38 @@ class ReaderPageView @JvmOverloads constructor(
     // ---------------------------------------------------------------------------------------
 
     private fun setZoomAnchored(targetZoom: Float, focusX: Float, focusY: Float, fromGesture: Boolean = false) {
-        val l = readerLayout ?: return
-        if (l.pageCount == 0) return
+        val current = readerLayout ?: return
+        if (current.pageCount == 0) return
         val safeTarget = targetZoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
-        if (abs(safeTarget - zoom) < 0.0005f) return
+        if (abs(safeTarget - current.zoom) < 0.0005f) return
         scroller.forceFinished(true)
         flingActive = false
-        val slot = slotAtView(focusX, focusY) ?: return
-        val anchorPage = slot.pageIndex
-        val pagePoint = PageCoordinateMapper.viewToPage(slot, contentX + focusX, contentY + focusY)
-        zoom = safeTarget
-        rebuildLayout()
-        val newSlot = ReaderLayoutEngine.slotForPage(readerLayout ?: return, anchorPage) ?: return
-        val newView = PageCoordinateMapper.pageToView(newSlot, pagePoint.x, pagePoint.y)
-        contentX = newView.x - focusX
-        contentY = newView.y - focusY
+        val result = ViewportMath.zoomAnchored(
+            currentLayout = current,
+            currentScrollX = contentX,
+            currentScrollY = contentY,
+            targetZoom = safeTarget,
+            focusViewX = focusX,
+            focusViewY = focusY,
+            pageSizesPt = pageSizes,
+            mode = prefs.layoutMode,
+            fitMode = prefs.fitMode,
+            rotationSteps = rotationSteps,
+            rtl = rtl,
+            padding = paddingPx,
+            gap = gapPx,
+            minZoom = MIN_ZOOM,
+            maxZoom = MAX_ZOOM,
+        ) ?: return
+        zoom = result.layout.zoom
+        readerLayout = result.layout
+        contentX = result.scrollX
+        contentY = result.scrollY
         clampScroll()
-        invalidate()
+        invalidateViews(forceReport = true)
         onZoomChanged?.invoke(zoom)
-        reportViewport()
         if (!fromGesture && readerLayout?.mode != ReaderLayoutMode.CONTINUOUS) {
-            // Programmatic zoom commands center on the current page group.
+            // Programmatic zoom keeps the user's current page and viewport anchoring.
         }
     }
 
@@ -507,13 +638,21 @@ class ReaderPageView @JvmOverloads constructor(
     // ---------------------------------------------------------------------------------------
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!acceptInput) return false
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!scaleDetector.isInProgress && readerLayout?.mode != ReaderLayoutMode.CONTINUOUS && scroller.isFinished) {
+                val wasScale = scaleGestureActive || ignoreFlingUntilUp
+                scaleGestureActive = false
+                ignoreFlingUntilUp = false
+                if (event.actionMasked == MotionEvent.ACTION_UP && !wasScale && !suppressSnapOnce &&
+                    readerLayout?.mode != ReaderLayoutMode.CONTINUOUS && scroller.isFinished
+                ) {
                     snapToNearestPage()
                 }
+                suppressSnapOnce = false
+                reportViewport(force = true)
             }
         }
         return true
@@ -529,12 +668,24 @@ class ReaderPageView @JvmOverloads constructor(
             contentX = scroller.currX.toFloat().coerceIn(0f, maxScrollX())
             contentY = scroller.currY.toFloat().coerceIn(0f, maxScrollY())
             invalidate()
-            reportViewport()
+            onGeometryChanged?.invoke()
+            reportViewport(force = false)
             postInvalidateOnAnimation()
         } else if (flingActive) {
             flingActive = false
-            if (readerLayout?.mode != ReaderLayoutMode.CONTINUOUS) snapToNearestPage()
-            reportViewport()
+            if (readerLayout?.mode != ReaderLayoutMode.CONTINUOUS) {
+                val beforeX = contentX
+                val beforeY = contentY
+                val l = readerLayout
+                if (l != null) {
+                    val page = ReaderLayoutEngine.currentPage(l, contentX, contentY)
+                    val (tx, ty) = ViewportMath.pagedSnapTarget(l, contentX, contentY, zoom, page, rtl)
+                    if (abs(tx - beforeX) > 1f || abs(ty - beforeY) > 1f) {
+                        snapToNearestPage()
+                    }
+                }
+            }
+            invalidateViews(forceReport = true)
         }
     }
 
@@ -544,10 +695,16 @@ class ReaderPageView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawColor(backgroundArgb)
-        val l = readerLayout ?: return
-        if (l.pageCount == 0) return
+        val l = readerLayout ?: run {
+            renderManager.commitActive(emptySet())
+            return
+        }
+        if (l.pageCount == 0) {
+            renderManager.commitActive(emptySet())
+            return
+        }
         val visible = ReaderLayoutEngine.visiblePages(l, contentX, contentY, overscan = density * 64f)
-        val activeKeys = HashSet<String>(visible.size * 2)
+        val activeKeys = HashSet<String>(visible.size * 4 + 4)
         for (slot in visible) {
             drawPage(canvas, slot, activeKeys)
         }
@@ -555,69 +712,72 @@ class ReaderPageView @JvmOverloads constructor(
         drawSearchHighlight(canvas, l)
     }
 
-    private fun drawPage(canvas: Canvas, slot: dev.pumpkinlabs.pulp.core.common.reader.PageSlot, activeKeys: MutableSet<String>) {
-        val l = readerLayout ?: return
-        val densityD = density
-        // Page background placeholder + subtle outline.
+    private fun drawPage(canvas: Canvas, slot: PageSlot, activeKeys: MutableSet<String>) {
+        // Page background placeholder. A rendered preview/full bitmap is drawn on top as soon as it
+        // is available, and the previous bucket stays visible while sharper content renders.
         canvas.save()
         canvas.translate(-contentX, -contentY)
         canvas.drawRect(slot.rect.left, slot.rect.top, slot.rect.right, slot.rect.bottom, pagePlaceholderPaint)
         canvas.restore()
+
+        val preview = renderManager.previewSize(slot.baseWidthPt, slot.baseHeightPt)
+        val previewKey = renderManager.ensurePreview(slot.pageIndex, slot.baseWidthPt, slot.baseHeightPt)
+        activeKeys.add(previewKey)
+        renderManager.requestRotation(slot.pageIndex)
+        val rotation = renderManager.rotationFor(slot.pageIndex)
+
+        val desiredW = slot.baseWidthPx
+        val desiredH = slot.baseHeightPx
+        val target = renderManager.detailTarget(desiredW, desiredH, slot.baseWidthPt, slot.baseHeightPt)
+        val wantsTiles = target.budgetLimited && rotation == 0 && desiredW > 0f && desiredH > 0f
+
         canvas.save()
         canvas.translate(-contentX, -contentY)
         canvas.rotate(slot.rotationSteps * 90f, slot.rect.centerX, slot.rect.centerY)
         val base = PageCoordinateMapper.baseRectPx(slot)
         baseRect.set(base.left, base.top, base.right, base.bottom)
 
-        val desiredW = slot.baseWidthPx
-        val desiredH = slot.baseHeightPx
-        val budget = renderManager.perPagePixelBudget.toDouble()
-        val wantsTiles = desiredW.toDouble() * desiredH.toDouble() > budget &&
-            renderManager.rotationsReady(slot.pageIndex) && renderManager.rotationFor(slot.pageIndex) == 0
+        val resolved = if (wantsTiles) {
+            renderManager.resolve(slot.pageIndex, preview.width, preview.height)
+        } else {
+            renderManager.resolve(slot.pageIndex, target.size.width, target.size.height)
+        }
+        val fallbackBitmap = resolved.bitmap
+        if (fallbackBitmap != null) {
+            canvas.drawBitmap(fallbackBitmap, null, baseRect, bitmapPaint)
+        }
 
         if (wantsTiles) {
-            // 1. Low-resolution page preview.
-            val lowWTarget = minOf(desiredW, 720f)
-            val (lowW, lowH) = renderManager.fullPageDimensions(lowWTarget, 0f, slot.baseWidthPt, slot.baseHeightPt, allowOverBudget = false)
-            val lowKey = renderManager.fullKey(slot.pageIndex, lowW, lowH)
-            activeKeys.add(lowKey)
-            renderManager.ensureFullPage(slot.pageIndex, lowW, lowH)
-            val low = renderManager.getFullPage(slot.pageIndex, lowW, lowH)
-            if (low != null) {
-                canvas.drawBitmap(low, null, baseRect, bitmapPaint)
-            }
-            // 2. High-resolution tiles covering only the visible viewport.
-            val tiles = PageCoordinateMapper.visibleTiles(
+            val grid = renderManager.tileGrid(slot.baseWidthPt, slot.baseHeightPt, slot.scale)
+            val tiles = PageCoordinateMapper.visibleQualityTiles(
                 slot = slot,
                 scrollX = contentX,
                 scrollY = contentY,
                 viewportWidth = width.toFloat(),
                 viewportHeight = height.toFloat(),
-                tileSizePx = (TILE_SIZE_DP * densityD).roundToInt().coerceIn(384, 1024),
-                overscanPx = 48f * densityD,
+                grid = grid,
+                overscanPx = 48f * density,
             )
             for (tile in tiles) {
                 val key = renderManager.tileKey(slot.pageIndex, tile)
                 activeKeys.add(key)
                 renderManager.ensureTile(slot.pageIndex, tile)
-                val bmp = renderManager.getTile(slot.pageIndex, tile)
-                if (bmp != null) {
+                val tileBmp = renderManager.getTile(key)
+                if (tileBmp != null) {
                     baseRect.set(tile.baseRect.left, tile.baseRect.top, tile.baseRect.right, tile.baseRect.bottom)
-                    canvas.drawBitmap(bmp, null, baseRect, bitmapPaint)
+                    canvas.drawBitmap(tileBmp, null, baseRect, bitmapPaint)
                 }
             }
             baseRect.set(base.left, base.top, base.right, base.bottom)
         } else {
-            val (w, h) = renderManager.fullPageDimensions(desiredW, desiredH, slot.baseWidthPt, slot.baseHeightPt, allowOverBudget = false)
-            val key = renderManager.fullKey(slot.pageIndex, w, h)
-            activeKeys.add(key)
-            renderManager.ensureFullPage(slot.pageIndex, w, h)
-            val bmp = renderManager.getFullPage(slot.pageIndex, w, h)
-            if (bmp != null) {
-                canvas.drawBitmap(bmp, null, baseRect, bitmapPaint)
+            val needsFull = resolved.entry == null || resolved.needsTarget || resolved.entry.tier != RenderTier.FULL
+            if (needsFull && !(resolved.entry != null && !resolved.needsTarget)) {
+                val key = renderManager.ensureFullPage(slot.pageIndex, target.size)
+                activeKeys.add(key)
             }
         }
         canvas.restore()
+
         // Outline drawn in display space for crispness.
         canvas.save()
         canvas.translate(-contentX, -contentY)
@@ -647,6 +807,6 @@ class ReaderPageView @JvmOverloads constructor(
         const val MIN_ZOOM = 0.5f
         const val MAX_ZOOM = 8f
         private const val FRACTION_ANCHOR = 0.30f
-        private const val TILE_SIZE_DP = 320f
+        private const val REPORT_INTERVAL_MS = 48L
     }
 }

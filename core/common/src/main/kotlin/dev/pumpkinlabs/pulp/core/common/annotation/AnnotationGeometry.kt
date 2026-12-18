@@ -2,6 +2,7 @@ package dev.pumpkinlabs.pulp.core.common.annotation
 
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
+import dev.pumpkinlabs.pulp.core.common.model.BrushKind
 import dev.pumpkinlabs.pulp.core.common.model.PageBox
 import dev.pumpkinlabs.pulp.core.common.model.StrokePoint
 import kotlin.math.abs
@@ -94,20 +95,48 @@ object AnnotationGeometry {
     }
 
     /**
+     * Clamps a translation delta so the visual bounds do not move further beyond the page edge.
+     * Existing half-stroke overflow at a page edge is preserved instead of causing an inward jump,
+     * and an annotation that already fills the page cannot crash or explode.
+     */
+    fun clampTranslationDelta(vb: PageBox, pageWidthPt: Float, pageHeightPt: Float, dx: Float, dy: Float): Pair<Float, Float> {
+        val minDx = minOf(0f, -vb.left)
+        val maxDx = maxOf(0f, pageWidthPt - vb.right)
+        val minDy = minOf(0f, -vb.top)
+        val maxDy = maxOf(0f, pageHeightPt - vb.bottom)
+        return dx.coerceIn(minDx, maxDx) to dy.coerceIn(minDy, maxDy)
+    }
+
+    /**
      * Translate an annotation and clamp it so its visual bounds stay on the page.
      * Locked annotations are returned unchanged.
      */
     fun translate(a: Annotation, dx: Float, dy: Float): Annotation {
         if (a.locked) return a
         val vb = visualBounds(a)
-        val clampedDx = dx.coerceIn(-vb.left, max(-vb.left, a.pageWidthPt - vb.right))
-        val clampedDy = dy.coerceIn(-vb.top, max(-vb.top, a.pageHeightPt - vb.bottom))
-        if (clampedDx == 0f && clampedDy == 0f) return a
-        val moved = a.copy(
-            points = a.points.map { it.copy(x = it.x + clampedDx, y = it.y + clampedDy) },
-            rects = a.rects.map { it.copy(left = it.left + clampedDx, right = it.right + clampedDx, top = it.top + clampedDy, bottom = it.bottom + clampedDy) },
+        val (clampedDx, clampedDy) = clampTranslationDelta(vb, a.pageWidthPt, a.pageHeightPt, dx, dy)
+        return translateUnclamped(a, clampedDx, clampedDy)
+    }
+
+    /** Exact translation without page clamping (used for groups after a shared clamp). */
+    fun translateUnclamped(a: Annotation, dx: Float, dy: Float): Annotation {
+        if (dx == 0f && dy == 0f) return a
+        return a.copy(
+            points = a.points.map { it.copy(x = it.x + dx, y = it.y + dy) },
+            rects = a.rects.map { it.copy(left = it.left + dx, right = it.right + dx, top = it.top + dy, bottom = it.bottom + dy) },
         )
-        return moved
+    }
+
+    /**
+     * Translates a group together with one shared clamp so relative spacing never collapses when
+     * the selection touches a page edge. Locked annotations stay fixed.
+     */
+    fun translateGroup(annotations: List<Annotation>, dx: Float, dy: Float, pageWidthPt: Float, pageHeightPt: Float): List<Annotation> {
+        val movable = annotations.filter { !it.locked }
+        if (movable.isEmpty()) return annotations
+        val union = unionBounds(movable) ?: return annotations
+        val (cdx, cdy) = clampTranslationDelta(union, pageWidthPt, pageHeightPt, dx, dy)
+        return annotations.map { if (it.locked) it else translateUnclamped(it, cdx, cdy) }
     }
 
     /** Moves an annotation to an absolute center position. */
@@ -177,15 +206,26 @@ object AnnotationGeometry {
         return a.copy(points = newPoints)
     }
 
+    /** Pivot for a rotation in annotation page space (unrotated bounds center). */
+    fun rotationPivot(a: Annotation): Pair<Float, Float> {
+        val b = bounds(a)
+        return b.centerX to b.centerY
+    }
+
     /** Rotate an annotation by [deltaDeg] degrees around its bounding-box center. */
-    fun rotate(a: Annotation, deltaDeg: Float): Annotation {
+    fun rotate(a: Annotation, deltaDeg: Float): Annotation = rotateAround(a, deltaDeg, null)
+
+    /**
+     * Rotate an annotation by [deltaDeg] degrees around [pivot]. Boxed objects and text highlights
+     * store the rotation angle; freehand/line objects rotate their points. Passing the same pivot
+     * captured at gesture start makes incremental drags drift-free and exact for repeated turns.
+     */
+    fun rotateAround(a: Annotation, deltaDeg: Float, pivot: Pair<Float, Float>?): Annotation {
         if (a.locked) return a
-        if (isBoxed(a.type)) {
+        if (isBoxed(a.type) || a.type == AnnotationType.HIGHLIGHT_TEXT) {
             return a.copy(rotationDeg = normalizeDegrees(a.rotationDeg + deltaDeg))
         }
-        val b = bounds(a)
-        val cx = b.centerX
-        val cy = b.centerY
+        val (cx, cy) = pivot ?: rotationPivot(a)
         return a.copy(
             points = a.points.map { p ->
                 val (nx, ny) = rotateAround(p.x, p.y, cx, cy, deltaDeg)
@@ -214,20 +254,33 @@ object AnnotationGeometry {
 
     /** Hit test with tolerance in PDF points. Boxed objects are tested with rotation applied. */
     fun hitTest(a: Annotation, x: Float, y: Float, tolerance: Float = 4f): Boolean {
+        val closedShape = a.type == AnnotationType.INK && a.style.brush == BrushKind.SHAPE
         val extra = tolerance + if (a.type in setOf(AnnotationType.INK, AnnotationType.HIGHLIGHT_FREEFORM, AnnotationType.SPRAY)) {
             a.style.widthPt * 0.5f
         } else {
             0f
         }
         return when (a.type) {
-            AnnotationType.HIGHLIGHT_TEXT -> a.rects.any { it.contains(x, y, tolerance) }
+            AnnotationType.HIGHLIGHT_TEXT -> {
+                val b = bounds(a)
+                val (ux, uy) = if (a.rotationDeg.mod(360f) == 0f) {
+                    x to y
+                } else {
+                    rotateAround(x, y, b.centerX, b.centerY, -a.rotationDeg)
+                }
+                a.rects.any { it.contains(ux, uy, tolerance) }
+            }
             AnnotationType.INK, AnnotationType.HIGHLIGHT_FREEFORM, AnnotationType.SPRAY -> {
                 if (a.points.size == 1) {
                     hypot(x - a.points[0].x, y - a.points[0].y) <= extra
                 } else {
-                    (0 until a.points.size - 1).any { i ->
+                    val poly = a.points.map { it.x to it.y }
+                    val edgeHit = (0 until a.points.size - 1).any { i ->
                         distanceToSegment(x, y, a.points[i].x, a.points[i].y, a.points[i + 1].x, a.points[i + 1].y) <= extra
-                    }
+                    } || (closedShape && a.points.size >= 3 && distanceToSegment(
+                        x, y, a.points.last().x, a.points.last().y, a.points.first().x, a.points.first().y,
+                    ) <= extra)
+                    edgeHit || (closedShape && a.points.size >= 3 && pointInPolygon(x, y, poly))
                 }
             }
             AnnotationType.LINE, AnnotationType.ARROW -> {
@@ -275,7 +328,7 @@ object AnnotationGeometry {
             // or the lasso lies completely inside the annotation (quick enclosure).
             val centerInside = pointInPolygon(b.centerX, b.centerY, lasso)
             val cornerInside = cornersOf(b).any { pointInPolygon(it.first, it.second, lasso) }
-            val lassoInside = lasso.any { pointInPolygon(it.first, it.second, cornersOf(b)) }
+            val lassoInside = lasso.all { pointInPolygon(it.first, it.second, cornersOf(b)) }
             centerInside || cornerInside || lassoInside
         }
     }

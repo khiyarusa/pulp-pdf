@@ -8,6 +8,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationStyle
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
@@ -434,36 +437,29 @@ class AnnotationCanvasRenderer(
         }
         canvas.drawRect(rect, border)
         val pad = min(rect.width(), rect.height()) * 0.09f
-        val tp = Paint(textPaint).apply {
+        val tp = TextPaint(textPaint).apply {
             color = 0xFF2B2419.toInt()
             textSize = a.style.fontSizePt.coerceAtLeast(4f)
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
         val text = a.text.ifBlank { "Note" }
-        val lines = wrapText(text, tp, rect.width() - pad * 2f).take(12)
-        var y = rect.top + pad + tp.textSize
-        for (line in lines) {
-            if (y > rect.bottom - pad) break
-            canvas.drawText(line, rect.left + pad, y, tp)
-            y += tp.textSize * 1.3f
-        }
+        canvas.save()
+        canvas.clipRect(rect.left + pad, rect.top + pad, rect.right - pad, rect.bottom - pad)
+        drawShapedText(canvas, text, tp, rect.left + pad, rect.top + pad, (rect.width() - pad * 2f).coerceAtLeast(4f), (rect.height() - pad * 2f).coerceAtLeast(4f))
+        canvas.restore()
     }
 
     private fun drawTextBox(canvas: Canvas, a: Annotation) {
         val b = a.bounds
-        val tp = Paint(textPaint).apply {
+        val tp = TextPaint(textPaint).apply {
             color = argb(a.style)
             textSize = a.style.fontSizePt.coerceAtLeast(4f)
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         }
-        val lines = wrapText(a.text, tp, b.width.coerceAtLeast(4f))
-        var y = b.top + tp.textSize
-        var drawn = 0
-        for (line in lines) {
-            if (drawn++ > 200) break
-            canvas.drawText(line, b.left, y, tp)
-            y += tp.textSize * 1.28f
-            if (y - b.top > max(b.height, tp.textSize * 1.3f * lines.size) + tp.textSize) break
-        }
+        canvas.save()
+        canvas.clipRect(b.left, b.top, b.right, maxOf(b.bottom, b.top + tp.textSize * 1.3f))
+        drawShapedText(canvas, a.text, tp, b.left, b.top, b.width.coerceAtLeast(4f), b.height.coerceAtLeast(tp.textSize * 1.3f))
+        canvas.restore()
     }
 
     private fun drawStamp(canvas: Canvas, a: Annotation) {
@@ -479,20 +475,44 @@ class AnnotationCanvasRenderer(
         canvas.drawRoundRect(rect, radius, radius, stroke)
         val inner = RectF(rect.left + stroke.strokeWidth, rect.top + stroke.strokeWidth, rect.right - stroke.strokeWidth, rect.bottom - stroke.strokeWidth)
         canvas.drawRoundRect(inner, radius * 0.8f, radius * 0.8f, Paint(stroke).apply { strokeWidth = max(0.4f, stroke.strokeWidth * 0.45f) })
-        val tp = Paint(textPaint).apply {
+        val tp = TextPaint(textPaint).apply {
             this.color = color
             textSize = a.style.fontSizePt.coerceAtLeast(4f)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             textAlign = Paint.Align.CENTER
         }
         val text = a.text.ifBlank { "STAMP" }.uppercase()
-        val lines = wrapText(text, tp, rect.width() * 0.84f).take(3)
-        val lineHeight = tp.textSize * 1.18f
-        var y = rect.centerY() - (lines.size - 1) * lineHeight * 0.5f + tp.textSize * 0.35f
-        for (line in lines) {
-            canvas.drawText(line, rect.centerX(), y, tp)
-            y += lineHeight
-        }
+        val textWidth = (rect.width() * 0.84f).coerceAtLeast(4f)
+        val layout = buildTextLayout(text, tp, textWidth, maxLines = 3, align = Layout.Alignment.ALIGN_CENTER)
+        val textHeight = layout.height.toFloat()
+        val ty = rect.centerY() - textHeight * 0.5f
+        canvas.save()
+        canvas.clipRect(rect.left + stroke.strokeWidth, rect.top + stroke.strokeWidth, rect.right - stroke.strokeWidth, rect.bottom - stroke.strokeWidth)
+        canvas.translate(rect.centerX() - textWidth * 0.5f, ty)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    /** Draws text with Android's full bidi/shaping (Persian/Arabic/Indic) and line wrapping. */
+    private fun drawShapedText(canvas: Canvas, text: String, paint: TextPaint, left: Float, top: Float, width: Float, height: Float) {
+        if (text.isEmpty() || width <= 1f || height <= 1f) return
+        val maxLines = maxOf(1, (height / (paint.textSize * 1.25f)).toInt() + 1)
+        val layout = buildTextLayout(text, paint, width, maxLines = maxLines)
+        canvas.save()
+        canvas.translate(left, top)
+        canvas.clipRect(0f, 0f, width, height)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun buildTextLayout(text: String, paint: TextPaint, width: Float, maxLines: Int, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout {
+        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+            .setAlignment(align)
+            .setIncludePad(false)
+            .setLineSpacing(paint.textSize * 0.28f, 1f)
+            .setMaxLines(maxLines.coerceAtLeast(1))
+            .setEllipsize(android.text.TextUtils.TruncateAt.END)
+        return builder.build()
     }
 
     private fun drawImage(canvas: Canvas, a: Annotation) {

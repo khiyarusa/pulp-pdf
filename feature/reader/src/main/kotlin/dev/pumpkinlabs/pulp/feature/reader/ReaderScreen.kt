@@ -11,19 +11,25 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -101,9 +108,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
@@ -117,6 +128,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationPresets
+import dev.pumpkinlabs.pulp.core.common.model.BrushKind
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -131,6 +146,7 @@ import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.Tool
 import dev.pumpkinlabs.pulp.core.pdf.editor.ExportOutcome
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
+import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.SaveIndicatorBadge
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
@@ -189,6 +205,7 @@ fun ReaderScreen(
     var noteDialog by remember { mutableStateOf<NoteDialogState?>(null) }
     var flashcardDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSignatureDialog by remember { mutableStateOf(false) }
+    var showToolPicker by remember { mutableStateOf(false) }
     var corruptBannerVisible by remember { mutableStateOf(true) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -294,7 +311,7 @@ fun ReaderScreen(
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
             when (event) {
-                is ReaderEvent.Notify -> snackbar.showSnackbar(event.message)
+                is ReaderEvent.Notify -> snackbar.showSnackbar(strings.format(event.message))
                 is ReaderEvent.JumpToPage -> {
                     sheet = null
                     readerView?.goToPage(event.pageIndex)
@@ -305,7 +322,7 @@ fun ReaderScreen(
                     lastOutcome = event.outcome
                 }
                 is ReaderEvent.ExportFailed -> {
-                    snackbar.showSnackbar(event.message)
+                    snackbar.showSnackbar(strings.format(event.message))
                 }
             }
         }
@@ -335,8 +352,12 @@ fun ReaderScreen(
         }
     }
 
-    BackHandler(enabled = state.loadState == ReaderLoadState.READY && (state.mode != AnnotationMode.READING || state.textSelection != null)) {
-        if (state.textSelection != null) vm.clearTextSelection() else vm.setReadingMode()
+    BackHandler(enabled = state.loadState == ReaderLoadState.READY && (state.mode != AnnotationMode.READING || state.textSelection != null || state.textSelectEnabled)) {
+        when {
+            state.textSelection != null -> vm.clearTextSelection()
+            state.mode == AnnotationMode.READING && state.textSelectEnabled -> vm.toggleTextSelection()
+            else -> vm.setReadingMode()
+        }
     }
 
     // ---------------- Root layout ----------------
@@ -351,6 +372,7 @@ fun ReaderScreen(
                         v.onViewportChanged = { page, fraction, progress -> vm.onViewportChanged(page, fraction, progress) }
                         v.onZoomChanged = { zoom -> vm.onZoomChanged(zoom) }
                         v.onLinkActivated = { link -> vm.onLinkActivated(link) }
+                        v.onGeometryChanged = { overlayView?.onReaderGeometryChanged() }
                         readerView = v
                     }
                 },
@@ -360,6 +382,7 @@ fun ReaderScreen(
                         isRtl = strings.isRtl(),
                         background = background.toArgb(),
                     )
+                    v.acceptInput = state.mode == AnnotationMode.READING && !state.textSelectEnabled && state.textSelection == null
                     v.linksByPage = state.linksByPage
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -402,10 +425,8 @@ fun ReaderScreen(
                     onMenu = { item ->
                         moreMenuOpen = false
                         when (item) {
-                            ReaderMenuItem.DISPLAY -> sheet = ReaderSheet.DISPLAY
                             ReaderMenuItem.OUTLINE -> sheet = ReaderSheet.OUTLINE
                             ReaderMenuItem.STUDY -> sheet = ReaderSheet.STUDY
-                            ReaderMenuItem.GOTO -> sheet = ReaderSheet.GOTO
                             ReaderMenuItem.EXPORT -> sheet = ReaderSheet.EXPORT
                             ReaderMenuItem.STUDIO -> onOpenStudio(documentId)
                         }
@@ -421,7 +442,8 @@ fun ReaderScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 62.dp, start = 12.dp, end = 12.dp),
+                        .padding(top = 62.dp, start = 12.dp, end = 12.dp)
+                        .consumeCanvasTouches(),
                 ) {
                     Row(modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -444,7 +466,8 @@ fun ReaderScreen(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
-                        .padding(top = 62.dp, start = 12.dp, end = 12.dp),
+                        .padding(top = 62.dp, start = 12.dp, end = 12.dp)
+                        .consumeCanvasTouches(),
                 ) {
                     Text(
                         str("Recovered unsaved edits from a previous session"),
@@ -458,7 +481,8 @@ fun ReaderScreen(
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .animateContentSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 when {
@@ -493,8 +517,16 @@ fun ReaderScreen(
                         DrawingDock(
                             state = state,
                             onColor = { argb -> vm.setActiveColor(argb) },
-                            onOpenStyle = { sheet = ReaderSheet.STYLE },
+                            onOpenStyle = {
+                                overlayView?.cancelActiveGesture()
+                                sheet = ReaderSheet.STYLE
+                            },
+                            onOpenToolPicker = {
+                                overlayView?.cancelActiveGesture()
+                                showToolPicker = true
+                            },
                             onSelectTool = { tool ->
+                                overlayView?.cancelActiveGesture()
                                 when (tool) {
                                     Tool.IMAGE -> imagePicker.launch("image/*")
                                     Tool.SIGNATURE -> showSignatureDialog = true
@@ -503,7 +535,10 @@ fun ReaderScreen(
                             },
                             onUndo = { vm.undo() },
                             onRedo = { vm.redo() },
-                            onDone = { vm.setReadingMode() },
+                            onDone = {
+                                overlayView?.cancelActiveGesture()
+                                vm.setReadingMode()
+                            },
                         )
                     }
                     state.mode == AnnotationMode.SELECTION || state.mode == AnnotationMode.EDIT -> {
@@ -520,19 +555,31 @@ fun ReaderScreen(
                             onGroup = { vm.groupSelected() },
                             onUngroup = { vm.ungroupSelected() },
                             onRotate = { vm.rotateSelection90() },
-                            onStyle = { sheet = ReaderSheet.STYLE },
-                            onDone = { vm.setReadingMode() },
+                            onStyle = {
+                                overlayView?.cancelActiveGesture()
+                                sheet = ReaderSheet.STYLE
+                            },
+                            onDone = {
+                                overlayView?.cancelActiveGesture()
+                                vm.setReadingMode()
+                            },
                         )
                     }
                     else -> {
                         if (chromeVisible) {
                             if (state.zoomPercent != 100) {
                                 Row(
-                                    modifier = Modifier.padding(bottom = 8.dp),
+                                    modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), tonalElevation = 3.dp, shadowElevation = 4.dp) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                                        tonalElevation = 3.dp,
+                                        shadowElevation = 4.dp,
+                                        modifier = Modifier.consumeCanvasTouches(),
+                                    ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                                             IconButton(onClick = { readerView?.zoomOut() }) { Icon(Icons.Outlined.ZoomOut, contentDescription = str("Zoom out")) }
                                             Text("${state.zoomPercent}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 4.dp))
@@ -687,6 +734,22 @@ fun ReaderScreen(
         null -> Unit
     }
 
+    if (showToolPicker) {
+        ToolPickerSheet(
+            activeTool = state.activeTool,
+            onSelect = { tool ->
+                showToolPicker = false
+                overlayView?.cancelActiveGesture()
+                when (tool) {
+                    Tool.IMAGE -> imagePicker.launch("image/*")
+                    Tool.SIGNATURE -> showSignatureDialog = true
+                    else -> vm.selectTool(tool)
+                }
+            },
+            onDismiss = { showToolPicker = false },
+        )
+    }
+
     state.dialogRequest?.let { request ->
         AnnotationDialogHost(
             request = request,
@@ -786,7 +849,7 @@ fun ReaderScreen(
     }
 }
 
-private enum class ReaderMenuItem { DISPLAY, OUTLINE, STUDY, GOTO, EXPORT, STUDIO }
+private enum class ReaderMenuItem { OUTLINE, STUDY, EXPORT, STUDIO }
 
 @Composable
 private fun ReaderTopBar(
@@ -801,12 +864,16 @@ private fun ReaderTopBar(
     onMenu: (ReaderMenuItem) -> Unit,
 ) {
     val isBookmarked = state.bookmarks.any { it.pageIndex == state.currentPage && it.kind == dev.pumpkinlabs.pulp.core.common.model.BookmarkKind.BOOKMARK }
-    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f), tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        tonalElevation = 2.dp,
+        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
+    ) {
         Row(
             modifier = Modifier
                 .statusBarsPadding()
                 .fillMaxWidth()
-                .height(56.dp)
+                .heightIn(min = 54.dp)
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -837,10 +904,8 @@ private fun ReaderTopBar(
             Box {
                 IconButton(onClick = { onMoreMenuChange(true) }) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { onMoreMenuChange(false) }) {
-                    DropdownMenuItem(text = { Text(str("Display options")) }, leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.DISPLAY) })
                     DropdownMenuItem(text = { Text(str("Outline")) }, leadingIcon = { Icon(Icons.Outlined.List, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.OUTLINE) })
                     DropdownMenuItem(text = { Text(str("Study")) }, leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.STUDY) })
-                    DropdownMenuItem(text = { Text(str("Go to page")) }, leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.GOTO) })
                     DropdownMenuItem(text = { Text(str("Page editor & forms")) }, leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.STUDIO) })
                     DropdownMenuItem(text = { Text(str("Export document")) }, leadingIcon = { Icon(Icons.Outlined.AddBox, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.EXPORT) })
                 }
@@ -930,7 +995,15 @@ private fun PasswordPromptDialog(wrong: Boolean, onSubmit: (String) -> Unit, onD
 // -------------------------------------------------------------------------------------------
 
 @Composable
-private fun DockButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, enabled: Boolean = true, tint: Color? = null) {
+private fun DockButton(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier.width(62.dp),
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    tint: Color? = null,
+) {
     val fg = when {
         !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.32f)
         tint != null -> tint
@@ -939,7 +1012,7 @@ private fun DockButton(icon: ImageVector, label: String, onClick: () -> Unit, mo
     }
     Column(
         modifier = modifier
-            .width(62.dp)
+            .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick)
@@ -948,7 +1021,14 @@ private fun DockButton(icon: ImageVector, label: String, onClick: () -> Unit, mo
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(22.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
     }
 }
 
@@ -956,72 +1036,161 @@ private fun DockButton(icon: ImageVector, label: String, onClick: () -> Unit, mo
 private fun ReaderDock(state: ReaderUiState, onDisplay: () -> Unit, onTextSelect: () -> Unit, onDraw: () -> Unit, onSelect: () -> Unit, onPresent: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
         tonalElevation = 3.dp,
         shadowElevation = 8.dp,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+        modifier = Modifier
+            .navigationBarsPadding()
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .fillMaxWidth()
+            .consumeCanvasTouches(),
     ) {
-        Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            DockButton(Icons.Outlined.Tune, str("Display"), onDisplay)
-            DockButton(Icons.Outlined.TextFields, str("Text"), onTextSelect, selected = state.textSelectEnabled)
-            DockButton(Icons.Outlined.Edit, str("Annotate"), onDraw)
-            DockButton(Icons.Outlined.SelectAll, str("Select"), onSelect)
-            DockButton(Icons.Outlined.NearMe, str("Present"), onPresent)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DockButton(Icons.Outlined.Tune, str("Display"), onDisplay, modifier = Modifier.weight(1f))
+            DockButton(Icons.Outlined.TextFields, str("Text"), onTextSelect, modifier = Modifier.weight(1f), selected = state.textSelectEnabled)
+            DockButton(Icons.Outlined.Edit, str("Annotate"), onDraw, modifier = Modifier.weight(1f))
+            DockButton(Icons.Outlined.SelectAll, str("Select"), onSelect, modifier = Modifier.weight(1f))
+            DockButton(Icons.Outlined.NearMe, str("Present"), onPresent, modifier = Modifier.weight(1f))
         }
     }
 }
 
-private data class ToolSpec(val tool: Tool, val label: String, val icon: ImageVector)
+@Composable
+private fun toolLabel(tool: Tool): String = when (tool) {
+    Tool.BALLPOINT -> str("Ballpoint")
+    Tool.FINE_PEN -> str("Fine pen")
+    Tool.PENCIL -> str("Pencil")
+    Tool.INK_PEN -> str("Ink pen")
+    Tool.BRUSH -> str("Brush")
+    Tool.MARKER -> str("Marker")
+    Tool.HIGHLIGHTER -> str("Highlighter")
+    Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
+    Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
+    Tool.SPRAY -> str("Spray")
+    Tool.ERASER_STROKE -> str("Stroke eraser")
+    Tool.ERASER_PIXEL -> str("Pixel eraser")
+    Tool.LINE -> str("Line")
+    Tool.RULER -> str("Ruler")
+    Tool.ARROW -> str("Arrow")
+    Tool.RECTANGLE -> str("Rectangle")
+    Tool.ROUNDED_RECTANGLE -> str("Rounded rectangle")
+    Tool.CIRCLE -> str("Circle")
+    Tool.ELLIPSE -> str("Ellipse")
+    Tool.TRIANGLE -> str("Triangle")
+    Tool.POLYGON -> str("Polygon")
+    Tool.FREEFORM_SHAPE -> str("Freeform shape")
+    Tool.STICKY_NOTE -> str("Sticky note")
+    Tool.TEXT_BOX -> str("Text box tool")
+    Tool.IMAGE -> str("Image")
+    Tool.SIGNATURE -> str("Signature tool")
+    Tool.STAMP -> str("Stamp tool")
+    Tool.LASER_POINTER -> str("Laser pointer")
+}
 
-private fun toolSpecs(s: PulpStrings): List<ToolSpec> = listOf(
-    ToolSpec(Tool.BALLPOINT, s.format("Ballpoint"), Icons.Outlined.Edit),
-    ToolSpec(Tool.FINE_PEN, s.format("Fine pen"), Icons.Outlined.Edit),
-    ToolSpec(Tool.PENCIL, s.format("Pencil"), Icons.Outlined.Edit),
-    ToolSpec(Tool.INK_PEN, s.format("Ink pen"), Icons.Outlined.Edit),
-    ToolSpec(Tool.BRUSH, s.format("Brush"), Icons.Outlined.Edit),
-    ToolSpec(Tool.MARKER, s.format("Marker"), Icons.Outlined.Edit),
-    ToolSpec(Tool.HIGHLIGHTER, s.format("Highlighter"), Icons.Outlined.Style),
-    ToolSpec(Tool.HIGHLIGHTER_TEXT, s.format("Text highlight"), Icons.Outlined.TextFields),
-    ToolSpec(Tool.HIGHLIGHTER_FREEFORM, s.format("Free highlight"), Icons.Outlined.Style),
-    ToolSpec(Tool.SPRAY, s.format("Spray"), Icons.Outlined.AddBox),
-    ToolSpec(Tool.ERASER_STROKE, s.format("Stroke eraser"), Icons.Outlined.DeleteSweep),
-    ToolSpec(Tool.ERASER_PIXEL, s.format("Pixel eraser"), Icons.Outlined.DeleteSweep),
-    ToolSpec(Tool.LINE, s.format("Line"), Icons.Outlined.Category),
-    ToolSpec(Tool.RULER, s.format("Ruler"), Icons.Outlined.Category),
-    ToolSpec(Tool.ARROW, s.format("Arrow"), Icons.Outlined.Category),
-    ToolSpec(Tool.RECTANGLE, s.format("Rectangle"), Icons.Outlined.Category),
-    ToolSpec(Tool.ROUNDED_RECTANGLE, s.format("Rounded rectangle"), Icons.Outlined.Category),
-    ToolSpec(Tool.CIRCLE, s.format("Circle"), Icons.Outlined.Category),
-    ToolSpec(Tool.ELLIPSE, s.format("Ellipse"), Icons.Outlined.Category),
-    ToolSpec(Tool.TRIANGLE, s.format("Triangle"), Icons.Outlined.Category),
-    ToolSpec(Tool.POLYGON, s.format("Polygon"), Icons.Outlined.Category),
-    ToolSpec(Tool.FREEFORM_SHAPE, s.format("Freeform shape"), Icons.Outlined.Category),
-    ToolSpec(Tool.STICKY_NOTE, s.format("Sticky note"), Icons.Outlined.AddBox),
-    ToolSpec(Tool.TEXT_BOX, s.format("Text box tool"), Icons.Outlined.TextFields),
-    ToolSpec(Tool.IMAGE, s.format("Image"), Icons.Outlined.AddBox),
-    ToolSpec(Tool.SIGNATURE, s.format("Signature tool"), Icons.Outlined.Edit),
-    ToolSpec(Tool.STAMP, s.format("Stamp tool"), Icons.Outlined.Style),
-    ToolSpec(Tool.LASER_POINTER, s.format("Laser pointer"), Icons.Outlined.NearMe),
-)
+private fun toolIcon(tool: Tool): ImageVector = when (tool) {
+    Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.PENCIL -> Icons.Outlined.Edit
+    Tool.BRUSH, Tool.MARKER, Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_FREEFORM, Tool.SPRAY -> Icons.Outlined.Style
+    Tool.HIGHLIGHTER_TEXT, Tool.TEXT_BOX -> Icons.Outlined.TextFields
+    Tool.ERASER_STROKE, Tool.ERASER_PIXEL -> Icons.Outlined.DeleteSweep
+    Tool.STICKY_NOTE, Tool.IMAGE, Tool.STAMP -> Icons.Outlined.AddBox
+    Tool.SIGNATURE -> Icons.Outlined.Edit
+    Tool.LASER_POINTER -> Icons.Outlined.NearMe
+    else -> Icons.Outlined.Category
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolPickerSheet(activeTool: Tool?, onSelect: (Tool) -> Unit, onDismiss: () -> Unit) {
+    PulpBottomSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(str("Choose a tool"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = onDismiss) { Text(str("Done"), fontWeight = FontWeight.SemiBold) }
+            }
+            Spacer(Modifier.height(6.dp))
+            ToolStylePolicy.TOOL_GROUPS.forEach { (groupKey, tools) ->
+                Text(
+                    str(groupKey),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    tools.forEach { tool ->
+                        val selected = tool == activeTool
+                        val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow
+                        val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = bg,
+                            contentColor = fg,
+                            modifier = Modifier
+                                .width(92.dp)
+                                .heightIn(min = 66.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelect(tool) },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(toolIcon(tool), contentDescription = null, tint = if (selected) MaterialTheme.colorScheme.primary else fg, modifier = Modifier.size(22.dp))
+                                Text(
+                                    toolLabel(tool),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = fg,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
 
 @Composable
 private fun DrawingDock(
     state: ReaderUiState,
     onColor: (Long) -> Unit,
     onOpenStyle: () -> Unit,
+    onOpenToolPicker: () -> Unit,
     onSelectTool: (Tool) -> Unit,
     onUndo: () -> Unit,
     onRedo: () -> Unit,
     onDone: () -> Unit,
 ) {
-    val strings = LocalPulpStrings.current
-    val tools = remember(strings.languageTag) { toolSpecs(strings) }
+    val activeTool = state.activeTool ?: Tool.BALLPOINT
+    val control = ToolStylePolicy.sizeControl(activeTool)
+    val sizeText = when (control) {
+        SizeControl.FONT_SIZE -> "%.1f".format(java.util.Locale.US, state.activeStyle.fontSizePt) + " pt"
+        SizeControl.STROKE_WIDTH -> "%.1f".format(java.util.Locale.US, state.activeStyle.widthPt) + " pt"
+        SizeControl.NONE -> str("Style")
+    }
+    val activeColor = Color(state.activeStyle.colorArgb.toInt())
     Surface(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             if (state.polygonActive) {
@@ -1029,92 +1198,128 @@ private fun DrawingDock(
                     str("Tap to add points · double-tap to finish"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp),
                 )
-            } else if (state.activeTool == Tool.HIGHLIGHTER_TEXT) {
+            } else if (activeTool == Tool.HIGHLIGHTER_TEXT) {
                 Text(
                     str("Tap or drag over text to highlight it"),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 3.dp),
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
                     modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    val swatches = (state.favoriteColors + state.recentColors).distinct().take(8)
-                    swatches.forEach { argb ->
+                    // Active tool chip is always visible and opens the grouped tool picker.
+                    Row(
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .clickable(onClick = onOpenToolPicker)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(toolIcon(activeTool), contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(18.dp))
+                        Text(toolLabel(activeTool), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, maxLines = 1)
+                    }
+                    // Color swatch opens the unified settings sheet.
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenStyle),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Box(
                             modifier = Modifier
-                                .padding(horizontal = 1.dp)
-                                .size(34.dp)
+                                .size(26.dp)
                                 .clip(CircleShape)
-                                .background(Color.Transparent)
-                                .then(
-                                    if (state.activeStyle.colorArgb == argb) Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape) else Modifier,
-                                )
-                                .clickable { onColor(argb) }
-                                .padding(5.dp)
-                                .clip(CircleShape)
-                                .background(Color(argb.toInt())),
+                                .background(activeColor)
+                                .border(1.5.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    IconButton(onClick = onOpenStyle, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.Style, contentDescription = str("Style"), tint = MaterialTheme.colorScheme.primary)
+                    // Clearly visible brush-size control with live preview; opens the settings sheet.
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onOpenStyle),
+                    ) {
+                        Row(
+                            modifier = Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Canvas(modifier = Modifier.size(22.dp)) {
+                                val strokeWidth = when (control) {
+                                    SizeControl.FONT_SIZE -> (state.activeStyle.fontSizePt * 0.45f)
+                                    else -> (state.activeStyle.widthPt * 0.5f)
+                                }.coerceIn(1.4f, 9f)
+                                drawLine(
+                                    color = activeColor,
+                                    start = Offset(2f, size.height / 2f),
+                                    end = Offset(size.width - 2f, size.height / 2f),
+                                    strokeWidth = strokeWidth,
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+                            Text(
+                                if (control == SizeControl.FONT_SIZE) "Aa $sizeText" else sizeText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
                     }
-                    Text(
-                        "${"%.1f".format(java.util.Locale.US, state.activeStyle.widthPt)} pt",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 2.dp, end = 4.dp),
-                    )
                 }
-                IconButton(onClick = onUndo, enabled = state.canUndo, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onUndo, enabled = state.canUndo, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Undo, contentDescription = str("Undo"))
                 }
-                IconButton(onClick = onRedo, enabled = state.canRedo, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onRedo, enabled = state.canRedo, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Redo, contentDescription = str("Redo"))
                 }
-                IconButton(onClick = onDone, modifier = Modifier.size(40.dp)) {
+                IconButton(onClick = onDone, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Check, contentDescription = str("Done"), tint = MaterialTheme.colorScheme.primary)
                 }
             }
             Spacer(Modifier.height(4.dp))
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                tools.forEach { spec ->
-                    val selected = state.activeTool == spec.tool
-                    Column(
-                        modifier = Modifier
-                            .width(66.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                            .clickable { onSelectTool(spec.tool) }
-                            .padding(vertical = 6.dp, horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(spec.icon, contentDescription = spec.label, tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                        Text(
-                            spec.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.5.sp,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                QuickToolChip(str("All tools"), Icons.Outlined.Category, selected = false, onClick = onOpenToolPicker)
+                ToolStylePolicy.QUICK_TOOLS.forEach { tool ->
+                    QuickToolChip(toolLabel(tool), toolIcon(tool), selected = activeTool == tool, onClick = { onSelectTool(tool) })
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QuickToolChip(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit) {
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .widthIn(min = 58.dp)
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1137,22 +1342,28 @@ private fun SelectionDock(
 ) {
     val hasSelection = state.selectedIds.isNotEmpty()
     val selected = annotations.filter { it.id in state.selectedIds }
+    var moreOpen by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    str("Tap to select · drag to move · drag empty space to lasso"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 2,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (hasSelection) str("%1\$d selected", state.selectedIds.size) else str("Select objects"),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        if (hasSelection) str("Drag to move · tap empty space to deselect") else str("Tap an object or drag around objects to select"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                    )
+                }
                 IconButton(onClick = onStyle, enabled = hasSelection) {
                     Icon(Icons.Outlined.Style, contentDescription = str("Style"), tint = MaterialTheme.colorScheme.primary)
                 }
@@ -1168,11 +1379,41 @@ private fun SelectionDock(
                 DockButton(Icons.Outlined.ContentPaste, str("Paste"), onPaste, enabled = state.clipboardCount > 0)
                 val allLocked = hasSelection && selected.isNotEmpty() && selected.all { it.locked }
                 DockButton(if (allLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock, if (allLocked) str("Unlock") else str("Lock"), onLock, enabled = hasSelection)
-                DockButton(Icons.Outlined.ArrowUpward, str("Bring forward"), onForward, enabled = hasSelection)
-                DockButton(Icons.Outlined.ArrowDownward, str("Send backward"), onBackward, enabled = hasSelection)
-                DockButton(Icons.Outlined.Group, str("Group"), onGroup, enabled = state.selectedIds.size > 1)
-                DockButton(Icons.Outlined.Link, str("Ungroup"), onUngroup, enabled = hasSelection)
-                DockButton(Icons.Outlined.RotateRight, str("Rotate 90°"), onRotate, enabled = hasSelection)
+                Box {
+                    DockButton(Icons.Outlined.MoreVert, str("More"), onClick = { moreOpen = true }, enabled = hasSelection)
+                    DropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(str("Bring forward")) },
+                            leadingIcon = { Icon(Icons.Outlined.ArrowUpward, contentDescription = null) },
+                            enabled = hasSelection,
+                            onClick = { moreOpen = false; onForward() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str("Send backward")) },
+                            leadingIcon = { Icon(Icons.Outlined.ArrowDownward, contentDescription = null) },
+                            enabled = hasSelection,
+                            onClick = { moreOpen = false; onBackward() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str("Group")) },
+                            leadingIcon = { Icon(Icons.Outlined.Group, contentDescription = null) },
+                            enabled = state.selectedIds.size > 1,
+                            onClick = { moreOpen = false; onGroup() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str("Ungroup")) },
+                            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
+                            enabled = hasSelection,
+                            onClick = { moreOpen = false; onUngroup() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str("Rotate 90°")) },
+                            leadingIcon = { Icon(Icons.Outlined.RotateRight, contentDescription = null) },
+                            enabled = hasSelection,
+                            onClick = { moreOpen = false; onRotate() },
+                        )
+                    }
+                }
             }
         }
     }
@@ -1185,7 +1426,7 @@ private fun PresentationBar(onExit: () -> Unit) {
         color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shadowElevation = 6.dp,
-        modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
+        modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp).consumeCanvasTouches(),
     ) {
         Row(modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.NearMe, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1212,7 +1453,7 @@ private fun TextSelectionBar(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1237,6 +1478,15 @@ private fun TextSelectionBar(
                 DockButton(Icons.Outlined.Search, str("Define"), onDefine)
                 DockButton(if (state.ttsSpeaking) Icons.Outlined.Stop else Icons.Outlined.VolumeUp, if (state.ttsSpeaking) str("Stop reading") else str("Read aloud"), onSpeak)
             }
+        }
+    }
+}
+
+private fun Modifier.consumeCanvasTouches(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            event.changes.forEach { change -> if (!change.isConsumed) change.consume() }
         }
     }
 }

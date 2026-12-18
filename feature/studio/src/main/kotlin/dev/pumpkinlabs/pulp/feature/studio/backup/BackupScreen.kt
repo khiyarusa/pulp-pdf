@@ -1,5 +1,6 @@
 package dev.pumpkinlabs.pulp.feature.studio.backup
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,12 +52,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -70,6 +74,7 @@ import dev.pumpkinlabs.pulp.core.ui.components.PasswordDialog
 import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
+import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
 import java.text.DateFormat
@@ -82,6 +87,7 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val vm: BackupViewModel = viewModel(factory = defaultViewModelFactory(app))
     val state by vm.state.collectAsStateWithLifecycle()
     val history by vm.history.collectAsStateWithLifecycle()
+    val strings = LocalPulpStrings.current
     val snackbar = remember { SnackbarHostState() }
     val prefs = state.preferences
 
@@ -103,17 +109,17 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     LaunchedEffect(state.message) {
-        state.message?.let { snackbar.showSnackbar(it); vm.clearMessage() }
+        state.message?.let { snackbar.showSnackbar(strings.format(it)); vm.clearMessage() }
     }
     LaunchedEffect(state.error) {
-        state.error?.let { snackbar.showSnackbar(it); vm.clearError() }
+        state.error?.let { snackbar.showSnackbar(strings.format(it)); vm.clearError() }
     }
 
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
             PulpTopBar(title = str("Backup & Restore"), onBack = onBack)
             Column(
-                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.fillMaxWidth()) {
@@ -188,16 +194,27 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(str("Backup folder"), style = MaterialTheme.typography.bodyMedium)
+                            val folderLabel = prefs.backupFolderUri?.let { raw ->
+                                runCatching { Uri.decode(Uri.parse(raw).lastPathSegment.orEmpty().substringAfterLast(':').ifBlank { raw }) }.getOrDefault(raw)
+                            }
                             Text(
-                                if (prefs.backupFolderUri == null) str("Not selected") else prefs.backupFolderUri.orEmpty(),
+                                folderLabel ?: str("Not selected"),
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (prefs.backupFolderUri != null) TextButton(onClick = { vm.clearBackupFolder() }) { Text(str("Clear")) }
                         OutlinedButton(onClick = { folderPicker.launch(null) }) { Text(str("Choose")) }
                     }
-                    Text("${str("Retention")}: ${prefs.backupRetention} " + str("snapshots"), style = MaterialTheme.typography.bodyMedium)
-                    Slider(value = prefs.backupRetention.toFloat(), onValueChange = { vm.setRetention(it.toInt()) }, valueRange = 1f..10f, steps = 8, modifier = Modifier.fillMaxWidth())
+                    var retentionDraft by remember(prefs.backupRetention) { mutableFloatStateOf(prefs.backupRetention.toFloat()) }
+                    Text("${str("Retention")}: ${retentionDraft.toInt()} " + str("snapshots"), style = MaterialTheme.typography.bodyMedium)
+                    Slider(
+                        value = retentionDraft.coerceIn(1f, 10f),
+                        onValueChange = { retentionDraft = it.coerceIn(1f, 10f) },
+                        onValueChangeFinished = { vm.setRetention(retentionDraft.toInt().coerceIn(1, 10)) },
+                        valueRange = 1f..20f,
+                        steps = 18,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
 
                 // Internal snapshots
@@ -259,7 +276,17 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
 
         if (state.busy) {
-            Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f), modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f),
+                modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        }
+                    }
+                },
+            ) {
                 Box(contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(18.dp), tonalElevation = 6.dp, shadowElevation = 8.dp) {
                         Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {

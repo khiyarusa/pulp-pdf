@@ -102,7 +102,7 @@ class OcrViewModel(application: Application, private val documentId: String) : A
                 it.copy(
                     document = doc, loading = false, passwordRequired = false, wrongPassword = false, error = null,
                     pageStart = it.pageStart.coerceIn(1, doc.pageCount.coerceAtLeast(1)),
-                    pageEnd = it.pageEnd.coerceIn(1, doc.pageCount.coerceAtLeast(1)).let { e -> e },
+                    pageEnd = if (it.pageEnd <= 1 && doc.pageCount > 1) doc.pageCount else it.pageEnd.coerceIn(1, doc.pageCount.coerceAtLeast(1)),
                     totalPages = doc.pageCount,
                 )
             }

@@ -77,6 +77,8 @@ object PageCoordinateMapper {
     /**
      * Computes the visible tiles for a page at a given viewport. Tiles are expressed in the
      * page's base orientation; the renderer draws them with the viewer rotation transform.
+     * Kept for compatibility with the base-pixel tile grid; the live reader uses
+     * [visibleQualityTiles], which reuses page-point tiles across zoom steps.
      */
     fun visibleTiles(
         slot: PageSlot,
@@ -126,6 +128,89 @@ object PageCoordinateMapper {
                         pageClipBottom = min(slot.baseHeightPt, (top + height - base.top) / slot.scale),
                         pixelWidth = ceil(width).toInt().coerceAtLeast(1),
                         pixelHeight = ceil(height).toInt().coerceAtLeast(1),
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    /**
+     * Visible tiles on a fixed PDF-point grid ([PageRenderPlanner.tileGrid]). Clip rectangles
+     * stay stable across small zoom changes while pixel dimensions move on a coarse ladder, so
+     * pinch-zooming reuses cached tiles instead of creating a new key on every frame. The returned
+     * [TileSpec.baseRect] is in current content pixels and [TileSpec.pixelWidth] may be larger than
+     * the displayed rect; drawing it into [TileSpec.baseRect] with filtering yields a supersampled
+     * tile without blank flashes.
+     */
+    fun visibleQualityTiles(
+        slot: PageSlot,
+        scrollX: Float,
+        scrollY: Float,
+        viewportWidth: Float,
+        viewportHeight: Float,
+        grid: TileGrid,
+        overscanPx: Float = 64f,
+    ): List<TileSpec> {
+        if (slot.scale <= 0f || slot.baseWidthPt <= 0f || slot.baseHeightPt <= 0f) return emptyList()
+        val viewport = PixelRect(
+            scrollX - overscanPx,
+            scrollY - overscanPx,
+            viewportWidth + 2f * overscanPx,
+            viewportHeight + 2f * overscanPx,
+        )
+        if (!slot.rect.intersects(viewport)) return emptyList()
+        val base = baseRectPx(slot)
+        val visibleBase = viewRectInBaseCoordinates(slot, viewport).intersect(base) ?: return emptyList()
+        val pageLeft = ((visibleBase.left - base.left) / slot.scale).coerceIn(0f, slot.baseWidthPt)
+        val pageTop = ((visibleBase.top - base.top) / slot.scale).coerceIn(0f, slot.baseHeightPt)
+        val pageRight = ((visibleBase.right - base.left) / slot.scale).coerceIn(0f, slot.baseWidthPt)
+        val pageBottom = ((visibleBase.bottom - base.top) / slot.scale).coerceIn(0f, slot.baseHeightPt)
+        if (pageRight - pageLeft <= 0.01f || pageBottom - pageTop <= 0.01f) return emptyList()
+
+        val tilePt = grid.tileSizePt.coerceAtLeast(16f)
+        val cols = grid.columns.coerceAtLeast(1)
+        val rows = grid.rows.coerceAtLeast(1)
+        val minCol = floor(pageLeft / tilePt).toInt().coerceIn(0, cols - 1)
+        val maxCol = floor(((pageRight - 0.001f) / tilePt)).toInt().coerceIn(0, cols - 1)
+        val minRow = floor(pageTop / tilePt).toInt().coerceIn(0, rows - 1)
+        val maxRow = floor(((pageBottom - 0.001f) / tilePt)).toInt().coerceIn(0, rows - 1)
+        val result = ArrayList<TileSpec>()
+        for (row in minRow..maxRow) {
+            for (col in minCol..maxCol) {
+                val clipLeft = col * tilePt
+                val clipTop = row * tilePt
+                val clipRight = min(slot.baseWidthPt, clipLeft + tilePt)
+                val clipBottom = min(slot.baseHeightPt, clipTop + tilePt)
+                if (clipRight - clipLeft <= 0.01f || clipBottom - clipTop <= 0.01f) continue
+                val left = base.left + clipLeft * slot.scale
+                val top = base.top + clipTop * slot.scale
+                val width = (clipRight - clipLeft) * slot.scale
+                val height = (clipBottom - clipTop) * slot.scale
+                if (width <= 0.5f || height <= 0.5f) continue
+                val rect = PixelRect(left, top, width, height)
+                if (!rotatedRectIntersects(slot, rect, viewport)) continue
+                val bucketW = PageRenderPlanner.bucketTileWidth(width, grid.pixelLadder)
+                var bucketH = ceil(bucketW * (height / width)).toInt().coerceAtLeast(1)
+                var finalW = bucketW
+                val maxPixels = 8_000_000L
+                if (finalW.toLong() * bucketH.toLong() > maxPixels) {
+                    val k = kotlin.math.sqrt(maxPixels.toDouble() / (finalW.toDouble() * bucketH))
+                    finalW = (finalW * k).toInt().coerceAtLeast(64)
+                    bucketH = ceil(finalW * (height / width)).toInt().coerceAtLeast(1)
+                }
+                result.add(
+                    TileSpec(
+                        pageIndex = slot.pageIndex,
+                        column = col,
+                        row = row,
+                        baseRect = rect,
+                        pageClipLeft = clipLeft,
+                        pageClipTop = clipTop,
+                        pageClipRight = clipRight,
+                        pageClipBottom = clipBottom,
+                        pixelWidth = finalW,
+                        pixelHeight = bucketH,
                     ),
                 )
             }

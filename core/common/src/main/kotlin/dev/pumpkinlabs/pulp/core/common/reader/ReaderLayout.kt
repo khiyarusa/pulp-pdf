@@ -61,6 +61,7 @@ data class ReaderLayout(
     val rtl: Boolean,
 ) {
     val pageCount: Int get() = slots.size
+    val slotsByGroup: Map<Int, List<PageSlot>> = slots.groupBy { it.groupIndex }
 }
 
 /**
@@ -249,15 +250,78 @@ object ReaderLayoutEngine {
             layout.viewportWidth + 2f * overscan,
             layout.viewportHeight + 2f * overscan,
         )
+        if (layout.slots.isEmpty()) return emptyList()
+        if (layout.mode == ReaderLayoutMode.CONTINUOUS) {
+            // Slots are ordered top-to-bottom in continuous mode: binary search the first
+            // candidate instead of scanning thousands of pages on every scroll frame.
+            var lo = 0
+            var hi = layout.slots.size
+            while (lo < hi) {
+                val mid = (lo + hi) ushr 1
+                if (layout.slots[mid].rect.bottom < viewport.top) lo = mid + 1 else hi = mid
+            }
+            val result = ArrayList<PageSlot>()
+            var i = lo
+            while (i < layout.slots.size) {
+                val slot = layout.slots[i]
+                if (slot.rect.top > viewport.bottom) break
+                if (slot.rect.intersects(viewport)) result.add(slot)
+                i++
+            }
+            return result
+        }
+        // Paged modes: only one or two page groups can intersect the viewport horizontally.
+        val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+        val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
+        if (slotWidth > 0.5f) {
+            val minGroup = kotlin.math.floor(viewport.left / slotWidth).toInt() - 1
+            val maxGroup = kotlin.math.floor(viewport.right / slotWidth).toInt() + 1
+            val result = ArrayList<PageSlot>(4)
+            for (g in minGroup..maxGroup) {
+                layout.slotsByGroup[g]?.forEach { if (it.rect.intersects(viewport)) result.add(it) }
+            }
+            if (result.isNotEmpty()) return result.sortedBy { it.rect.top }
+        }
         return layout.slots.filter { it.rect.intersects(viewport) }.sortedBy { it.rect.top }
     }
 
     /** Topmost (last drawn) page under a content-space point. */
-    fun pageAt(layout: ReaderLayout, contentX: Float, contentY: Float): PageSlot? =
-        layout.slots.lastOrNull { it.rect.contains(contentX, contentY) }
+    fun pageAt(layout: ReaderLayout, contentX: Float, contentY: Float): PageSlot? {
+        if (layout.mode == ReaderLayoutMode.CONTINUOUS) {
+            // Binary search last slot whose top <= contentY, then check nearby slots around gaps.
+            var lo = 0
+            var hi = layout.slots.size - 1
+            var candidate = -1
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                if (layout.slots[mid].rect.top <= contentY) {
+                    candidate = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            if (candidate >= 0) {
+                layout.slots[candidate].takeIf { it.rect.contains(contentX, contentY) }?.let { return it }
+            }
+            return layout.slots.lastOrNull { it.rect.contains(contentX, contentY) }
+        }
+        val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+        val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
+        if (slotWidth > 0.5f) {
+            val group = kotlin.math.floor(contentX / slotWidth).toInt().coerceIn(0, groupCount - 1)
+            layout.slotsByGroup[group]?.lastOrNull { it.rect.contains(contentX, contentY) }?.let { return it }
+        }
+        return layout.slots.lastOrNull { it.rect.contains(contentX, contentY) }
+    }
 
-    fun slotForPage(layout: ReaderLayout, pageIndex: Int): PageSlot? =
-        layout.slots.firstOrNull { it.pageIndex == pageIndex.coerceIn(0, (layout.pageCount - 1).coerceAtLeast(0)) }
+    fun slotForPage(layout: ReaderLayout, pageIndex: Int): PageSlot? {
+        if (layout.slots.isEmpty()) return null
+        val index = pageIndex.coerceIn(0, layout.slots.size - 1)
+        // Layout builders store slots in page-index order.
+        return layout.slots.getOrNull(index)?.takeIf { it.pageIndex == index }
+            ?: layout.slots.firstOrNull { it.pageIndex == index }
+    }
 
     /**
      * Page closest to the viewport center. For paged modes this snaps to the page (or pair)
@@ -269,7 +333,7 @@ object ReaderLayoutEngine {
         val cy = scrollY + layout.viewportHeight / 2f
         return when (layout.mode) {
             ReaderLayoutMode.CONTINUOUS -> {
-                val visible = layout.slots.filter { it.rect.intersects(PixelRect(scrollX, scrollY, layout.viewportWidth, layout.viewportHeight)) }
+                val visible = visiblePages(layout, scrollX, scrollY, 0f)
                 val pool = visible.ifEmpty { layout.slots }
                 pool.minByOrNull { slot ->
                     val overlapTop = max(slot.rect.top, scrollY)
@@ -279,6 +343,13 @@ object ReaderLayoutEngine {
                 }?.pageIndex ?: 0
             }
             ReaderLayoutMode.SINGLE_PAGE, ReaderLayoutMode.TWO_PAGE -> {
+                val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+                val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
+                if (slotWidth > 0.5f) {
+                    val group = kotlin.math.floor(cx / slotWidth).toInt().coerceIn(0, groupCount - 1)
+                    val inGroup = layout.slotsByGroup[group].orEmpty()
+                    if (inGroup.isNotEmpty()) return inGroup.minOf { it.pageIndex }
+                }
                 val inGroup = layout.slots.filter { slot ->
                     slot.rect.left - layout.padding <= cx && slot.rect.right + layout.padding >= cx
                 }

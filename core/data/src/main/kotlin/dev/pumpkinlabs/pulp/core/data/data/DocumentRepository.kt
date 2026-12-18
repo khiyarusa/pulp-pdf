@@ -47,6 +47,7 @@ class DocumentRepository(
 ) {
     private val documentsDir = File(appContext.filesDir, "library").apply { mkdirs() }
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
+    private val drafts = DraftStore(appContext)
 
     fun observeActive(): Flow<List<DocumentSummary>> =
         database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }
@@ -386,6 +387,7 @@ class DocumentRepository(
     suspend fun purgeDocument(documentId: String) = withContext(Dispatchers.IO) {
         val doc = database.documentDao().get(documentId) ?: return@withContext
         annotationStore.deleteForDocument(documentId)
+        drafts.delete(documentId)
         doc.coverFile?.let { FileUtils.safeResolve(coversDir, it)?.delete() }
         if (doc.mode == DocumentMode.MANAGED.name && doc.localPath != null) {
             val managed = File(doc.localPath).canonicalFile

@@ -17,19 +17,34 @@ object FileUtils {
     @Throws(IOException::class)
     fun atomicWrite(target: File, bytes: ByteArray, fsync: Boolean = true) {
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, target.name + ".tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(bytes)
-            out.flush()
-            if (fsync) out.fd.sync()
+        val dir = target.parentFile ?: throw IOException("Target has no parent directory")
+        val tmp = try {
+            File.createTempFile(target.name + ".", ".tmp", dir)
+        } catch (e: IOException) {
+            throw IOException("Could not create temporary file", e)
         }
-        replaceAtomically(tmp, target)
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(bytes)
+                out.flush()
+                if (fsync) out.fd.sync()
+            }
+            replaceAtomically(tmp, target)
+        } catch (t: Throwable) {
+            tmp.delete()
+            throw if (t is IOException) t else IOException(t.message, t)
+        }
     }
 
     @Throws(IOException::class)
     fun atomicWriteStream(target: File, fsync: Boolean = true, writer: (OutputStream) -> Unit) {
         target.parentFile?.mkdirs()
-        val tmp = File(target.parentFile, target.name + ".tmp")
+        val dir = target.parentFile ?: throw IOException("Target has no parent directory")
+        val tmp = try {
+            File.createTempFile(target.name + ".", ".tmp", dir)
+        } catch (e: IOException) {
+            throw IOException("Could not create temporary file", e)
+        }
         try {
             FileOutputStream(tmp).use { out ->
                 writer(out)
@@ -37,15 +52,17 @@ object FileUtils {
                 if (fsync) out.fd.sync()
             }
             replaceAtomically(tmp, target)
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             tmp.delete()
-            throw if (e is IOException) e else IOException(e.message, e)
+            throw if (t is IOException) t else IOException(t.message, t)
         }
     }
 
     fun replaceAtomically(tmp: File, target: File) {
+        // On Android/Linux rename replaces the existing path atomically; only fall back to
+        // delete+rename on filesystems where that is not supported.
+        if (tmp.renameTo(target)) return
         if (target.exists() && !target.delete()) {
-            // Rename over an existing file generally works on Linux/Android; fall back to copy+delete.
             tmp.copyTo(target, overwrite = true)
             tmp.delete()
             return

@@ -31,6 +31,8 @@ import dev.pumpkinlabs.pulp.core.data.db.TextSnippetEntity
 import dev.pumpkinlabs.pulp.core.data.util.FileUtils
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import java.io.BufferedInputStream
@@ -85,6 +87,9 @@ class BackupManager(
     private val recoveryDir = File(appContext.filesDir, "recovery").apply { mkdirs() }
     private val libraryDir = File(appContext.filesDir, "library").apply { mkdirs() }
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
+    private val drafts = DraftStore(appContext)
+    /** Serializes manual/scheduled backups and restores so snapshots/history cannot race. */
+    private val ioMutex = Mutex()
 
     // ---------------------------------------------------------------------------------------
     // Creating backups
@@ -124,15 +129,30 @@ class BackupManager(
         val activeDocs = docDao.getActive().map { it.toSummary() }
         val activeIds = activeDocs.map { it.id }.toSet()
         val collections = database.collectionDao().getAll().map { it.toSummary() }
-        val annotationRecords = database.annotationDao().getAll()
-            .filter { it.documentId in activeIds }
-            .map { a ->
-                AnnotationBackupRecord(
-                    id = a.id, documentId = a.documentId, pageIndex = a.pageIndex, type = a.type, text = a.text,
-                    colorArgb = a.colorArgb, zIndex = a.zIndex, payloadFile = a.payloadFile,
-                    createdAt = a.createdAt, updatedAt = a.updatedAt,
-                )
+        val payloadBase = annotationStore.payloadBaseDir()
+        val snapshotDir = File(tmpDir, "payload-snapshot-${UUID.randomUUID()}").apply { mkdirs() }
+        val payloadSnapshots = LinkedHashMap<String, File>()
+        val annotationRecords = annotationStore.withExclusive {
+            val records = database.annotationDao().getAll()
+                .filter { it.documentId in activeIds }
+                .map { a ->
+                    AnnotationBackupRecord(
+                        id = a.id, documentId = a.documentId, pageIndex = a.pageIndex, type = a.type, text = a.text,
+                        colorArgb = a.colorArgb, zIndex = a.zIndex, payloadFile = a.payloadFile,
+                        createdAt = a.createdAt, updatedAt = a.updatedAt,
+                    )
+                }
+            for (record in records) {
+                if (payloadSnapshots.containsKey(record.payloadFile)) continue
+                val file = FileUtils.safeResolve(payloadBase, record.payloadFile) ?: continue
+                if (!file.exists()) continue
+                val copy = FileUtils.safeResolve(snapshotDir, record.payloadFile) ?: continue
+                copy.parentFile?.mkdirs()
+                runCatching { file.copyTo(copy, overwrite = true) }.onSuccess { payloadSnapshots[record.payloadFile] = copy }
             }
+            records
+        }
+        try {
         val study = StudyBackup(
             notes = database.studyDao().getAllNotes().map { it.toModel() },
             flashcards = database.studyDao().getAllFlashcards().map { it.toModel() },
@@ -145,7 +165,6 @@ class BackupManager(
         )
         val prefs = settings.current()
         val entries = ArrayList<BackupEntryInfo>()
-        val payloadBase = annotationStore.payloadBaseDir()
         var includedDocFiles = 0
         ZipOutputStream(FileOutputStream(target).buffered(128 * 1024)).use { zip ->
             fun putBytes(name: String, bytes: ByteArray) {
@@ -161,14 +180,12 @@ class BackupManager(
             putBytes(BackupPaths.STUDY_JSON, PulpJson.encodeToString(study).toByteArray(Charsets.UTF_8))
             putBytes(BackupPaths.SETTINGS_JSON, PulpJson.encodeToString(prefs).toByteArray(Charsets.UTF_8))
 
-            // Annotation payload files (only for active documents and existing files).
-            val validPayload = annotationRecords.map { it.payloadFile }.toSet()
+            // Annotation payload files copied under the store lock above.
             for (record in annotationRecords) {
-                val file = FileUtils.safeResolve(payloadBase, record.payloadFile) ?: continue
-                if (!file.exists() || record.payloadFile !in validPayload) continue
+                val copy = payloadSnapshots[record.payloadFile] ?: continue
                 val entryName = BackupPaths.ANNOTATION_FILES + record.payloadFile
                 if (entries.any { it.path == entryName }) continue
-                entries.add(putFileStream(zip, entryName, file))
+                entries.add(putFileStream(zip, entryName, copy))
             }
 
             // Covers (small PNG thumbnails).
@@ -213,6 +230,9 @@ class BackupManager(
             zip.closeEntry()
             return manifest
         }
+        } finally {
+            runCatching { snapshotDir.deleteRecursively() }
+        }
     }
 
     private fun putFileStream(zip: ZipOutputStream, name: String, file: File): BackupEntryInfo {
@@ -247,9 +267,20 @@ class BackupManager(
         val errors = ArrayList<String>()
         if (manifest.formatVersion != BackupManifest.CURRENT_FORMAT_VERSION) errors.add("Unsupported backup format version ${manifest.formatVersion}")
         if (manifest.entries.isEmpty()) errors.add("Backup contains no entries")
+        if (manifest.entries.size > 100_000) errors.add("Backup contains too many entries")
         val seen = HashSet<String>()
         var totalSize = 0L
         ZipFile(zipFile).use { zip ->
+            // Reject any entry not covered by the authenticated manifest (unlisted payloads,
+            // duplicate JSON files, zip-bomb padding, etc.).
+            val declared = manifest.entries.mapTo(HashSet()) { it.path }
+            declared.add(BackupManifest.MANIFEST_PATH)
+            val zipEntries = zip.entries().toList()
+            if (zipEntries.size > 100_001) errors.add("Backup archive contains too many files")
+            for (ze in zipEntries) {
+                if (ze.isDirectory) continue
+                if (ze.name !in declared) errors.add("Unexpected entry ${ze.name}")
+            }
             for (entry in manifest.entries) {
                 if (!seen.add(entry.path)) {
                     errors.add("Duplicate entry ${entry.path}")
@@ -259,8 +290,16 @@ class BackupManager(
                     errors.add("Unsafe entry path ${entry.path}")
                     continue
                 }
+                if (entry.path == BackupManifest.MANIFEST_PATH) {
+                    errors.add("Manifest cannot list itself")
+                    continue
+                }
                 if (!Hashing.isHexSha256(entry.sha256)) {
                     errors.add("Invalid checksum format for ${entry.path}")
+                    continue
+                }
+                if (entry.sizeBytes < 0) {
+                    errors.add("Invalid size for ${entry.path}")
                     continue
                 }
                 totalSize += entry.sizeBytes
@@ -269,7 +308,7 @@ class BackupManager(
                     break
                 }
                 val ze = zip.getEntry(entry.path)
-                if (ze == null) {
+                if (ze == null || ze.isDirectory) {
                     errors.add("Missing entry ${entry.path}")
                     continue
                 }
@@ -304,6 +343,15 @@ class BackupManager(
         includeDocuments: Boolean,
         note: String = "",
     ): BackupHistoryEntity = withContext(Dispatchers.IO) {
+        ioMutex.withLock { writeManualBackupToUriLocked(uri, passphrase, includeDocuments, note) }
+    }
+
+    private suspend fun writeManualBackupToUriLocked(
+        uri: Uri,
+        passphrase: CharArray?,
+        includeDocuments: Boolean,
+        note: String,
+    ): BackupHistoryEntity {
         val plain = buildPackage(includeDocuments, BackupKind.MANUAL, encrypted = passphrase != null, note = note, destinationHint = uri.toString())
         var encryptedFile: File? = null
         val finalFile: File
@@ -336,7 +384,7 @@ class BackupManager(
                 note = note,
             )
             database.studyDao().upsertBackupHistory(history)
-            history
+            return history
         } finally {
             plain.delete()
             encryptedFile?.delete()
@@ -352,6 +400,16 @@ class BackupManager(
         note: String = "",
         kind: BackupKind = BackupKind.MANUAL,
     ): BackupHistoryEntity = withContext(Dispatchers.IO) {
+        ioMutex.withLock { writeManualBackupToFileLocked(destination, passphrase, includeDocuments, note, kind) }
+    }
+
+    private suspend fun writeManualBackupToFileLocked(
+        destination: File,
+        passphrase: CharArray?,
+        includeDocuments: Boolean,
+        note: String,
+        kind: BackupKind,
+    ): BackupHistoryEntity {
         val plain = buildPackage(includeDocuments, kind, encrypted = passphrase != null, note = note, destinationHint = destination.path)
         var encryptedFile: File? = null
         try {
@@ -378,7 +436,7 @@ class BackupManager(
                 note = note,
             )
             database.studyDao().upsertBackupHistory(history)
-            history
+            return history
         } finally {
             plain.delete()
             encryptedFile?.delete()
@@ -391,10 +449,17 @@ class BackupManager(
     // ---------------------------------------------------------------------------------------
 
     suspend fun createInternalSnapshot(kind: BackupKind = BackupKind.INTERNAL_RECOVERY): BackupHistoryEntity = withContext(Dispatchers.IO) {
+        ioMutex.withLock { createInternalSnapshotLocked(kind) }
+    }
+
+    private suspend fun createInternalSnapshotLocked(
+        kind: BackupKind,
+        includeDocuments: Boolean = false,
+    ): BackupHistoryEntity {
         recoveryDir.mkdirs()
         val stamp = System.currentTimeMillis()
         val file = File(recoveryDir, "pulp-snapshot-${stamp}.pulpbackup")
-        val plain = buildPackage(includeDocuments = false, kind = kind, encrypted = false, note = "Internal recovery snapshot", destinationHint = file.path)
+        val plain = buildPackage(includeDocuments = includeDocuments, kind = kind, encrypted = false, note = "Internal recovery snapshot", destinationHint = file.path)
         try {
             FileUtils.atomicWriteStream(file, fsync = true) { out -> FileInputStream(plain).use { FileUtils.copyStream(it, out) } }
         } finally {
@@ -413,12 +478,21 @@ class BackupManager(
         )
         database.studyDao().upsertBackupHistory(history)
         pruneInternalSnapshots(settings.current().backupRetention.coerceIn(1, 20))
-        history
+        return history
     }
 
-    private fun pruneInternalSnapshots(retention: Int) {
+    private suspend fun pruneInternalSnapshots(retention: Int) {
         val files = internalSnapshotFiles()
-        files.drop(retention).forEach { runCatching { it.file.delete() } }
+        val removed = files.drop(retention)
+        removed.forEach { runCatching { it.file.delete() } }
+        if (removed.isNotEmpty()) {
+            val removedPaths = removed.map { it.file.absolutePath }.toSet()
+            runCatching {
+                database.studyDao().getBackupHistory()
+                    .filter { it.location in removedPaths }
+                    .forEach { database.studyDao().deleteBackupHistory(it.id) }
+            }
+        }
     }
 
     fun internalSnapshotFiles(): List<InternalSnapshotInfo> {
@@ -441,7 +515,23 @@ class BackupManager(
                         val history = writeManualBackupToUri(docFile.uri, null, prefs.backupIncludeDocuments, note = "Scheduled backup")
                         return history
                     } catch (_: Exception) {
-                        // Internal snapshot already succeeded; scheduled external failure is reported next run.
+                        // Internal snapshot already succeeded. Record the external copy failure in
+                        // history so the Backup screen can report it instead of claiming success.
+                        runCatching {
+                            database.studyDao().upsertBackupHistory(
+                                BackupHistoryEntity(
+                                    id = UUID.randomUUID().toString(),
+                                    fileName = name,
+                                    createdAt = System.currentTimeMillis(),
+                                    sizeBytes = 0L,
+                                    kind = BackupKind.SCHEDULED.name,
+                                    encrypted = false,
+                                    verified = false,
+                                    location = docFile.uri.toString(),
+                                    note = "Scheduled external copy failed; internal snapshot kept",
+                                ),
+                            )
+                        }
                     }
                 }
             }
@@ -527,13 +617,28 @@ class BackupManager(
         replaceExisting: Boolean = false,
         onProgress: ((String) -> Unit)? = null,
     ): RestoreResult = withContext(Dispatchers.IO) {
+        ioMutex.withLock {
+            restorePackageLocked(packageFile, passphrase, selection, replaceExisting, onProgress)
+        }
+    }
+
+    private suspend fun restorePackageLocked(
+        packageFile: File,
+        passphrase: CharArray?,
+        selection: RestoreSelection,
+        replaceExisting: Boolean,
+        onProgress: ((String) -> Unit)?,
+    ): RestoreResult {
         val archive = openArchive(packageFile, passphrase)
+        val stageDir = File(tmpDir, "restore-${UUID.randomUUID()}").apply { mkdirs() }
         try {
             if (archive.errors.isNotEmpty()) {
                 throw BackupException("Backup integrity check failed: ${archive.errors.first()}")
             }
             val zip = archive.zipFile
+            val manifestPaths = archive.manifest.entries.mapTo(HashSet()) { it.path }
             fun <T> readJson(path: String, deserializer: (String) -> T, fallback: T): T {
+                if (path !in manifestPaths) return fallback
                 val entry = zip.getEntry(path) ?: return fallback
                 val text = zip.getInputStream(entry).use { String(it.readLimited(256L * 1024 * 1024), Charsets.UTF_8) }
                 return runCatching { deserializer(text) }.getOrElse { throw BackupException("Backup entry $path is malformed", it) }
@@ -542,60 +647,42 @@ class BackupManager(
             val collections: List<CollectionSummary> = readJson(BackupPaths.COLLECTIONS_JSON, { PulpJson.decodeFromString<List<CollectionSummary>>(it) }, emptyList())
             val annotationsBackup: AnnotationsBackup = readJson(BackupPaths.ANNOTATIONS_JSON, { PulpJson.decodeFromString<AnnotationsBackup>(it) }, AnnotationsBackup())
             val study: StudyBackup = readJson(BackupPaths.STUDY_JSON, { PulpJson.decodeFromString<StudyBackup>(it) }, StudyBackup())
-            val prefs: AppPreferences? = if (zip.getEntry(BackupPaths.SETTINGS_JSON) != null) {
+            val prefs: AppPreferences? = if (BackupPaths.SETTINGS_JSON in manifestPaths) {
                 readJson(BackupPaths.SETTINGS_JSON, { PulpJson.decodeFromString<AppPreferences>(it) }, AppPreferences())
             } else null
+            val hasAnnotationsEntry = BackupPaths.ANNOTATIONS_JSON in manifestPaths
+            val hasCollectionsEntry = BackupPaths.COLLECTIONS_JSON in manifestPaths
+            val hasStudyEntry = BackupPaths.STUDY_JSON in manifestPaths
             val warnings = ArrayList<String>()
 
-            // 1. Clear selected categories for a full restore.
-            if (replaceExisting) {
-                onProgress?.invoke("Clearing existing data…")
-                if (selection.documents) {
-                    database.documentDao().deleteAll()
-                    annotationStore.deleteAll()
-                }
-                if (selection.collections) database.collectionDao().deleteAll()
-                if (selection.annotations && !selection.documents) annotationStore.deleteAll()
-                if (selection.study) {
-                    database.withTransaction {
-                        database.studyDao().deleteAllNotes()
-                        database.studyDao().deleteAllFlashcards()
-                        database.studyDao().deleteAllBookmarks()
-                        database.studyDao().deleteAllSnippets()
-                        database.studyDao().deleteAllSessions()
-                        database.studyDao().deleteAllOcrPages()
-                    }
-                }
-                if (selection.settings) settings.replaceAll(AppPreferences())
-            }
+            val existingDocs = database.documentDao().getAll().associateBy { it.id }
+            val existingIds = existingDocs.keys
+            val plannedDocIds = LinkedHashSet<String>()
+            plannedDocIds.addAll(existingIds)
 
-            // 2. Collections.
-            var restoredCollections = 0
-            if (selection.collections && collections.isNotEmpty()) {
-                database.collectionDao().upsertAll(collections.map { CollectionEntityFactory.from(it) })
-                restoredCollections = collections.size
-            }
-
-            // 3. Documents.
-            var restoredDocs = 0
+            // ---- Stage documents and cover files before touching the database. ----
+            data class StagedDoc(val entity: dev.pumpkinlabs.pulp.core.data.db.DocumentEntity, val stagedPdf: File?, val finalPdf: File?, val stagedCover: File?, val finalCover: File?)
+            val stagedDocs = ArrayList<StagedDoc>()
             if (selection.documents && documents.isNotEmpty()) {
-                onProgress?.invoke("Restoring documents…")
-                val prepared = ArrayList<dev.pumpkinlabs.pulp.core.data.db.DocumentEntity>()
-                for (doc in documents) {
+                onProgress?.invoke("Validating documents…")
+                for ((index, doc) in documents.withIndex()) {
                     if (!isSafeId(doc.id)) {
                         warnings.add("A document entry with an unsafe identifier was skipped")
                         continue
                     }
-                    val existing = database.documentDao().get(doc.id)
+                    val existing = existingDocs[doc.id]
                     var restoredDoc = doc
+                    var stagedPdf: File? = null
+                    var finalPdf: File? = null
                     if (doc.mode == DocumentMode.MANAGED) {
                         val entryName = BackupPaths.DOCUMENT_FILES + doc.id + ".pdf"
                         val entry = zip.getEntry(entryName)
                         if (entry != null && selection.includeDocumentFiles) {
-                            // The target filename is derived from a hash of the validated id, so a
-                            // crafted backup can never escape the private library directory.
                             val target = File(libraryDir, "${Hashing.sha256Hex(doc.id).take(40)}.pdf")
-                            extractZipEntryAtomically(zip, entry, target)
+                            val stage = File(stageDir, "doc-$index.pdf")
+                            extractZipEntryAtomically(zip, entry, stage)
+                            stagedPdf = stage
+                            finalPdf = target
                             restoredDoc = doc.copy(localPath = target.absolutePath, uri = target.toURI().toString(), coverFile = doc.coverFile)
                         } else if (existing != null && existing.localPath != null && File(existing.localPath).exists()) {
                             restoredDoc = doc.copy(localPath = existing.localPath, uri = existing.uri)
@@ -603,30 +690,32 @@ class BackupManager(
                             warnings.add("Managed document \"${doc.title}\" was restored without its PDF file. Re-import the original file if needed.")
                         }
                     }
-                    // Cover restore.
+                    var stagedCover: File? = null
+                    var finalCover: File? = null
                     val coverEntry = zip.getEntry(BackupPaths.COVER_FILES + doc.id + ".png")
                     var coverName = doc.coverFile?.takeIf { isSafeCoverName(it) }
                     if (coverEntry != null) {
                         val safeCoverName = "cover_${Hashing.sha256Hex(doc.id).take(32)}.png"
                         val target = File(coversDir, safeCoverName)
-                        extractZipEntryAtomically(zip, coverEntry, target)
+                        val stage = File(stageDir, "cover-$index.png")
+                        extractZipEntryAtomically(zip, coverEntry, stage)
+                        stagedCover = stage
+                        finalCover = target
                         coverName = safeCoverName
                     }
-                    prepared.add(restoredDoc.copy(coverFile = coverName).toEntity())
+                    plannedDocIds.add(doc.id)
+                    stagedDocs.add(StagedDoc(restoredDoc.copy(coverFile = coverName).toEntity(), stagedPdf, finalPdf, stagedCover, finalCover))
                 }
-                database.documentDao().upsertAll(prepared)
-                restoredDocs = prepared.size
             }
 
-            // 4. Annotations (payload files decoded, checksummed and stored through AnnotationStore).
-            var restoredAnnotations = 0
+            // ---- Decode annotation payloads from manifest-listed files only. ----
+            val groupedAnnotations = LinkedHashMap<String, ArrayList<dev.pumpkinlabs.pulp.core.common.model.Annotation>>()
             if (selection.annotations) {
-                onProgress?.invoke("Restoring annotations…")
-                val knownDocs = database.documentDao().getAll().map { it.id }.toSet()
-                val grouped = LinkedHashMap<String, ArrayList<dev.pumpkinlabs.pulp.core.common.model.Annotation>>()
-                for (entry in zip.entries().toList()) {
-                    val name = entry.name
-                    if (!name.startsWith(BackupPaths.ANNOTATION_FILES) || !name.endsWith(".plp")) continue
+                onProgress?.invoke("Validating annotations…")
+                val annotationPaths = manifestPaths.filter { it.startsWith(BackupPaths.ANNOTATION_FILES) && it.endsWith(".plp") }
+                var decodedCount = 0
+                for (path in annotationPaths) {
+                    val entry = zip.getEntry(path) ?: continue
                     if (entry.size > 64L * 1024L * 1024L) {
                         warnings.add("An annotation payload was skipped because it exceeds the size limit")
                         continue
@@ -637,23 +726,91 @@ class BackupManager(
                         warnings.add("An annotation payload failed to decode and was skipped")
                         continue
                     }
-                    if (annotation.documentId !in knownDocs) continue
-                    grouped.getOrPut(annotation.documentId) { ArrayList() }.add(annotation)
+                    if (annotation.documentId !in plannedDocIds) continue
+                    groupedAnnotations.getOrPut(annotation.documentId) { ArrayList() }.add(annotation)
+                    decodedCount++
                 }
-                for ((docId, list) in grouped) {
-                    annotationStore.persist(docId, emptySet(), list)
-                    restoredAnnotations += list.size
+                if (decodedCount < annotationsBackup.annotations.size) {
+                    warnings.add("${annotationsBackup.annotations.size - decodedCount} annotation(s) listed in the backup metadata had no valid payload file")
                 }
             }
 
-            // 5. Study data.
+            // ---- Safety snapshot before any destructive change. ----
+            if (replaceExisting) {
+                onProgress?.invoke("Creating safety snapshot…")
+                try {
+                    createInternalSnapshotLocked(BackupKind.INTERNAL_RECOVERY, includeDocuments = true)
+                } catch (e: Exception) {
+                    throw BackupException("Could not create a safety snapshot before restore; no changes were made.", e)
+                }
+            }
+
+            // ---- Apply destructive clearing only for selected categories that actually contain backup data. ----
+            if (replaceExisting) {
+                onProgress?.invoke("Clearing existing data…")
+                if (selection.documents && stagedDocs.isNotEmpty()) {
+                    database.documentDao().deleteAll()
+                }
+                if (selection.collections && hasCollectionsEntry) database.collectionDao().deleteAll()
+                if (selection.annotations && hasAnnotationsEntry) annotationStore.deleteAll()
+                if (selection.study && hasStudyEntry) {
+                    database.withTransaction {
+                        database.studyDao().deleteAllNotes()
+                        database.studyDao().deleteAllFlashcards()
+                        database.studyDao().deleteAllBookmarks()
+                        database.studyDao().deleteAllSnippets()
+                        database.studyDao().deleteAllSessions()
+                        database.studyDao().deleteAllOcrPages()
+                    }
+                }
+            }
+
+            // ---- Commit staged files and database rows. ----
+            for (staged in stagedDocs) {
+                staged.stagedPdf?.let { src -> staged.finalPdf?.let { dst -> dst.parentFile?.mkdirs(); FileUtils.replaceAtomically(src, dst) } }
+                staged.stagedCover?.let { src -> staged.finalCover?.let { dst -> dst.parentFile?.mkdirs(); FileUtils.replaceAtomically(src, dst) } }
+            }
+            var restoredCollections = 0
+            if (selection.collections && collections.isNotEmpty()) {
+                database.collectionDao().upsertAll(collections.map { CollectionEntityFactory.from(it) })
+                restoredCollections = collections.size
+            }
+            var restoredDocs = 0
+            if (selection.documents && stagedDocs.isNotEmpty()) {
+                database.documentDao().upsertAll(stagedDocs.map { it.entity })
+                restoredDocs = stagedDocs.size
+            }
+            // Planned docs actually present after the document step.
+            val knownDocs = when {
+                selection.documents && replaceExisting && stagedDocs.isNotEmpty() -> stagedDocs.map { it.entity.id }.toSet()
+                else -> database.documentDao().getAll().map { it.id }.toSet()
+            }
+
+            var restoredAnnotations = 0
+            if (selection.annotations) {
+                onProgress?.invoke("Restoring annotations…")
+                for ((docId, list) in groupedAnnotations) {
+                    if (docId !in knownDocs) {
+                        warnings.add("Annotations for a document not present in this library were skipped")
+                        continue
+                    }
+                    annotationStore.persist(docId, emptySet(), list)
+                    restoredAnnotations += list.size
+                }
+                if (replaceExisting || restoredDocs > 0) {
+                    if (replaceExisting && hasAnnotationsEntry) drafts.deleteAll()
+                    else stagedDocs.forEach { drafts.delete(it.entity.id) }
+                }
+            } else if (stagedDocs.isNotEmpty()) {
+                stagedDocs.forEach { drafts.delete(it.entity.id) }
+            }
+
             var restoredNotes = 0
             var restoredCards = 0
             var restoredBookmarks = 0
             var restoredOcr = 0
             if (selection.study) {
                 onProgress?.invoke("Restoring study data…")
-                val knownDocs = database.documentDao().getAll().map { it.id }.toSet()
                 database.withTransaction {
                     if (study.notes.isNotEmpty()) {
                         database.studyDao().upsertNotes(study.notes.map { n ->
@@ -703,13 +860,25 @@ class BackupManager(
                 }
             }
 
-            // 6. Settings.
             var settingsRestored = false
             if (selection.settings && prefs != null) {
                 settings.replaceAll(prefs)
                 settingsRestored = true
             }
-            RestoreResult(
+            if (replaceExisting && selection.documents && stagedDocs.isNotEmpty()) {
+                // Remove unreferenced managed files/covers left behind by a replaced library.
+                runCatching {
+                    val livePaths = database.documentDao().getAll().mapNotNull { it.localPath }.map { File(it).canonicalPath }.toSet()
+                    val liveCovers = database.documentDao().getAll().mapNotNull { it.coverFile }.toSet()
+                    libraryDir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.canonicalPath !in livePaths) f.delete()
+                    }
+                    coversDir.listFiles()?.forEach { f ->
+                        if (f.isFile && f.name !in liveCovers) f.delete()
+                    }
+                }
+            }
+            return RestoreResult(
                 documents = restoredDocs,
                 annotations = restoredAnnotations,
                 notes = restoredNotes,
@@ -719,8 +888,14 @@ class BackupManager(
                 settingsRestored = settingsRestored,
                 warnings = warnings,
             )
+        } catch (e: BackupException) {
+            throw e
+        } catch (e: Exception) {
+            val suffix = if (replaceExisting) " A safety snapshot is available in Backup & Restore → Internal snapshots." else ""
+            throw BackupException("Restore failed: ${e.message ?: "unknown error"}.$suffix", e)
         } finally {
             archive.close()
+            runCatching { stageDir.deleteRecursively() }
         }
     }
 

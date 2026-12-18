@@ -11,12 +11,12 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
 import dev.pumpkinlabs.pulp.core.data.data.DocumentImportException
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -59,8 +59,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<LibraryEvent>(extraBufferCapacity = 8)
-    val events: SharedFlow<LibraryEvent> = _events.asSharedFlow()
+    private val _events = Channel<LibraryEvent>(Channel.BUFFERED)
+    val events: Flow<LibraryEvent> = _events.receiveAsFlow()
 
     init {
         viewModelScope.launch {
@@ -149,7 +149,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             ids.forEach { graph.documents.moveToCollection(it, collectionId) }
             clearSelection()
-            _events.emit(LibraryEvent.Notify("Moved to collection"))
+            _events.send(LibraryEvent.Notify("Moved to collection"))
         }
     }
 
@@ -158,7 +158,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             ids.forEach { graph.documents.deleteDocument(it) }
             clearSelection()
-            _events.emit(LibraryEvent.Notify("Document removed"))
+            _events.send(LibraryEvent.Notify("Document removed"))
         }
     }
 
@@ -169,7 +169,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun renameDocument(doc: DocumentSummary, title: String) {
         viewModelScope.launch {
             runCatching { graph.documents.renameDocument(doc.id, title) }
-                .onFailure { _events.emit(LibraryEvent.Notify(it.message ?: "Could not rename")) }
+                .onFailure { _events.send(LibraryEvent.Notify(it.message ?: "Could not rename")) }
         }
     }
 
@@ -188,42 +188,42 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun deleteDocument(doc: DocumentSummary) {
         viewModelScope.launch {
             graph.documents.deleteDocument(doc.id)
-            _events.emit(LibraryEvent.Notify("Document removed"))
+            _events.send(LibraryEvent.Notify("Document removed"))
         }
     }
 
     fun restoreDocument(doc: DocumentSummary) {
         viewModelScope.launch {
             graph.documents.restoreDocument(doc.id)
-            _events.emit(LibraryEvent.Notify("Restored"))
+            _events.send(LibraryEvent.Notify("Restored"))
         }
     }
 
     fun deleteForever(doc: DocumentSummary) {
         viewModelScope.launch {
             graph.documents.purgeDocument(doc.id)
-            _events.emit(LibraryEvent.Notify("Deleted permanently"))
+            _events.send(LibraryEvent.Notify("Deleted permanently"))
         }
     }
 
     fun emptyTrash() {
         viewModelScope.launch {
             graph.documents.emptyTrash()
-            _events.emit(LibraryEvent.Notify("Trash emptied"))
+            _events.send(LibraryEvent.Notify("Trash emptied"))
         }
     }
 
     fun createCollection(name: String, colorArgb: Long) {
         viewModelScope.launch {
             runCatching { graph.documents.createCollection(name, colorArgb) }
-                .onFailure { _events.emit(LibraryEvent.Notify(it.message ?: "Could not create collection")) }
+                .onFailure { _events.send(LibraryEvent.Notify(it.message ?: "Could not create collection")) }
         }
     }
 
     fun updateCollection(id: String, name: String, colorArgb: Long) {
         viewModelScope.launch {
             runCatching { graph.documents.updateCollection(id, name, colorArgb) }
-                .onFailure { _events.emit(LibraryEvent.Notify(it.message ?: "Could not update collection")) }
+                .onFailure { _events.send(LibraryEvent.Notify(it.message ?: "Could not update collection")) }
         }
     }
 
@@ -247,7 +247,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         try {
             val doc = graph.documents.importFromUri(uri, mode, password, displayName)
             _state.update { it.copy(importing = false) }
-            _events.emit(LibraryEvent.OpenDocument(doc.id))
+            _events.send(LibraryEvent.OpenDocument(doc.id))
         } catch (e: DocumentImportException) {
             if (e.openErrorKind == OpenErrorKind.PASSWORD_REQUIRED || e.openErrorKind == OpenErrorKind.INVALID_PASSWORD) {
                 _state.update {
@@ -258,11 +258,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 }
             } else {
                 _state.update { it.copy(importing = false) }
-                _events.emit(LibraryEvent.Notify(e.message ?: "Import failed"))
+                _events.send(LibraryEvent.Notify(e.message ?: "Import failed"))
             }
         } catch (e: Exception) {
             _state.update { it.copy(importing = false) }
-            _events.emit(LibraryEvent.Notify(e.message ?: "Import failed"))
+            _events.send(LibraryEvent.Notify(e.message ?: "Import failed"))
         }
     }
 

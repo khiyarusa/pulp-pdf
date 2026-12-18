@@ -269,6 +269,12 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
                         message = "Restore complete",
                     )
                 }
+                // If settings were restored, re-apply the backup schedule to WorkManager.
+                runCatching {
+                    val prefs = graph.settings.current()
+                    BackupScheduler.apply(getApplication(), prefs.backupFrequency)
+                    _state.update { state -> state.copy(preferences = prefs) }
+                }
                 refreshStorage()
             } catch (e: Exception) {
                 _state.update { it.copy(busy = false, operation = "", error = e.message ?: "Restore failed") }

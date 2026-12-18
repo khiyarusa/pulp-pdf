@@ -4,16 +4,27 @@ import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDocument
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraft
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraftCodec
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationPayloadCodec
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolSessionReducer
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolSessionState
 import dev.pumpkinlabs.pulp.core.common.backup.BackupCrypto
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.FitMode
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.common.model.ReaderLayoutMode
+import dev.pumpkinlabs.pulp.core.common.model.ReaderPreferences
 import dev.pumpkinlabs.pulp.core.common.model.StrokePoint
+import dev.pumpkinlabs.pulp.core.common.model.Tool
 import dev.pumpkinlabs.pulp.core.common.pdf.ImagePdfPage
 import dev.pumpkinlabs.pulp.core.common.pdf.MinimalPdfWriter
+import dev.pumpkinlabs.pulp.core.common.reader.LodDirectory
+import dev.pumpkinlabs.pulp.core.common.reader.PageRenderConfig
+import dev.pumpkinlabs.pulp.core.common.reader.PageRenderPlanner
+import dev.pumpkinlabs.pulp.core.common.reader.PixelSize
+import dev.pumpkinlabs.pulp.core.common.reader.RenderKeys
+import dev.pumpkinlabs.pulp.core.common.reader.RenderTier
 import dev.pumpkinlabs.pulp.core.common.reader.ReaderLayoutEngine
+import dev.pumpkinlabs.pulp.core.common.reader.ViewportMath
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
@@ -74,6 +85,48 @@ class HostBenchmarkTest {
         rows.add(bench("Two-page RTL layout 1,000 pages x 20", 1500.0) {
             repeat(20) {
                 ReaderLayoutEngine.layout(sizes, 1600f, 1000f, ReaderLayoutMode.TWO_PAGE, FitMode.PAGE, 1f, rotationSteps = 1, rtl = true, padding = 48f, gap = 32f)
+            }
+        })
+
+        rows.add(bench("LOD plan + resolve + record 10,000 zoom frames", 300.0) {
+            val config = PageRenderConfig()
+            val dir = LodDirectory()
+            val preview = PageRenderPlanner.previewSize(595f, 842f, config)
+            dir.record(LodDirectory.Entry(RenderKeys.preview(1, 0, preview), 0, preview.width, preview.height, RenderTier.PREVIEW))
+            repeat(10_000) { i ->
+                val target = PageRenderPlanner.detailTarget(700f + (i % 60) * 30f, 1000f + (i % 60) * 40f, 595f, 842f, 2_000_000, config)
+                val res = dir.resolve(0, target.size.width, target.size.height)
+                if (i % 25 == 0 && res.entry?.tier == RenderTier.FULL) {
+                    dir.remove(res.entry!!.key)
+                }
+            }
+        })
+        rows.add(bench("Viewport anchor zoom on 1,000-page layout x 60", 800.0) {
+            val layout = ReaderLayoutEngine.layout(sizes, 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 1f, padding = 48f, gap = 32f)
+            repeat(60) { i ->
+                val z = 1f + (i % 40) * 0.15f
+                ViewportMath.zoomAnchored(
+                    layout, 0f, layout.slots[10].rect.top, z, 540f, 960f, sizes,
+                    ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 0, false, 48f, 32f,
+                )
+            }
+        })
+        rows.add(bench("Visible-page lookup on 1,000-page layout x 2,000", 200.0) {
+            val layout = ReaderLayoutEngine.layout(sizes, 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 2f, padding = 48f, gap = 32f)
+            repeat(2_000) { i ->
+                val slot = layout.slots[i % layout.slots.size]
+                ReaderLayoutEngine.visiblePages(layout, 0f, slot.rect.top, 0f)
+            }
+        })
+        val prefs = ReaderPreferences()
+        rows.add(bench("Tool session switching + size edits x 10,000", 300.0) {
+            var s = ToolSessionState()
+            val tools = listOf(Tool.BALLPOINT, Tool.BRUSH, Tool.HIGHLIGHTER, Tool.ERASER_STROKE, Tool.RECTANGLE)
+            repeat(10_000) { i ->
+                s = ToolSessionReducer.selectTool(s, tools[i % tools.size], prefs)
+                s = ToolSessionReducer.updateActiveStyle(s, { it.copy(widthPt = 1f + (i % 20)) }, prefs)
+                if (i % 10 == 0) s = ToolSessionReducer.setReadingMode(s)
+                if (i % 11 == 0) s = ToolSessionReducer.enterDrawingMode(s, prefs)
             }
         })
 
