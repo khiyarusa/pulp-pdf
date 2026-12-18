@@ -117,6 +117,9 @@ interface AnnotationDao {
     @Query("SELECT * FROM annotations")
     suspend fun getAll(): List<AnnotationEntity>
 
+    @Query("SELECT * FROM annotations ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<AnnotationEntity>>
+
     @Query("SELECT * FROM annotations WHERE id = :id")
     suspend fun get(id: String): AnnotationEntity?
 

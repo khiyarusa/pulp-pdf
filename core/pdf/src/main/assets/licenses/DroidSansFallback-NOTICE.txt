@@ -1,0 +1,6 @@
+Droid Sans Fallback Full is part of the Android Open Source Project (frameworks/base data/fonts)
+and is licensed under the Apache License, Version 2.0. The file is bundled unmodified for subset
+embedding in exported searchable PDF text layers covering CJK and Hangul characters.
+
+Source: https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/data/fonts/
+License: Apache-2.0 (see repository LICENSE and https://www.apache.org/licenses/LICENSE-2.0).

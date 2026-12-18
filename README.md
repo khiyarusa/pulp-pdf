@@ -1,0 +1,145 @@
+# Pulp
+
+**Pulp — A powerful, lightweight, offline-first open-source Android PDF reader, annotation studio, study workspace, and document editor by Pumpkin Labs.**
+
+[![License](https://img.shields.io/badge/license-Apache--2.0-D96B1F.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android%2024%2B-1F1B16.svg)](#android-support)
+[![Offline](https://img.shields.io/badge/network-none-D96B1F.svg)](#privacy-by-design)
+
+Pulp is a free, open-source, advertisement-free Android application for reading, annotating, studying, and editing PDF documents. It works fully offline: the app declares **no INTERNET permission**, contains no analytics or tracking SDKs, has no accounts, subscriptions, ads, or cloud dependencies.
+
+> **Release status — v0.1.0-alpha.1.** This is the first public alpha. The JVM test suite, documentation, and GitHub Actions build are the verification basis. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
+
+## Highlights
+
+- **Reader built for real documents** — PDFium rendering (PDFiumAndroidKt 2.0.3) on a purpose-built hardware-accelerated Canvas surface, not Compose-rendered pages. Continuous, single-page, and two-page-spread layouts; fit width/page; pinch and double-tap zoom; high-resolution tile refinement at high zoom; page rotation; RTL-aware spreads; search (embedded text + OCR); outline; links with confirmation; text selection; bookmarks; comfortable reading themes; brightness control.
+- **Annotation studio** — Ballpoint, fine pen, pencil, ink pen, brush, marker, highlighter, freeform highlighter, text-aware highlighter, spray tool, stroke and pixel erasers, line/ruler/arrow/rectangle/rounded rectangle/circle/ellipse/triangle/polygon/freeform shape tools, sticky notes, text boxes, images, signatures, stamps, and a transient laser pointer. Pressure and tilt input, stylus detection, stylus-only drawing, palm rejection fallback, smoothing, color/hex picker, favorites and recents, opacity, thickness, per-tool settings persisted locally.
+- **Editing existing annotations** — single/multi selection, lasso, move, resize, rotate (handle + 90° button), duplicate, copy/paste, lock/unlock, group/ungroup, z-order, style edits, delete. Command-based bounded undo/redo history.
+- **Reliable local persistence** — Room/SQLite metadata plus checksummed binary payload files written atomically; bounded background persistence queue with explicit Saving/Saved/Recovered/Storage error indicator; crash-recovery drafts including the in-progress stroke; damaged rows are never silently deleted.
+- **Study workspace** — document/page/chapter notes, highlights, important pages, bookmarks, text snippets, manual and selection-derived flashcards with spaced repetition, study session tracking, reading progress, text-to-speech with rate control, and dictionary/text-action integration via Android intents.
+- **PDF editing studio** — page reordering, rotation, duplicate/delete, cropping, blank pages, inserting pages from another PDF or images, page numbers, headers, footers, watermarks, metadata editing, AES-256 encrypted copies, text/image extraction, rasterized compression, images-to-PDF, AcroForm inspection and filling, signature-field warnings.
+- **Genuine redaction** — selected areas are burned into pages that are rebuilt as an image-only PDF, removing the underlying text, vector objects, links, and forms. The UI clearly labels this as irreversible.
+- **Offline OCR** — Tesseract 5 via Tesseract4Android with bundled `tessdata_fast` models for English, Persian, Arabic, Japanese, and Korean. Searchable OCR inline in the reader and searchable PDF export with an invisible Unicode text layer.
+- **Local backup & restore** — verified `.pulpbackup` packages (manifest + SHA-256 per entry), optional PBKDF2-HMAC-SHA256 (210,000 iterations) + AES-256-GCM package encryption, selective/full restore with preview, internal recovery snapshots, backup history, and WorkManager scheduled local backups. Android cloud backup and device-transfer extraction are explicitly disabled.
+- **Bilingual UI** — English and Persian, including full RTL layout.
+- **Source protection** — original PDFs are never modified. Pulp stores annotations/study data separately and always exports a new copy.
+
+## Android support
+
+| Item | Value |
+|---|---|
+| Minimum SDK | **24 (Android 7.0)** |
+| Target / compile SDK | **37 (Android 17, minor 37.2)** |
+| ABIs | `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` (from PDFium and Tesseract AARs) |
+| Build stack | AGP 9.5.3, Gradle 9.9.4, Kotlin 2.4.21, Compose BOM 2026.12.00 |
+
+**Why API 24 and not 23?** The selected maintained PDFium wrapper, `io.legere:pdfiumandroid:2.0.3`, declares `minSdkVersion 24`. Choosing the actively maintained engine over an abandoned API-21 wrapper is a deliberate compatibility trade-off, recorded in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Install
+
+Release artifacts are published on the [GitHub Releases](../../releases) page:
+
+- `pulp-<version>-debug.apk` — debug-signed, installable directly for testing.
+- `pulp-<version>-release-unsigned.apk` — optimized release build, **unsigned** unless repository signing secrets are configured.
+- `pulp-<version>-release.aab` — Android App Bundle for store-style distribution.
+
+```bash
+# Example: install the debug APK with adb
+adb install -r pulp-0.1.0-alpha.1-debug.apk
+```
+
+Verify downloads against the `SHA256SUMS.txt` attached to each release.
+
+## Build from source
+
+Requirements: JDK 17, Android SDK Platform 37.2, Build-Tools 37.0.0, and network access for the first dependency download. Tesseract4Android 4.9.0 is resolved from JitPack.
+
+```bash
+git clone https://github.com/khiyarusa/pulp-pdf.git
+cd pulp-pdf
+echo "sdk.dir=/path/to/Android/sdk" > local.properties
+
+./gradlew :core:common:test          # pure JVM test suite
+./gradlew :app:assembleDebug         # debug APK -> app/build/outputs/apk/debug/
+./gradlew lintDebug                  # Android Lint
+./gradlew :app:assembleRelease :app:bundleRelease   # unsigned release APK + AAB
+```
+
+### Release signing
+
+No keystore or password is committed. CI signs release builds only when the following repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them, CI publishes clearly marked unsigned release artifacts and a working debug APK. See [CONTRIBUTING.md](CONTRIBUTING.md#release-signing).
+
+## Screenshots
+
+**No screenshots are included in this alpha yet.** The automated build environment used for this release has no Android device, emulator, or display; producing images and captioning them as real screenshots would be inaccurate. Capturing screenshots on hardware/emulator is tracked in [ROADMAP.md](ROADMAP.md) and [TEST_PLAN.md](TEST_PLAN.md). Do not treat generated mockups as screenshots.
+
+## Architecture at a glance
+
+```
+app ──► feature:library  feature:reader  feature:studio
+              │                │                │
+              └──────────► core:ui ◄───────────┘
+                               │
+                         core:data (Room, repositories, backup, SAF)
+                          │              │
+                    core:pdf ◄─────► core:common (pure Kotlin/JVM, tested)
+```
+
+- **`core:common`** — pure Kotlin/JVM domain models, annotation geometry, binary payload codec, draft codec, command history, deterministic reader layout and tile coordinate mapping, page-transform math, PDF image writer, search normalization, flashcard scheduler, backup manifest/verifier/crypto.
+- **`core:pdf`** — engine-agnostic `PdfEngine`/`PdfSession` abstraction with a PDFium adapter; PDFBox-Android editor/exporter; Canvas annotation renderer; rasterized redaction/compression; searchable-OCR PDF builder; Tesseract OCR engine. Bundled fonts and language models live here.
+- **`core:data`** — `PulpGraph` manual container, Room database/DAOs, `AnnotationStore` (atomic/versioned payload files), `DraftStore`, `DocumentRepository`, `StudyRepository`, `SettingsRepository` (DataStore), `BackupManager`, `ExportRepository`, WorkManager worker/scheduler.
+- **`core:ui`** — Material 3 theme/design tokens, shared components, English/Persian string layer.
+- **`feature:library`**, **`feature:reader`**, **`feature:studio`** — screens and view models. The reader’s PDF surface and annotation overlay are custom Android `View`s; Compose handles chrome, sheets, and dialogs.
+
+Full details and decision records are in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Feature status
+
+Pulp uses five honest status categories: **Implemented and verified**, **Implemented, partially verified**, **In progress**, **Not implemented**, **Unsupported by design**. The complete per-capability table with locations, tests, and limitations is [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
+
+Summary for `v0.1.0-alpha.1`:
+
+- **Verified by passing JVM tests:** annotation geometry/codec/history, draft codec, layout engine, page-coordinate/tile mapping, page-transform overlay/crop math, backup manifest/verification, PBKDF2/AES-256-GCM streaming crypto, PDF image writer (opened and validated with Apache PDFBox on the JVM), Persian/Arabic search normalization, flashcard scheduler, page-plan operations.
+- **Compiled and built, not yet exercised on a device:** PDFium rendering/tiling, PDFBox editing/forms/encryption, Canvas drawing, OCR, autosave queue, backup/restore, and Compose UI flows.
+- **Not implemented / limitations:** AndroidX Ink integration (custom Canvas engine is used on all API levels instead); handwritten-text recognition; native PDF annotation export (flattened PDF and Pulp project package are implemented); PAUSE of OCR is page-boundary only (cannot interrupt a single Tesseract page); automatic scheduled encrypted external backups (passphrases are never stored, so only internal snapshots are automatic when encryption is on); cryptographic PDF signing (existing signatures are detected and warned about, never claimed to be preserved); OCR quality for every language has not yet been evaluated against a corpus on hardware; AndroidX PDF is not used (only `1.0.0-beta01` fragment artifacts exist).
+
+## Privacy by design
+
+- No `INTERNET` permission is requested in `app/src/main/AndroidManifest.xml`.
+- No analytics, ads, trackers, telemetry, crash reporters, remote configuration, or cloud sync.
+- `android:allowBackup="false"`, `android:fullBackupContent="false"`, and explicit `dataExtractionRules` exclude all app data from Android cloud backup and device-to-device transfer.
+- Backups are local files the user creates or schedules to a folder they choose.
+- Passwords are never written to logs or disk; password dialogs use masked input.
+- External links are never opened automatically.
+- See [PRIVACY.md](PRIVACY.md) and [THREAT_MODEL.md](THREAT_MODEL.md).
+
+## Documentation
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — modules, data flow, persistence guarantees, ADRs
+- [FEATURE_MATRIX.md](FEATURE_MATRIX.md) — every advertised capability with status/evidence
+- [PROJECT_PLAN.md](PROJECT_PLAN.md) — phased delivery plan and acceptance criteria
+- [TEST_PLAN.md](TEST_PLAN.md) — test strategy, fixtures, executed results, untested areas
+- [BENCHMARKS.md](BENCHMARKS.md) — host microbenchmark results and device benchmark plan
+- [THREAT_MODEL.md](THREAT_MODEL.md) — untrusted PDFs, passwords, backups, exports
+- [PRIVACY.md](PRIVACY.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md)
+- [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+
+## Known limitations (alpha)
+
+- No on-device or emulator test run has been performed yet; expect device-specific issues in rendering, gesture handling, and OEM document providers.
+- PDFium tile rendering uses a matrix/clip path that falls back to capped full-page rendering for pages with intrinsic `/Rotate` or if the native call fails; tile appearance on hardware is unverified.
+- Flattened PDF exports embed annotations/decorations as lossless image overlays; adding text boxes, stamps, headers, footers, and watermarks is flattened (not editable text). Annotations outside the page base orientation (pages with non-zero page-plan rotation/crop) are not re-projected in the Page Studio export; use the reader’s flattened export for annotated originals.
+- Redaction output and compressed output are rasterized image-only PDFs (no selectable text; no links/forms). OCR can rebuild a searchable text layer for redaction output only if the user runs OCR and exports through the OCR flow on a non-redacted copy; redaction is intentionally irreversible.
+- OCR pause/resume happens between pages; cancelling does not abort a single Tesseract page mid-recognition. OCR accuracy for Persian, Arabic, Japanese, and Korean is unverified on hardware.
+- Searchable PDF text layer alignment is approximate; hidden text uses embedded Noto Sans, Noto Sans Arabic, and Droid Sans Fallback and skips words that cannot be encoded.
+- Persian UI translation covers primary navigation and reader/studio flows; some newly added labels fall back to English. See `FEATURE_MATRIX.md`.
+- External scheduled backups are skipped when automatic backup encryption is enabled.
+- Release `minifyEnabled` is disabled in this alpha to reduce unverified R8 risk.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) first. Test fixtures in `testing/corpus` are synthetic or public-domain; do not add copyrighted third-party books or proprietary PDFs.
+
+## License
+
+Apache License 2.0 © 2026 Pumpkin Labs. See [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

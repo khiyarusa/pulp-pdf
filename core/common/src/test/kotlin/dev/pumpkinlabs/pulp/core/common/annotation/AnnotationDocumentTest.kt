@@ -123,6 +123,44 @@ class AnnotationDocumentTest {
     }
 
     @Test
+    fun applyChangeCombinesRemovalReplacementAndInsertionInOneUndoStep() {
+        val a = a("a", z = 1, x = 10f)
+        val b = a("b", z = 2, x = 20f)
+        val doc = AnnotationDocument(listOf(a, b))
+        val aReplaced = a.copy(points = a.points + StrokePoint(99f, 99f))
+        val fragment = a("frag", z = 3, x = 40f)
+        val mutation = doc.applyChange(removedIds = listOf("b"), upserted = listOf(aReplaced, fragment))!!
+        // A Replace mutation lists every replaced/removed id for deletion before upserting the new rows.
+        assertEquals(setOf("a", "b"), mutation.removedIds)
+        assertEquals(setOf("a", "frag"), mutation.upserted.map { it.id }.toSet())
+        assertEquals(3, doc.get("a")!!.points.size)
+        assertNull(doc.get("b"))
+        assertNotNull(doc.get("frag"))
+        assertEquals(1, doc.undoDepth)
+        val undo = doc.undo()!!
+        // Undo removes the replacement rows and upserts the original a + b.
+        assertEquals(setOf("a", "frag"), undo.removedIds)
+        assertEquals(2, undo.upserted.size) // a and b restored
+        assertEquals(2, doc.size)
+        assertEquals(a, doc.get("a"))
+        assertEquals(b, doc.get("b"))
+        doc.redo()
+        assertNull(doc.get("b"))
+        assertNotNull(doc.get("frag"))
+    }
+
+    @Test
+    fun applyChangeEraseAndReinsertSameFragmentIdRestoresOriginal() {
+        val a = a("a").copy(points = listOf(StrokePoint(1f, 2f), StrokePoint(3f, 4f)))
+        val doc = AnnotationDocument(listOf(a))
+        val shorter = a.copy(points = listOf(StrokePoint(1f, 2f)))
+        doc.applyChange(removedIds = listOf("a"), upserted = listOf(shorter))
+        assertEquals(shorter, doc.get("a"))
+        doc.undo()
+        assertEquals(a, doc.get("a"))
+    }
+
+    @Test
     fun resetClearsHistoryAndReplacesContent() {
         val doc = AnnotationDocument(listOf(a("a")))
         doc.add(listOf(a("b")))

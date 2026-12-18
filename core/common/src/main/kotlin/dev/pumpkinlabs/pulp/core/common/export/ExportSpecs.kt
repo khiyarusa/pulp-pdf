@@ -1,9 +1,10 @@
 package dev.pumpkinlabs.pulp.core.common.export
 
 import kotlinx.serialization.Serializable
-import java.time.Instant
-import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Serializable
 enum class ExportKind {
@@ -270,12 +271,18 @@ object OverlayTextFormatter {
         pageNumber1Based: Int,
         totalPages: Int,
         title: String = "",
-        dateIso: String = Instant.now().atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE),
+        dateIso: String = defaultDateIso(),
     ): String = template
         .replace("{page}", pageNumber1Based.toString())
         .replace("{pages}", totalPages.toString())
         .replace("{title}", title)
         .replace("{date}", dateIso)
+
+    private fun defaultDateIso(): String {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        format.timeZone = TimeZone.getTimeZone("UTC")
+        return format.format(Date())
+    }
 
     fun shouldDrawOnPage(spec: TextOverlaySpec, pageIndex0: Int): Boolean {
         val p = pageIndex0 + 1

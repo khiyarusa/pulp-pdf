@@ -582,13 +582,19 @@ class BackupManager(
                 onProgress?.invoke("Restoring documents…")
                 val prepared = ArrayList<dev.pumpkinlabs.pulp.core.data.db.DocumentEntity>()
                 for (doc in documents) {
+                    if (!isSafeId(doc.id)) {
+                        warnings.add("A document entry with an unsafe identifier was skipped")
+                        continue
+                    }
                     val existing = database.documentDao().get(doc.id)
                     var restoredDoc = doc
                     if (doc.mode == DocumentMode.MANAGED) {
                         val entryName = BackupPaths.DOCUMENT_FILES + doc.id + ".pdf"
                         val entry = zip.getEntry(entryName)
                         if (entry != null && selection.includeDocumentFiles) {
-                            val target = File(libraryDir, "${doc.id}.pdf")
+                            // The target filename is derived from a hash of the validated id, so a
+                            // crafted backup can never escape the private library directory.
+                            val target = File(libraryDir, "${Hashing.sha256Hex(doc.id).take(40)}.pdf")
                             extractZipEntryAtomically(zip, entry, target)
                             restoredDoc = doc.copy(localPath = target.absolutePath, uri = target.toURI().toString(), coverFile = doc.coverFile)
                         } else if (existing != null && existing.localPath != null && File(existing.localPath).exists()) {
@@ -599,11 +605,12 @@ class BackupManager(
                     }
                     // Cover restore.
                     val coverEntry = zip.getEntry(BackupPaths.COVER_FILES + doc.id + ".png")
-                    var coverName = doc.coverFile
+                    var coverName = doc.coverFile?.takeIf { isSafeCoverName(it) }
                     if (coverEntry != null) {
-                        val target = File(coversDir, "cover_${doc.id}.png")
+                        val safeCoverName = "cover_${Hashing.sha256Hex(doc.id).take(32)}.png"
+                        val target = File(coversDir, safeCoverName)
                         extractZipEntryAtomically(zip, coverEntry, target)
-                        coverName = target.name
+                        coverName = safeCoverName
                     }
                     prepared.add(restoredDoc.copy(coverFile = coverName).toEntity())
                 }
@@ -716,6 +723,9 @@ class BackupManager(
             archive.close()
         }
     }
+
+    private fun isSafeId(id: String): Boolean = id.length in 1..80 && id.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+    private fun isSafeCoverName(name: String): Boolean = name.length in 1..120 && name.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' } && !name.contains("..")
 
     private fun extractZipEntryAtomically(zip: ZipFile, entry: ZipEntry, target: File) {
         target.parentFile?.mkdirs()

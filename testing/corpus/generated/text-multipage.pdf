@@ -1,0 +1,180 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Outlines 24 0 R /PageMode /UseOutlines >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R 10 0 R 13 0 R 16 0 R 19 0 R 22 0 R ] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 1) Tj
+0 -26 Td
+(Alpha beta gamma page-1. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R /Annots [ 6 0 R 7 0 R ] >>
+endobj
+6 0 obj
+<< /Type /Annot /Subtype /Link /Rect [ 70 700 400 730 ] /Border [0 0 1] /A << /S /URI /URI (https://example.invalid/pulp-synthetic-link) >> >>
+endobj
+7 0 obj
+<< /Type /Annot /Subtype /Link /Rect [ 70 650 400 680 ] /Border [0 0 1] /A << /S /GoTo /D [ 5 0 R /XYZ 0 842 0 ] >> >>
+endobj
+8 0 obj
+<< /Title (Synthetic multipage with outline links - Section 1) /Parent 24 0 R /Dest [ 5 0 R /Fit ] /Next 11 0 R >>
+endobj
+9 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 2) Tj
+0 -26 Td
+(Alpha beta gamma page-2. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Title (Synthetic multipage with outline links - Section 2) /Parent 24 0 R /Dest [ 10 0 R /Fit ] /Prev 8 0 R /Next 14 0 R >>
+endobj
+12 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 3) Tj
+0 -26 Td
+(Alpha beta gamma page-3. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 12 0 R >>
+endobj
+14 0 obj
+<< /Title (Synthetic multipage with outline links - Section 3) /Parent 24 0 R /Dest [ 13 0 R /Fit ] /Prev 11 0 R /Next 17 0 R >>
+endobj
+15 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 4) Tj
+0 -26 Td
+(Alpha beta gamma page-4. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Title (Synthetic multipage with outline links - Section 4) /Parent 24 0 R /Dest [ 16 0 R /Fit ] /Prev 14 0 R /Next 20 0 R >>
+endobj
+18 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 5) Tj
+0 -26 Td
+(Alpha beta gamma page-5. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+19 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 18 0 R >>
+endobj
+20 0 obj
+<< /Title (Synthetic multipage with outline links - Section 5) /Parent 24 0 R /Dest [ 19 0 R /Fit ] /Prev 17 0 R /Next 23 0 R >>
+endobj
+21 0 obj
+<<  /Length 163 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Synthetic page 6) Tj
+0 -26 Td
+(Alpha beta gamma page-6. Search term: lantern.) Tj
+0 -26 Td
+(Pulp keeps an offline annotation studio.) Tj
+ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+23 0 obj
+<< /Title (Synthetic multipage with outline links - Section 6) /Parent 24 0 R /Dest [ 22 0 R /Fit ] /Prev 20 0 R >>
+endobj
+24 0 obj
+<< /Type /Outlines /First 8 0 R /Last 23 0 R /Count 6 >>
+endobj
+25 0 obj
+<< /Title (Synthetic multipage with outline links) /Author (Pumpkin Labs synthetic corpus) /Producer (Pulp test corpus generator) >>
+endobj
+xref
+0 26
+0000000000 65535 f 
+0000000015 00000 n 
+0000000104 00000 n 
+0000000198 00000 n 
+0000000268 00000 n 
+0000000483 00000 n 
+0000000643 00000 n 
+0000000801 00000 n 
+0000000935 00000 n 
+0000001065 00000 n 
+0000001280 00000 n 
+0000001417 00000 n 
+0000001561 00000 n 
+0000001777 00000 n 
+0000001915 00000 n 
+0000002060 00000 n 
+0000002276 00000 n 
+0000002414 00000 n 
+0000002559 00000 n 
+0000002775 00000 n 
+0000002913 00000 n 
+0000003058 00000 n 
+0000003274 00000 n 
+0000003412 00000 n 
+0000003544 00000 n 
+0000003617 00000 n 
+trailer
+<< /Info 25 0 R /Size 26 /Root 1 0 R >>
+startxref
+3766
+%%EOF
+/Size 26 /Root 1 0 R >>
+startxref
+3766
+%%EOF

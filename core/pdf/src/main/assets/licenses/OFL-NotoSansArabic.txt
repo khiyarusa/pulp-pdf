@@ -1,0 +1,5 @@
+Noto Sans Arabic and Noto Sans fonts bundled in Pulp are licensed under the SIL Open Font
+License, Version 1.1. See OFL-NotoSans.txt in this directory for the full license text.
+
+Upstream: https://github.com/notofonts/notofonts.github.io (fonts/NotoSans and fonts/NotoSansArabic).
+The font files are bundled unmodified for subset embedding in exported searchable PDFs.

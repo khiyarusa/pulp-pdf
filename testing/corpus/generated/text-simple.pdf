@@ -1,0 +1,49 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<<  /Length 170 >>
+stream
+BT
+/F1 18 Tf
+72 760 Td
+(Pulp synthetic test document) Tj
+0 -26 Td
+(The quick brown fox jumps over the lazy dog.) Tj
+0 -26 Td
+(Searchable keyword: pumpkin lattices.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Rotate 0 /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Title (Synthetic simple text) /Author (Pumpkin Labs synthetic corpus) /Producer (Pulp test corpus generator) >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000193 00000 n 
+0000000415 00000 n 
+0000000551 00000 n 
+trailer
+<< /Info 6 0 R /Size 7 /Root 1 0 R >>
+startxref
+682
+%%EOF
+/Size 7 /Root 1 0 R >>
+startxref
+682
+%%EOF

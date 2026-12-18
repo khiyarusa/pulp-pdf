@@ -17,6 +17,18 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        val keyStoreFile = System.getenv("PULP_KEYSTORE_FILE")
+        if (!keyStoreFile.isNullOrBlank() && file(keyStoreFile).exists()) {
+            create("release") {
+                storeFile = file(keyStoreFile)
+                storePassword = System.getenv("PULP_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PULP_KEY_ALIAS")
+                keyPassword = System.getenv("PULP_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -27,8 +39,9 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Release signing is injected from environment/keystore properties when available.
-            // Without credentials the release APK is intentionally unsigned.
+            // Release signing is injected from CI secrets / environment when available.
+            // Without credentials the release APK/AAB is intentionally unsigned.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

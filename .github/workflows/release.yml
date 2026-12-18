@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to release (for example v0.1.0-alpha.1)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Verify, build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-37.2" "build-tools;37.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode optional release keystore
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pulp-release.keystore"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets are configured."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "No release signing secrets configured; publishing unsigned release artifacts plus a debug-signed APK."
+          fi
+
+      - name: Unit tests
+        run: ./gradlew :core:common:test --console=plain
+
+      - name: Lint
+        run: ./gradlew :app:lintDebug --console=plain
+
+      - name: Build artifacts (signed when secrets exist)
+        if: steps.signing.outputs.configured == 'true'
+        env:
+          PULP_KEYSTORE_FILE: ${{ runner.temp }}/pulp-release.keystore
+          PULP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PULP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PULP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
+
+      - name: Build artifacts (unsigned release)
+        if: steps.signing.outputs.configured != 'true'
+        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
+
+      - name: Collect artifacts and checksums
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then VERSION="${{ inputs.tag }}"; VERSION="${VERSION#v}"; fi
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/*.apk "release-assets/pulp-${VERSION}-debug.apk"
+          RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          case "$RELEASE_APK" in
+            *unsigned*) cp "$RELEASE_APK" "release-assets/pulp-${VERSION}-release-unsigned.apk" ;;
+            *) cp "$RELEASE_APK" "release-assets/pulp-${VERSION}-release.apk" ;;
+          esac
+          cp app/build/outputs/bundle/release/*.aab "release-assets/pulp-${VERSION}-release.aab"
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          SIGNED: ${{ steps.signing.outputs.configured }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          cat > release-notes.md <<EOF
+          # Pulp ${VERSION}
+
+          **Pumpkin Labs — offline-first Android PDF reader, annotation studio, study workspace and document editor.**
+
+          ## Artifacts
+          - \`pulp-${VERSION}-debug.apk\` — debug-signed, installable for testing.
+          - \`pulp-${VERSION}-release-unsigned.apk\` or \`pulp-${VERSION}-release.apk\` — release build. Signed only when repository signing secrets are configured.
+          - \`pulp-${VERSION}-release.aab\` — Android App Bundle.
+          - \`SHA256SUMS.txt\` — verify downloads before installing.
+
+          ## Supported ABIs
+          Universal APK and AAB include \`arm64-v8a\`, \`armeabi-v7a\`, \`x86\`, \`x86_64\` native libraries (PDFium, Tesseract/Leptonica).
+
+          ## Compatibility
+          - Minimum Android 7.0 (API 24); target/compile SDK 37.2.
+          - Fully offline: no INTERNET permission, no ads, no trackers, no accounts.
+
+          ## Verification status
+          - JVM unit tests and Android Lint were executed by this workflow.
+          - **No on-device or emulator test run has been performed for this alpha.** Rendering, drawing, OCR, backup/restore, exports and UI flows are compiled and statically verified but not yet hardware-verified. Read the Known limitations section in README.md and FEATURE_MATRIX.md before relying on it for critical documents.
+          - Keep your original PDFs. Pulp never modifies source documents; test exports and backups on copies first.
+
+          ## Signing
+          $([ "$SIGNED" = "true" ] && echo "Release artifacts were signed with repository release secrets." || echo "No release signing secrets were configured. Release artifacts are **unsigned**; use the debug APK or sign the release artifact yourself.")
+          EOF
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" release-assets/* --clobber
+            gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}"
+          else
+            gh release create "$TAG_NAME" release-assets/* --title "Pulp ${VERSION}" --notes-file release-notes.md --prerelease --latest=false
+          fi

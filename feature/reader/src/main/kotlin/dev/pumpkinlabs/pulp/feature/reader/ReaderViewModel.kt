@@ -1336,13 +1336,13 @@ class ReaderViewModel(
         queueSignal.trySend(Unit)
         draftDirty = true
         val ok = withContext(Dispatchers.IO) { awaitPending(timeoutMs) }
-        if (ok) {
-            // Queue is on disk; delete the crash-recovery draft only on clean lifecycle flush.
+        val preview = activePreview
+        if (ok && preview == null) {
+            // Queue is on disk; delete the crash-recovery draft only on a clean, fully committed flush.
             runCatching { graph.draftStore.delete(documentId) }
             draftDirty = false
         } else {
             val snapshot = doc.all()
-            val preview = activePreview
             runCatching { graph.draftStore.save(AnnotationDraft(documentId, System.currentTimeMillis(), if (preview != null) snapshot + preview else snapshot)) }
         }
         return ok

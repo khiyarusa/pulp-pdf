@@ -51,6 +51,24 @@ class AnnotationStore(
     fun observeSummaries(documentId: String): Flow<List<AnnotationSummary>> =
         database.annotationDao().observeForDocument(documentId).map { list -> list.map { it.toSummary() } }
 
+    fun observeAllHighlights(): Flow<List<AnnotationSummary>> =
+        database.annotationDao().observeAll().map { list ->
+            list.map { it.toSummary() }.filter {
+                it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.HIGHLIGHT_TEXT ||
+                    it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.HIGHLIGHT_FREEFORM
+            }
+        }
+
+    /** Deletes one annotation's row and payload (used from the study dashboard). */
+    suspend fun deleteAnnotation(id: String) = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            val entity = database.annotationDao().get(id) ?: return@withLock
+            database.annotationDao().deleteIds(listOf(id))
+            val file = FileUtils.safeResolve(baseDir, entity.payloadFile)
+            file?.let { runCatching { it.delete() } }
+        }
+    }
+
     suspend fun loadAll(documentId: String): AnnotationLoadResult = withContext(Dispatchers.IO) {
         val entities = database.annotationDao().getForDocument(documentId)
         val annotations = ArrayList<Annotation>(entities.size)

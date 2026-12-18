@@ -1,0 +1,122 @@
+# Pulp Test Plan
+
+## 1. Verification status at a glance
+
+| Layer | Status in this alpha | Evidence |
+|---|---|---|
+| JVM unit tests (`core:common`) | **Executed and passing** | `./gradlew :core:common:test`; see §3 for final counts |
+| Compile/build (debug APK, release APK, AAB) | Executed locally where artifacts listed in final report; CI workflow added | `app/build/outputs/` and GitHub Actions runs |
+| Android Lint | Executed in CI workflow; local result recorded in final report if run | `app/build/reports/lint-results-debug.*` |
+| Instrumented/UI tests | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
+| Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
+| Device compatibility matrix | **Not executed** | Plan in §5 |
+| Host microbenchmarks | **Executed** | `core/common/build/reports/pulp-host-benchmark.txt`, summarized in `BENCHMARKS.md` |
+| On-device performance/benchmarks | **Not executed** | Plan in `BENCHMARKS.md` |
+
+**No claim is made that any Android device, emulator, PDFium native call, PDFBox export, OCR model, SAF flow, or Compose screen was executed successfully.** Those features are classified “Implemented, partially verified” in `FEATURE_MATRIX.md`.
+
+## 2. Deterministic fixtures
+
+- Generator: `testing/corpus/generate_corpus.py` (stdlib only; no copyrighted content).
+- Output directory: `testing/corpus/generated/`.
+- Included fixtures:
+  - `text-simple.pdf` — text/search fixture.
+  - `text-multipage.pdf` — 6 pages, outline, external URI link, internal link.
+  - `rotated-mixed.pdf` — `/Rotate 0/90/180`, mixed A4/landscape/A5 pages.
+  - `plain-image-only.pdf` — Flate RGB image-only pages (OCR/scan candidate).
+  - `large-300-pages.pdf` — 300-page synthetic document.
+  - `unusual-large-page.pdf` — 2000 × 3000 pt page (large-page memory/tile test).
+  - `truncated.pdf`, `malformed.pdf`, `empty.pdf` — error-path fixtures.
+- Additional fixtures planned for the device corpus (AcroForms, encrypted files with known passwords, existing signatures, digitally signed sample, Persian/Arabic/Japanese/Korean embedded-font PDFs, malformed-deep object graph, huge embedded images) require PDFBox/JVM generation and are listed as pending in `FEATURE_MATRIX.md`. They must be generated synthetically, never copied from copyrighted sources.
+
+## 3. JVM unit tests (executed)
+
+Command:
+
+```bash
+./gradlew :core:common:test --console=plain
+```
+
+Latest local result (2026-12-18): **99 tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/`).
+
+Coverage map:
+
+| Test class | What it verifies |
+|---|---|
+| `AnnotationGeometryTest` | Bounds inclusive of stroke width, hit testing, rotation-aware hit test, translation clamping/locking, resize mapping/min-size/highlight rects, rotation, pixel eraser fragment splitting IDs, lasso/rect selection, visual bounds |
+| `AnnotationPayloadCodecTest` | PLPA round-trips (style, points, pressure/tilt, Unicode text, rects, image bytes), checksum/trailing/truncation/forged-length rejection |
+| `AnnotationDocumentTest` | Add/remove/replace undo/redo, redo clearing, duplicate IDs, exact restoration, entry and byte-budget history limits, ordering, reset, combined `applyChange` |
+| `BackupFormatTest` | PBKDF2/AES-GCM byte and streaming round-trip, random salt/IV, wrong passphrase, tampered ciphertext/header/truncation, short passphrase/weak iteration rejection, manifest JSON round-trip, verifier failures (missing/checksum/size/traversal/version), draft codec round-trip/corruption |
+| `MinimalPdfWriterTest` | Writes valid PDF 1.4 image PDFs with multiple page sizes; parsed back with Apache PDFBox 3 JVM; Unicode metadata round-trip; invalid input rejection |
+| `TextSearchTest` | Persian/Arabic yeh/kaf/alef/diacritic/tatweel/ZWNJ folding, source-offset mapping, cross-line search, case folding, limits, compatibility form expansion, snippets |
+| `FlashcardSchedulerTest` | Good/Easy/Hard/Again transitions, due selection, ease/interval bounds, interval labels |
+| `ReaderLayoutTest` | Continuous/single/two-page layouts, fit width/page, zoom scaling, rotation swap, RTL mirroring, visible pages, current page ↔ scroll agreement across modes/RTL, coordinate round-trips for rotations 0–3, tile planning coverage/clipping/rotation, empty document |
+| `PagePlanEditorTest` | Move, remove-keeps-one, duplicate, rotate wrap, insert/replace/extract, crop normalization, redaction plan, overlay tokens/page ranges |
+| `PageTransformMathTest` | Upright overlay matrices for `/Rotate` 0/90/180/270 and crop-box offsets; crop conversion for all rotations and 90° top-band mapping |
+| `HostBenchmarkTest` | Host JVM encode/decode/draft/history/layout/PDF writer/crypto budgets |
+| `DecoderRobustnessTest` | 600 random byte inputs and 600 mutated valid payloads are rejected with typed exceptions; PLPA structure validation |
+| `CorpusValidityTest` | Committed synthetic corpus parsed with Apache PDFBox 3: page counts, outline/links in multipage fixture, malformed/empty/truncated fixtures rejected or unreadable |
+
+Defects caught and fixed during development (examples):
+
+- `AnnotationPayloadCodec` originally wrote eight zero bytes for a null fill color while the decoder skipped them, corrupting subsequent fields for default styles. Fixed to write the optional field only when present; regression test added.
+- `MinimalPdfWriter` metadata strings needed PDF text-string BOM encoding; PDFBox verification caught raw-hex parsing and drove the fix to UTF-16BE literal strings with octal escapes.
+- `ReaderLayoutEngine.nextPageIndex` briefly mirrored logical progression for RTL; corrected because RTL affects physical placement/scroll, not logical page order.
+- `PageTransformMath` rotation-270 and 90° crop test expectations were corrected against the physical rotation mapping (test-first math review); the math implementation matched the verified corner transforms.
+
+## 4. Instrumented & UI test plan (not executed yet)
+
+### 4.1 Room / persistence instrumentation (`core/data/src/androidTest` — to add)
+- DAO CRUD/flows, transaction rollback behavior, cascade delete on document purge.
+- `AnnotationStore` round-trip, checksum corruption detection, old-payload cleanup only after commit, versioned filename behavior, concurrent writers serialized, snapshot diff.
+- `DraftStore` save/load/delete with simulated process-death leftovers.
+- `DocumentRepository` import via `MockContentResolver`/temp files, dedupe by hash, managed copy atomicity, storage precheck error.
+- **Migration tests** from every schema version before any DB version bump.
+
+### 4.2 Backup/restore instrumentation
+- Create manual backup (plain + encrypted), inspect manifest/entries with independent ZIP/hash checks, restore merge and replace, selective categories, missing document file warning, corrupt entry rejection, wrong passphrase, truncated package, path traversal attempts, internal snapshot retention pruning, scheduled worker run with a fake SAF folder via `DocumentFile` provider.
+- **Fault injection:** kill process between payload write and DB commit, during draft write, during backup copy; verify old or new valid state and no silent overwrite.
+
+### 4.3 PDF engine/editor instrumentation
+- Synthetic corpus rendering: page count, first-page render, all page sizes, rotations, tile vs full path visual equality (perceptual hash threshold), memory under cache budgets.
+- Text extraction/search: ASCII, multi-page, outlines, links; Persian normalization on synthetic embedded-font PDFs.
+- PDFBox exports: open outputs with PDFBox/Pdfium and assert page count/size/rotation/crop, flatten visual smoke via bitmap compare, metadata, AES open with correct/wrong password, form values, extraction counts, redaction text absence (extractText returns no original secret string), searchable PDF extracted OCR layer.
+- PDFs with existing signatures: warning shown; no claim of preserved signatures.
+
+### 4.4 Compose UI tests (emulator)
+- Library: add reference/managed copy, password prompt, search/sort/collection CRUD, document details, batch actions, trash/restore/purge.
+- Reader: open, page navigation (continuous/single/spread), RTL spread order, zoom controls/anchors, rotation, outline/search jump, bookmark toggle, display sheet apply/theme, export sheet launch intents via fake contract.
+- Annotation: select every tool, draw stroke, undo/redo, eraser, selection move/resize/rotate, lasso, copy/paste, lock/delete/group/z-order, style edits, sticky/text/stamp/image/signature dialogs, laser not persisted, text selection actions.
+- Study: add/edit/delete note/flashcard, review rating updates due, dashboard tabs, TTS mocked.
+- Studio: Page Studio operations + export, OCR job with fake engine + progress/pause/cancel, Forms fill + flatten, Redaction mark/confirm/export, Metadata/encryption validation, Convert, Images-to-PDF, Backup/Restore preview/restore, Settings theme/language.
+- Accessibility: TalkBack traversal labels on icon buttons; font scale 200%; RTL screenshots.
+
+### 4.5 Stress/resilience tests (device/emulator)
+- 1,000+ page synthetic PDF scrolling and jump-to-end; large 2000×3000 pt page at 800% zoom; rapid tool switching during active stroke; 10k-point strokes; 100 rapid undo/redo; 500 annotations; repeated process kills during drawing; low-memory `am send-trim-memory` / `am kill`; `adb shell am force-stop`; storage near full via `dd`; interrupted export/backup (cancel/process kill); reopen after crashes and verify draft recovery and DB checksums.
+
+## 5. Device compatibility matrix (to execute)
+
+| Target | API | ABI | Focus |
+|---|---|---|---|
+| Android 7.0 phone/emulator | 24 | armeabi-v7a / x86 | Min SDK, legacy launcher vector icon, PDFium + Tesseract libs, SAF |
+| Android 10 | 29 | arm64-v8a / x86_64 | Scoped storage, dark theme, WorkManager |
+| Android 13 | 33 | arm64-v8a | Notification-less periodic work, TTS, SAF providers |
+| Android 16/17 | 36/37 | arm64-v8a | Edge-to-edge, predictive back/insets, large screens/foldables |
+| Low-RAM (2 GB) | any | arm64 | Memory trimming, tile fallback, 300-page PDF |
+| Stylus device | any | arm64 | Pressure, tilt, eraser button, palm rejection, stylus-only |
+| Tablet / landscape | any | arm64 | Two-page spreads, RTL, adaptive grids |
+
+## 6. CI verification
+
+- `.github/workflows/ci.yml` runs JVM tests, Android Lint, debug/release builds, checksums and uploads artifacts/reports.
+- `.github/workflows/release.yml` runs verification on `v*` tags/manual dispatch and publishes a prerelease with artifacts and checksums; optional signing via repository secrets.
+- CI status for the release commit is recorded in the final report. A workflow definition is not evidence that it passed until the run is observed.
+
+## 7. Exit criteria for leaving alpha
+
+- Device/emulator tests covering §4 executed and green on at least API 24 and API 35+.
+- Process-kill/draft/queue fault-injection tests pass.
+- OCR corpus results recorded per language.
+- On-device benchmarks and Baseline Profile decision recorded.
+- No open critical/high data-loss, security, or crash defects.
+- Screenshots captured from real hardware.

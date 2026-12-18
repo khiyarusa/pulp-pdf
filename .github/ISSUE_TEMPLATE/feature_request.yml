@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest a focused improvement for Pulp
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Reading / rendering
+        - Annotation / drawing
+        - Study workspace
+        - Page editing / export
+        - OCR
+        - Forms / security / redaction
+        - Library / backup
+        - UI / accessibility / localization
+        - Performance
+        - Documentation / build
+    validations:
+      required: true
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Pulp principles
+      options:
+        - label: This request can work fully offline without accounts, ads or trackers.
+          required: true
