@@ -97,33 +97,45 @@ jobs:
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           SIGNED: ${{ steps.signing.outputs.configured }}
         run: |
-          VERSION="${TAG_NAME#v}"
-          cat > release-notes.md <<EOF
-          # Pulp ${VERSION}
+          export VERSION="${TAG_NAME#v}"
+          export SIGNED
+          python3 - <<'PY'
+          import os
+          version = os.environ["VERSION"]
+          signed = os.environ.get("SIGNED") == "true"
+          signing_text = (
+              "Release artifacts were signed with repository release secrets."
+              if signed
+              else "No release signing secrets were configured. Release artifacts are **unsigned**; use the debug APK or sign the release artifact yourself."
+          )
+          notes = f"""# Pulp {version}
 
           **Pumpkin Labs — offline-first Android PDF reader, annotation studio, study workspace and document editor.**
 
           ## Artifacts
-          - \`pulp-${VERSION}-debug.apk\` — debug-signed, installable for testing.
-          - \`pulp-${VERSION}-release-unsigned.apk\` or \`pulp-${VERSION}-release.apk\` — release build. Signed only when repository signing secrets are configured.
-          - \`pulp-${VERSION}-release.aab\` — Android App Bundle.
-          - \`SHA256SUMS.txt\` — verify downloads before installing.
+          - pulp-{version}-debug.apk — debug-signed, installable for testing.
+          - pulp-{version}-release-unsigned.apk or pulp-{version}-release.apk — release build. Signed only when repository signing secrets are configured.
+          - pulp-{version}-release.aab — Android App Bundle.
+          - SHA256SUMS.txt — verify downloads before installing.
 
           ## Supported ABIs
-          Universal APK and AAB include \`arm64-v8a\`, \`armeabi-v7a\`, \`x86\`, \`x86_64\` native libraries (PDFium, Tesseract/Leptonica).
+          Universal APK and AAB include arm64-v8a, armeabi-v7a, x86 and x86_64 native libraries (PDFium, Tesseract/Leptonica).
 
           ## Compatibility
           - Minimum Android 7.0 (API 24); target/compile SDK 37.2.
           - Fully offline: no INTERNET permission, no ads, no trackers, no accounts.
 
           ## Verification status
-          - JVM unit tests and Android Lint were executed by this workflow.
-          - **No on-device or emulator test run has been performed for this alpha.** Rendering, drawing, OCR, backup/restore, exports and UI flows are compiled and statically verified but not yet hardware-verified. Read the Known limitations section in README.md and FEATURE_MATRIX.md before relying on it for critical documents.
+          - JVM unit tests, Android Lint and builds were executed by this workflow.
+          - **No on-device or emulator test run has been performed for this alpha.** Rendering, drawing, OCR, backup/restore, exports and UI flows are compiled and statically verified but not yet hardware-verified. Read the Known limitations section in README.md and FEATURE_MATRIX.md before relying on the app for critical documents.
           - Keep your original PDFs. Pulp never modifies source documents; test exports and backups on copies first.
 
           ## Signing
-          $([ "$SIGNED" = "true" ] && echo "Release artifacts were signed with repository release secrets." || echo "No release signing secrets were configured. Release artifacts are **unsigned**; use the debug APK or sign the release artifact yourself.")
-          EOF
+          {signing_text}
+          """
+          with open("release-notes.md", "w", encoding="utf-8") as f:
+              f.write(notes)
+          PY
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" release-assets/* --clobber
             gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}"

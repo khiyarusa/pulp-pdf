@@ -5,8 +5,8 @@
 | Layer | Status in this alpha | Evidence |
 |---|---|---|
 | JVM unit tests (`core:common`) | **Executed and passing** | `./gradlew :core:common:test`; see §3 for final counts |
-| Compile/build (debug APK, release APK, AAB) | Executed locally where artifacts listed in final report; CI workflow added | `app/build/outputs/` and GitHub Actions runs |
-| Android Lint | Executed in CI workflow; local result recorded in final report if run | `app/build/reports/lint-results-debug.*` |
+| Compile/build (debug APK, release APK, AAB) | **Debug APK built locally** (`app-debug.apk`, 87 MB universal APK including four ABIs, custom fonts and five tessdata models) before the final docs/manifest tweaks; final sources built in CI/release workflows | `app/build/outputs/apk/debug/`, GitHub Actions runs |
+| Android Lint | **Executed locally and passed** (`:app:lintDebug`: 0 errors, 12 warnings; 12 m 29 s on the development container); CI workflow runs the same task | `app/build/reports/lint-results-debug.txt` |
 | Instrumented/UI tests | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
