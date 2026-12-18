@@ -204,7 +204,7 @@ jobs:
               gh release delete-asset "$TAG_NAME" "$asset" -y >/dev/null
             done
             gh release upload "$TAG_NAME" release-assets/*
-            gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}" --prerelease --latest=true
+            gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}" --prerelease
           else
-            gh release create "$TAG_NAME" release-assets/* --title "Pulp ${VERSION}" --notes-file release-notes.md --prerelease --latest=true
+            gh release create "$TAG_NAME" release-assets/* --title "Pulp ${VERSION}" --notes-file release-notes.md --prerelease
           fi
