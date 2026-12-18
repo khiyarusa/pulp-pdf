@@ -1,0 +1,242 @@
+# Pulp 2.0 — Engineering, Bug-Fix & Quality Report
+
+- **Repository:** <https://github.com/khiyarusa/pulp-pdf>
+- **Branch:** `quality/pulp-2-reconstruction` (merged to `main` via PR)
+- **Version:** `0.2.0-alpha.1` (`versionCode 3`)
+- **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
+  offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
+  secrets/keystores/user documents in git.
+- **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
+  device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
+  (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 1. Audit method
+
+Four parallel read-only engineering audits inspected every significant source file:
+
+1. Rendering pipeline (`PdfiumEngine`, `PageRenderManager`, `ReaderPageView`, layout/geometry).
+2. Annotation/input subsystem (`AnnotationOverlayView`, tool/style sheets, ViewModel state).
+3. Persistence/backup (`ReaderViewModel` queue/draft/lifecycle, `AnnotationStore`, `DraftStore`,
+   `BackupManager`, `DocumentRepository`).
+4. App-wide UI/UX, localization/RTL, accessibility and responsive layout.
+
+Findings were reproduced from code paths and mapped to `docs/QUALITY_BACKLOG.md`. Pure Kotlin
+logic was moved into testable components where practical and covered by new JVM tests.
+
+## 2. Critical bugs fixed (P0/P1)
+
+### 2.1 Brush/tool configuration (`BUG-01` in backlog)
+
+Root causes found: the only brush-size control lived in a modal sheet; locked selections made the
+slider snap back; every drag frame mutated the annotation document, filled the 120-entry undo
+history, and enqueued a payload write; dragging caused state churn; the selected tool was forgotten
+after leaving drawing mode (`setReadingMode` cleared `activeTool`, `enterDrawingMode` reset to
+ballpoint); and the laser-pointer tool permanently stuck the canvas because its gesture never ended
+and `cancelGesture()` ignored laser gestures.
+
+Fixes:
+
+- New contextual **drawing dock**: visible active-tool chip, colour swatch, clearly visible
+  **size pill with live stroke preview**, Undo/Redo, Done, and a quick-tool row.
+- New grouped **tool picker sheet** with labelled categories (Pens, Highlighters, Erasers, Shapes,
+  Insert, Present) and minimum touch targets.
+- Unified **tool settings sheet**: live rendered stroke preview, per-tool bounded size range,
+  quick size presets, favourites/recent colours, hex input (LTR isolated), opacity, smoothing,
+  pressure toggle, font size for text tools, locked-selection handling, explicit **Done** button,
+  and swipe/back/scrim dismiss.
+- Slider edits keep a local draft and commit once on release (`onValueChangeFinished`) instead of
+  every frame; colour/preset taps commit immediately.
+- Added `ToolStylePolicy` + pure `ToolSessionState` reducer: independent style per tool, bounded
+  ranges, remembered/persisted `lastDrawingTool`, restoration after mode switches/reopen,
+  polygon cancellation on tool/mode change, selection-aware supported controls.
+- Laser gesture now terminates on UP/CANCEL and mode/tool/window changes; preview state clears on
+  detach.
+- `ToolStylePolicyTest` covers ranges, independent styles, switching, re-entry, selection rules.
+
+### 2.2 Drawing after zoom + coordinate mapping (`BUG-02`)
+
+Root causes found: the annotation overlay was never invalidated by reader scroll/zoom/fling;
+fling animations continued under an active stroke; two-finger navigation was swallowed in annotate
+modes so zoomed content hidden by docks was unreachable; paged modes snapped horizontally back to
+the group edge on finger lift after anchored zoom/pan; pointer lifecycle/final coords/palm handling
+were incomplete; PDFium text/link APIs return y-up PDF user space while Pulp stores top-left display
+points.
+
+Fixes:
+
+- `ReaderPageView` now exposes synchronous geometry callbacks; every scroll/zoom/rotate/layout
+  change invalidates the overlay immediately.
+- `ViewportMath` centralizes anchored zoom (`zoomAnchored`), slot lookup and paged snap targets.
+  Zoomed paged positions are preserved; snap is skipped after scale/double-tap and while zoomed.
+- Overlay owns annotate-mode touch stream and implements explicit one-finger draw/select vs
+  two-finger pan/pinch navigation delegation; rejected palms/fingers are consumed until lift;
+  stylus timestamps refresh on moves; pointer-up/final-coordinate paths complete every gesture.
+- Stored coordinates remain PDF points independent of zoom/scroll/density/rotation;
+  `PageCoordinateMapper` round-trips verified at 0.25×–8× zoom, all rotations/modes/RTL.
+- `PdfPageDisplayTransform` converts PDF user-space text/link rectangles and char-hit points to
+  base display points (crop box + intrinsic rotation), fixing mirrored/offset highlights,
+  selection and links.
+- Tests: `ViewportMathTest`, `PageCoordinateMapper` cases in `ReaderLayoutTest`, `PdfPageDisplayTransformTest`.
+
+### 2.3 Blank/white pages after zoom and rendering architecture (`BUG-03`)
+
+Root causes found: the view drew only an exact quantized cache key and otherwise showed white;
+there was no fallback to previous full/preview bitmaps; failures retried every frame; tile keys
+omitted clip right/bottom/generation/rotation and collided across zoom levels; cache budgets were
+oversubscribed (up to 1.6×); `onTrimMemory` ordering evicted everything at any level ≥ UI_HIDDEN;
+rotation loading opened every page eagerly, swallowed cancellation and could overwrite newer
+session state; `PdfiumSession.close()` raced native render calls; cancelled bitmaps leaked; `release()`
+was irreversible for reattached views.
+
+Fixes:
+
+- New pure `PageRenderPolicy.kt`: `PageRenderPlanner` (preview/full/tile-grid/bucket planning),
+  `RenderKeys` (generation + page + dimensions + all four clip points + rotation), `LodDirectory`
+  (best-available resolution selection with bounded buckets and preview replacement).
+- New `PageRenderManager`: generation-scoped jobs, identity-checked job removal, active-key
+  tracking, stale/ inactive result recycling, exponential failure backoff (no retry storm),
+  lazy per-visible-page rotation metadata, lazy tile requests, bounded total cache split 58/42,
+  adaptive tile pixel ladder based on memory class/tile cache, fixed `onTrimMemory` thresholds,
+  repeatable `load()`/`release()` lifecycle.
+- `ReaderPageView` always draws the best cached preview/full bitmap while a sharper target renders;
+  tiles are drawn over the stable fallback and only requested for rotation-known-zero pages;
+  page-point tiles with pixel-bucket ladder avoid key churn during zoom.
+- `PdfiumEngine` serializes all native access (including `close()`) with a native monitor, closes
+  PFD with session, fixes 2 GB bytes-size overflow, validates/clamps tile clips, checks cancellation
+  before/after native calls and recycles discarded bitmaps, closes documents on all open failures.
+- Tests: `PageRenderPolicyTest` (planner limits, bucket stickiness, cache-key completeness, LOD
+  fallback, bucket/preview bounds), `LargeDocumentLayoutTest` (visible page lookup on 1,000 pages,
+  RTL paged indexing, tile coverage across zoom/rotation). Static/compile verified; device PDFium
+  visual test remains required for rotated intrinsic pages.
+
+### 2.4 Input/gesture correctness, shapes, polygons, eraser, selection
+
+- Fixed shape/text-box preview `pp.first`/`pp.second` typo (taps no longer create bogus vertical
+  shapes); final coordinates fed to every continuous gesture.
+- Fixed polygon tool state: cancelled on tool/mode change; live layout slot lookup; tap must be
+  inside the original page; double-tap finishes with the vertex already placed instead of deleting
+  it; closing on first point supported.
+- Pixel eraser compares full geometry (fixes endpoint/single-fragment erasures), matches full cursor
+  radius, interpolates fast erases, clamps to page bounds; eraser size now comes from tool style;
+  cursor radius matches actual radius.
+- Selection: only interactive handles are drawn; rotation uses original pivot + total delta (no
+  drift, highlights store rotation and hit-test with it); group moves share one page clamp; edge
+  translation no longer jumps or crashes; closed shapes hit-test interior/closing edge; locked
+  sticky notes can't be edited; stamp creation no longer crashes on tiny pages.
+- Text selection: pointer id tracking, final endpoint, palm rejection, and correct coordinate
+  conversion; text boxes/sticky notes/stamps render with `StaticLayout` for proper Persian/Arabic
+  bidi shaping and wrapping.
+- Tests: `AnnotationRegressionTest`, `AnnotationGeometryTest`.
+
+### 2.5 Persistence, autosave and recovery
+
+- `DraftStore`: serialized mutex, unique temp file per write (`createTempFile`), fsync + atomic
+  replace without delete-first window, file-size cap before allocation, corrupt draft quarantine,
+  distinguishable IO vs format errors.
+- `AnnotationDraftCodec.encode` enforces every decode limit (id length, annotation count, per-
+  annotation/total size) so encoder output can't be rejected by decoder.
+- `AnnotationRecovery.merge` replaces destructive draft overwrite: DB rows are authoritative unless
+  draft has a strictly newer edit; draft-only annotations are added; DB rows are never deleted by
+  recovery. Recovery persistence uses `AnnotationStore.mergeRecovery` (upserts only, no removals).
+  Idempotent across repeated crash recovery; corrupt rows preserved until explicit drop.
+- Persistence queue rewritten: in-flight accounting, ordered in-place retry, snapshot resync that
+  clears stale queued mutations and captures the latest snapshot under lock, unique idle predicate
+  for completion/flush, timeout never reports saved while work remains.
+- Draft writes/deletes serialized via `draftMutex`; mutation sequence prevents a concurrent edit
+  during draft deletion from being marked clean; clean flush deletes draft only when genuinely idle
+  and no live preview.
+- `onCleared()` no longer blocks the main thread: preferences, draft, queue drain, progress, study
+  checkpoint and native session close run on a process-wide IO scope with timeout/draft safety net.
+- `flushPending` flushes pending styles too; debounced style persistence survives leaving reader;
+  style slider commits once per drag; DataStore no longer written per slider frame.
+- Draft cleanup added to document purge and backup restore; `onCleared`/load resets preview,
+  polygon and active-tool bookkeeping.
+- Tests: `AnnotationRecoveryTest` (newer DB wins, draft-only recovered, preview filtered, foreign
+  doc ignored, idempotence, draft id limit), `AnnotationDocumentTest`, `BackupFormatTest`,
+  `DecoderRobustnessTest`.
+
+### 2.6 Backup/restore safety
+
+- `verifyZip` rejects ZIP entries not listed in the manifest and enforces entry-count/size caps;
+  restore parses only manifest-listed JSON/payload entries.
+- Restore fully parses/validates and stages document PDFs/covers in a temp directory **before** any
+  destructive change; creates a pre-restore internal safety snapshot including managed PDFs;
+  clears only selected categories that actually have backup data; restores staged files/rows;
+  removes unreferenced managed files/covers after successful document replace.
+- Backup/restore/manual/internal snapshot operations serialized per manager with a mutex;
+  scheduled external copy failure recorded in history; pruning removes matching history rows;
+  retention range unified to 1–20; settings restore re-applies WorkManager schedule.
+- Annotation payloads for backups are copied under the `AnnotationStore` write lock so concurrent
+  edits can't invalidate the manifest/file set.
+
+## 3. UI/UX, localization, RTL and accessibility improvements
+
+- Reader chrome: compact top bar with page pill, contextual controls only where relevant, removed
+  duplicate Display/Goto menu entries, bottom docks respect navigation-bar insets, touch targets
+  raised to 48 dp where practical, reduced-motion awareness for scroll/fade behavior.
+- Drawing/selection docks and sheets redesigned (see §2.1); selection dock keeps primary actions
+  visible and groups z-order/group/rotate into an overflow menu; live preview in settings; explicit
+  Done buttons.
+- Compose chrome surfaces consume touches so the canvas never receives accidental gestures from
+  docks/bars; reader navigation input is disabled outside reading mode; tool sheets cancel active
+  overlay gestures on open.
+- Library: shared `LibraryViewModel` across tabs (imports/navigation survive tab switches), event
+  Channel so events aren't dropped, loading state shown instead of empty-state flash, Empty Trash
+  requires confirmation, notification messages routed through `str()`.
+- Localization: 75+ missing Persian dictionary keys added, including tool categories/names/tool
+  descriptions/messages; dates use app locale via `Locale.setDefault` on locale wrap; page-studio
+  From/To page labels fixed; OCR default range now whole document; OCR numeric fields keep
+  editable text buffer; Backup folder displayed readably, retention slider commits on release,
+  busy overlay consumes touches; settings version reads `APP_VERSION`; common dialogs scroll on
+  small screens/keyboards; RTL chevrons/undo/redo replaced with auto-mirrored icons in key places;
+  `ColorDot`/`PulpChip` expose selected semantics and larger touch targets; bottom sheets respect
+  IME insets.
+- `StaticLayout` text rendering makes Persian/Arabic note/text-box/stamp annotations shaped and
+  readable in reader and exports.
+
+## 4. Test & verification results
+
+- **JVM unit tests (`:core:common:test`):** 134 tests, 0 failures, 0 errors, 0 skipped (up from 99).
+  New test classes: `PageRenderPolicyTest`, `ViewportMathTest`, `ToolStylePolicyTest`,
+  `AnnotationRegressionTest`, `AnnotationRecoveryTest`, `PdfPageDisplayTransformTest`,
+  `LargeDocumentLayoutTest`; expanded host benchmarks.
+- **Full Android compile (`:app:compileDebugKotlin`):** successful for all modules after changes.
+- **Host microbenchmarks:** see `BENCHMARKS.md` (13 scenarios, all within budgets; e.g. LOD plan/
+  resolve 10,000 frames ≈ 19.8 ms; visible-page lookup 2,000× on 1,000 pages ≈ 4.1 ms; anchor zoom
+  60× on 1,000 pages ≈ 44.9 ms on host JVM). Not Android device benchmarks.
+- **GitHub Actions CI:** `PENDING_CI_RESULT`
+- **Release workflow / published assets:** `PENDING_RELEASE_RESULT`
+
+## 5. Known limitations and remaining uncertainty
+
+1. **No physical Android device or emulator was available.** PDFium native rendering, touch/stylus
+   hardware, Compose interop touch behavior, SAF, TTS, OCR model loading, and exported PDFs were
+   not executed on Android. Static APK/AAB verification does not replace device testing.
+2. **No real UI screenshots** could be captured without a display/device/emulator; per project
+   policy no mockups are presented as screenshots.
+3. **Intrinsic `/Rotate` pages** use the budgeted full-page fallback rather than high-resolution
+   tiles; correctness is designed via PDFium display-size APIs and coordinate transforms, but a
+   device visual check is required.
+4. **Pinch zoom on very large documents** still recomputes full layout per scale event
+   (`ViewportMath.zoomAnchored`); 1,000-page host benchmark is acceptable, 10k+ pages may jank.
+5. **Crash-draft deletion corner case:** union recovery favors never losing committed data; a
+   deletion after the last draft checkpoint and before the next one could be resurrected on crash
+   recovery (documented in backlog).
+6. **Localization:** literal UI strings are translated, but some ViewModel/error/dynamic strings
+   remain English; full typed-resource migration is future work.
+7. **Page Studio/Redaction previews** remain diagrammatic placeholders; OCR result list is still
+   non-lazy for very large page sets; Forms required-field validation UI is incomplete.
+8. **Robolectric/Compose instrumentation suites** are not in CI yet; pure JVM tests cover geometry,
+   rendering policy, recovery, tool state and codecs, while actual gesture dispatch tests remain
+   device/emulator work.
+
+## 6. Deliverables & links
+
+- **Repository:** <https://github.com/khiyarusa/pulp-pdf>
+- **Backlog:** [docs/QUALITY_BACKLOG.md](QUALITY_BACKLOG.md)
+- **Install link (release APK):** `PENDING_APK_LINK`
+- **AAB link:** `PENDING_AAB_LINK`
+- **Release page:** `PENDING_RELEASE_PAGE`
+- **APK SHA-256 / certificate fingerprint:** `PENDING_CHECKSUMS`
+- **CI run:** `PENDING_CI_LINK`
+- **Release workflow run:** `PENDING_RELEASE_RUN_LINK`

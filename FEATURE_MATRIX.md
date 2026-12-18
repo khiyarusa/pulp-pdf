@@ -1,6 +1,6 @@
 # Pulp Feature Completion Matrix
 
-Release under evaluation: `0.1.0-alpha.2` (December 2026). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; see `CHANGELOG.md`.
+Release under evaluation: `0.2.0-alpha.1` (December 2026, PULP 2.0 quality reconstruction). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; `0.1.0-alpha.2` fixed signing/installability and is superseded by this quality release. See `CHANGELOG.md` and `docs/PULP_2_ENGINEERING_REPORT.md`.
 
 ## How to read this matrix
 
@@ -261,7 +261,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Professional visual design system | Implemented, partially verified | `PulpTheme`, tokens, components, icon family, launcher/splash | Compile | Not visually reviewed on a display |
 | Compose navigation + custom PDF surface | Implemented, partially verified | `PulpNavigation`, two custom Views | Compile | Not UI-tested |
 | Calm reader chrome / contextual docks | Implemented, partially verified | `ReaderTopBar`, `ReaderDock`, `DrawingDock`, `SelectionDock`, bars | Compile | Visual polish unverified |
-| RTL layout, Persian UI | Implemented, partially verified | `LocalLayoutDirection`, `LocaleSupport`, `PersianStrings` | Compile | Some newer labels lack Persian entries and fall back to English; list maintained in CHANGELOG/ROADMAP |
+| RTL layout, Persian UI | Implemented, partially verified | `LocalLayoutDirection`, `LocaleSupport`, `PersianStrings` | 75+ missing literal keys, tool picker/category copy and common messages translated; LTR isolation for hex; auto-mirrored directional icons; locale-aware dates | Some ViewModel/error/dynamic strings still English; no RTL device screenshot pass |
 | English interface | Implemented, partially verified | Source strings | Compile | — |
 | Persian text shaping | Implemented, partially verified | Android Canvas/Compose text stacks; Noto Sans Arabic PDF text layer | Compile | Not visually verified |
 | Accessibility / TalkBack / content descriptions | Implemented, partially verified | Content descriptions on icon buttons, 48dp targets, semantic labels | Compile | No TalkBack/accessibility scanner run; some custom views lack per-element virtual nodes |
@@ -274,17 +274,21 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 
 | Capability | Status | Implementation | Test coverage / evidence | Known limitations |
 |---|---|---|---|---|
-| Tile rendering / LOD / cache eviction | Implemented, partially verified | `PageRenderManager`, `ReaderPageView` | Tile planner JVM tests | Device benchmark unverified |
-| Memory-aware caches and trim callbacks | Implemented, partially verified | `ComponentCallbacks2`, `LruCache` byte budgets | Compile | Low-memory runs not executed |
-| Cancellation of unused render jobs | Implemented, partially verified | `commitActive` cancels stale keys | Compile | — |
+| Tile rendering / LOD / cache eviction | Implemented and verified (pure policy), partially verified on Android | `PageRenderPolicy`, `PageRenderManager`, `ReaderPageView` | `PageRenderPolicyTest`, `LargeDocumentLayoutTest`: fallback resolution, full clip/rotation/generation keys, tile coverage across zoom/rotation, bounded buckets; app compile | PDFium native tile visual verification on device not run |
+| Memory-aware caches and trim callbacks | Implemented, partially verified | `PageRenderManager` split page/tile byte budgets, adaptive tile ladder, descending `onTrimMemory` handling | Compile + policy tests | Low-memory Android runs not executed |
+| Cancellation of unused render jobs | Implemented and verified (policy) | `commitActive` cancels stale keys; identity-checked job cleanup; generation/released/session guards; native cancellation checks | Compile + policy/directory tests | Native cooperative cancellation timing not measured on device |
+| Brush/tool configuration and per-tool styles | Implemented and verified (pure policy), partially verified UI | `ToolStylePolicy`, `ToolSessionState`, `StyleSheet` live preview/presets/Done, drawing dock size pill & tool picker, persisted last tool | `ToolStylePolicyTest`; compile | Touch/sheet interactions not device-tested |
+| Draw-after-zoom coordinate mapping + zoomed navigation | Implemented and verified (math), partially verified UI | `ViewportMath`, `PageCoordinateMapper`, `PdfPageDisplayTransform`, overlay invalidation + two-finger nav arbitration | `ViewportMathTest`, `ReaderLayoutTest`, `PdfPageDisplayTransformTest`, `AnnotationRegressionTest`; compile | Multi-touch/stylus hardware test still required |
+| Rendering blank-page protection | Implemented and verified (policy) | LOD fallback resolution, preview/full/tile caching, failure backoff | `PageRenderPolicyTest`, `LargeDocumentLayoutTest`; compile | Device rapid-pinch visual test still required |
+| Crash-recovery draft merge + backup restore safety | Implemented and verified (pure merge policy), partially verified Android paths | `AnnotationRecovery`, `DraftStore` mutex/unique temp/cap/quarantine, queue rewrite, `BackupManager` staging+safety snapshot+manifest-only restore | `AnnotationRecoveryTest`, codec/crypto/backup format tests; app compile | Room/SAF restore fault-injection on device not run yet |
 | Event-driven architecture, no polling loops | Implemented by design | Flow/state + delayed loops only for draft/study checkpoints | Code inspection | 1.2s draft check exits immediately unless dirty |
-| JVM unit tests | Implemented and verified | `core/common/src/test` | See TEST_PLAN for final counts | Does not cover Android classes |
+| JVM unit tests | Implemented and verified | `core/common/src/test` | **134 tests, 0 failures** (see TEST_PLAN) | Does not cover Android classes directly |
 | Instrumented/UI tests | In progress | Android test dependencies declared; no device-executed suite yet | — | CI has no emulator in this alpha |
 | Stress/resilience tests | In progress | Designs exist (queue bounds, caps, atomic writes); no automated fault-injection suite | — | Process-kill, storage-full, OOM on device not run |
 | Test corpus | Implemented, partially verified | `testing/corpus` synthetic generator & fixtures | See TEST_PLAN | Not run through Android engines yet |
 | Host benchmarks | Implemented and verified | `BENCHMARKS.md` host harness | Actual results recorded | Not device benchmarks |
 | Macrobenchmark / Baseline Profiles | Not implemented | — | — | Planned after device CI exists |
-| GitHub Actions CI (test/lint/build/artifacts) | Implemented, partially verified | `.github/workflows/ci.yml` | Workflow added; first run occurs after push | Local build verified in this environment (see final report) |
+| GitHub Actions CI (test/lint/build/artifacts) | Implemented and verified | `.github/workflows/ci.yml` | All runs on alpha.2 passed; PULP 2.0 PR CI tracked in `docs/PULP_2_ENGINEERING_REPORT.md` | No emulator instrumentation in CI |
 | Tagged GitHub Releases (APK/AAB/checksums) | Implemented and verified | `.github/workflows/release.yml`, release `v0.1.0-alpha.2` | Run `50386384503` success; published `pulp-0.1.0-alpha.2.apk` (V2 signed, zipalign OK), `.aab` (`jar verified.`), `-debug.apk`, `SHA256SUMS.txt`; downloaded assets re-verified locally | Alpha release still not hardware-tested |
 | Installable signed release artifacts | Implemented and verified | Release workflow signing + verification steps; stable signing key in repository secrets | `apksigner verify` on released APK: Verifies (V2); signer cert SHA-256 `b9302554…a0ade`; `zipalign -c 4` OK; `jarsigner -verify` on AAB OK; unsigned release APK/AAB are never published | Release keystore/passwords are intentionally not in git; they exist only in GitHub Actions secrets, so a repository owner must preserve access to them for future updates |
 | Security/release documentation | Implemented and verified | README, ARCHITECTURE, PRIVACY, SECURITY, THREAT_MODEL, TEST_PLAN, etc. | Documents in repo | — |

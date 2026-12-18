@@ -2,6 +2,102 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.2.0-alpha.1] — 2026-12-18 (Pulp 2.0 quality reconstruction)
+
+Release-blocking defects (reported brush configuration, drawing after zoom, white pages after zoom)
+and audit findings were fixed across input, rendering, engine lifecycle, persistence, backup/restore
+and UI. Full engineering report: `docs/PULP_2_ENGINEERING_REPORT.md`; backlog:
+`docs/QUALITY_BACKLOG.md`.
+
+### Fixed — tool/brush configuration
+
+- Added a clearly visible brush-size pill with live stroke preview in the drawing dock, active-tool
+  chip, colour swatch, quick tools and a grouped tool picker sheet; unified settings sheet now has
+  a live preview, presets, opacity/smoothing/pressure/font controls and an explicit **Done** button.
+- Brush/thickness, opacity and smoothing sliders keep a local draft and commit once on release
+  instead of writing a document mutation/undo entry/preference per frame.
+- Locked selections no longer make the style controls snap back or appear stuck; unsupported
+  controls (e.g. thickness on text highlights/images/signatures) are hidden.
+- Per-tool styles are bounded and independent; the last drawing tool is remembered and persisted
+  (`ReaderPreferences.lastDrawingTool`), restored after mode changes and reopening the document.
+- Laser-pointer gesture now terminates reliably; it no longer permanently captures the canvas.
+
+### Fixed — zoom, gestures and coordinates
+
+- Reader scroll/zoom/rotation now invalidates the annotation overlay synchronously; flings stop when
+  an annotation gesture begins; zoomed paged positions no longer snap back on finger lift.
+- Added two-finger pan/pinch navigation during drawing and selection while one finger
+  draws/selects; added proper pointer lifecycle, palm/stylus rejection, final-coordinate delivery
+  and polygon tool state/double-tap fixes.
+- Fixed shape/text-box preview coordinate typo that created bogus shapes on taps.
+- Fixed pixel eraser candidate radius/endpoint fragment comparison, interpolation and bounds;
+  eraser size is now driven by the tool style.
+- Selection rotation uses a fixed original pivot/total delta; highlights store rotation and
+  hit-test correctly; group moves keep spacing at page edges; edge translation no longer jumps or
+  crashes; closed shapes hit-test their interior/closing edge; locked notes cannot be edited;
+  tiny-page stamp creation no longer crashes.
+- Added `PageCoordinateMapper` round-trip tests across zoom/rotation/modes and
+  `PdfPageDisplayTransform` to convert PDFium user-space text/link rectangles and char hits into
+  top-left display coordinates (fixes mirrored/offset highlights and links).
+- Text boxes, sticky notes and stamps render with Android `StaticLayout` for correct
+  Persian/Arabic shaping and wrapping.
+
+### Fixed — rendering (white/blank pages after zoom)
+
+- Replaced exact-key-only rendering with a pure LOD planner/directory (`PageRenderPolicy.kt`): the
+  view always draws the best cached preview/full bitmap while sharper buckets render; failure/OOM
+  retries back off instead of looping every frame.
+- Render keys include session generation, page, dimensions, all four clip points and rotation;
+  page-point tile grid with coarse pixel-width ladder avoids per-frame cache key churn during pinch.
+- Rewrote `PageRenderManager`: generation-scoped jobs with identity-safe cleanup, active-key
+  result acceptance, split bounded page/tile caches, adaptive tile ladder by memory class, correct
+  descending `onTrimMemory` handling, lazy per-visible-page rotation metadata and reattachable
+  lifecycle.
+- Hardened `PdfiumEngine`: native monitor serializes all native calls including `close()`, PFD is
+  closed with the session, document handles are closed on all open failures, tile clips are
+  validated/clamped, cancellation is checked before/after native calls and discarded bitmaps are
+  recycled; file-size byte count overflow fixed.
+- Optimized layout lookups (`visiblePages`, `slotForPage`, `pageAt`) with binary search/group
+  indexing for large documents.
+
+### Fixed — persistence, autosave and backup
+
+- Crash recovery merges drafts with database rows (`AnnotationRecovery.merge`): DB-authoritative,
+  newer `updatedAt` wins, draft-only annotations recovered, **no DB rows deleted by recovery**;
+  idempotent and preview annotations filtered.
+- `DraftStore` serializes all operations, writes via unique temp files with fsync, caps read size,
+  quarantines corrupt drafts and distinguishes IO errors from format corruption.
+- `AnnotationDraftCodec.encode` enforces all decoder limits.
+- Persistence queue rewritten with in-flight accounting, ordered retry, safe snapshot resync,
+  accurate idle detection for flush/draft deletion, and mutation sequencing.
+- `onCleared()` no longer blocks the main thread: cleanup runs on a process-wide IO scope; style
+  preferences flush on stop/clear; draft safety net retained on timeout.
+- Drafts are cleaned on document purge and backup restore.
+- Backup integrity verification now rejects ZIP entries absent from the manifest; restore stages
+  and validates documents/covers/annotations before clearing, creates a pre-restore safety snapshot
+  (including managed PDFs), clears only selected categories that contain backup data, uses only
+  manifest-listed entries, serializes backup operations, cleans orphan files/history and re-applies
+  WorkManager schedule after restoring settings; backup payload snapshots are copied under the
+  annotation-store write lock.
+
+### Changed — UI/UX, localization and accessibility
+
+- Reader top bar/menu streamlined (duplicate Display/Goto entries removed), responsive dock layout,
+  bottom safe-area insets, 48 dp touch targets, grouped selection actions with overflow menu,
+  touch-consuming Compose chrome to prevent canvas pass-through, loading spinners instead of
+  empty-state flashes, shared Library ViewModel across tabs and buffered event channels.
+- Localized 75+ missing Persian string keys, tool categories/tool descriptions, messages and dates
+  via app-locale default; fixed Page Studio From/To labels and OCR default whole-document range;
+  numeric OCR fields keep editable buffers; Backup screen shows a readable folder name, retention
+  commits on release and busy overlay consumes touches; common dialogs scroll on small screens and
+  bottom sheets respect IME insets.
+- Replaced directional icons with auto-mirrored variants in key screens; added selected semantics
+  to chips/colour dots.
+- Added `docs/PULP_2_ENGINEERING_REPORT.md` and `docs/QUALITY_BACKLOG.md`.
+- JVM tests expanded from 99 to **134 passing** (new rendering policy/LOD, viewport math,
+  coordinate transform, tool/session policy, annotation regressions, large-document layout,
+  recovery/codec tests) and host microbenchmarks expanded to 13 scenarios.
+
 ## [0.1.0-alpha.2] — 2026-12-18
 
 ### Fixed

@@ -1,7 +1,7 @@
 # Pulp Privacy Policy
 
 **Effective date:** 18 December 2026
-**Applies to:** Pulp for Android (`dev.pumpkinlabs.pulp`), version 0.1.0-alpha.2 and later
+**Applies to:** Pulp for Android (`dev.pumpkinlabs.pulp`), version 0.2.0-alpha.1 and later
 
 Pulp is developed by Pumpkin Labs as a free, open-source, fully offline application. This policy describes exactly what the app does with data — and what it deliberately does not do.
 
