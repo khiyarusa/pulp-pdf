@@ -11,7 +11,6 @@ Pulp is a free, open-source, advertisement-free Android application for reading,
 > **Release status — v0.1.0-alpha.2.** This release fixes the alpha.1 installer problem: the previous release attached an **unsigned** release APK (and an AAB) which Android correctly rejects with “package appears to be invalid”. Starting with alpha.2, the release APK and AAB are signed with the project's stable release key (kept in GitHub Actions secrets), verified with `apksigner`/`zipalign`/`jarsigner`, and only installable artifacts are published. JVM tests (99 tests, 0 failures), Android Lint (0 errors, 12 warnings), CI and the Release workflow have passed. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
 >
 > **Download:** [GitHub Release v0.1.0-alpha.2](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.2) — install `pulp-0.1.0-alpha.2.apk` (signed release). The `.aab` is for stores/`bundletool` and is **not** directly installable on a phone. A debug-signed `-debug.apk` is also available for testing.
-
 ## Highlights
 
 - **Reader built for real documents** — PDFium rendering (PDFiumAndroidKt 2.0.3) on a purpose-built hardware-accelerated Canvas surface, not Compose-rendered pages. Continuous, single-page, and two-page-spread layouts; fit width/page; pinch and double-tap zoom; high-resolution tile refinement at high zoom; page rotation; RTL-aware spreads; search (embedded text + OCR); outline; links with confirmation; text selection; bookmarks; comfortable reading themes; brightness control.
@@ -39,7 +38,7 @@ Pulp is a free, open-source, advertisement-free Android application for reading,
 
 ## Install
 
-Download the **APK** from the [latest GitHub Release](../../releases/latest):
+Download the **APK** from the [v0.1.0-alpha.2 release](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.2) (all releases are listed under [GitHub Releases](../../releases)):
 
 - **`pulp-<version>.apk`** — **signed release APK. Install this on your Android phone.**
 - `pulp-<version>-debug.apk` — debug-signed test build with application ID `dev.pumpkinlabs.pulp.debug`; it installs alongside the release app.
@@ -76,7 +75,7 @@ echo "sdk.dir=/path/to/Android/sdk" > local.properties
 
 ### Release signing
 
-No keystore or password is committed. The release workflow signs `assembleRelease`/`bundleRelease` only when all four repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. With those secrets it verifies the signed APK/AAB (`apksigner verify`, `zipalign -c 4`, `jarsigner -verify`) and publishes `pulp-<version>.apk`, `pulp-<version>.aab`, `pulp-<version>-debug.apk` and `SHA256SUMS.txt`. Without complete signing secrets it publishes **only the debug-signed installable APK** — unsigned release APK/AAB files are never attached to a release because Android rejects them as invalid packages. See [CONTRIBUTING.md](CONTRIBUTING.md#release-signing).
+No keystore or password is committed. The release workflow signs `assembleRelease`/`bundleRelease` only when all four repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. With those secrets it verifies the signed APK/AAB (`apksigner verify`, `zipalign -c 4`, `jarsigner -verify`) and publishes `pulp-<version>.apk`, `pulp-<version>.aab`, `pulp-<version>-debug.apk` and `SHA256SUMS.txt`. Without complete signing secrets it publishes **only the debug-signed installable APK** — unsigned release APK/AAB files are never attached to a release because Android rejects them as invalid packages. The release APK signer certificate (SHA-256) is `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; keep future releases signed with the same key so installed copies can upgrade in place. See [CONTRIBUTING.md](CONTRIBUTING.md#release-signing).
 
 ## Screenshots
 

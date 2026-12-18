@@ -12,6 +12,7 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 - Added checks in CI to reject unsigned release outputs, wrong package ID/version, and `INTERNET`/`ACCESS_NETWORK_STATE` permissions; release notes now include explicit install instructions and an AAB-not-directly-installable warning.
 - Removed the invalid unsigned APK/AAB assets from the superseded `v0.1.0-alpha.1` release and replaced its notes with a link to alpha.2.
 - Version bumped to `0.1.0-alpha.2` (`versionCode 2`). Same installable key means future alpha/beta/stable releases can upgrade in place.
+- **Verified release:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.2>; Release workflow run [50386384503](https://github.com/khiyarusa/pulp-pdf/actions/runs/50386384503) succeeded. Downloaded assets were re-verified locally: all SHA-256 checksums OK; `pulp-0.1.0-alpha.2.apk` verifies with APK Signature Scheme v2, passes `zipalign -c 4`, has package `dev.pumpkinlabs.pulp` versionCode 2/versionName 0.1.0-alpha.2, four ABIs, and only harmless merged permissions; `pulp-0.1.0-alpha.2.aab` passes `jarsigner -verify`; the debug APK also verifies. The alpha.1 invalid assets were removed and the old release now points to alpha.2.
 
 ## [0.1.0-alpha.1] — 2026-12-18
 
