@@ -475,8 +475,8 @@ private fun ExternalPdfDialog(pending: PendingExternalPdf, onDismiss: () -> Unit
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(str("Pages") + " (1–${pending.pageCount})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = start, onValueChange = { start = it.filter { c -> c.isDigit() }.take(6) }, label = { Text(str("Page %1\$d", 1).take(4)) }, singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = end, onValueChange = { end = it.filter { c -> c.isDigit() }.take(6) }, label = { Text(str("Page %1\$d", 2).take(4)) }, singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = start, onValueChange = { start = it.filter { c -> c.isDigit() }.take(6) }, label = { Text(str("From page")) }, singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = end, onValueChange = { end = it.filter { c -> c.isDigit() }.take(6) }, label = { Text(str("To page")) }, singleLine = true, isError = !valid, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f))
                 }
                 Text(str("Inserted after the selected page, or at the end."), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

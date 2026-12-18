@@ -48,6 +48,9 @@ class AnnotationStore(
     private val baseDir = File(context.filesDir, "annotations")
     private val writeMutex = Mutex()
 
+    /** Runs a critical section under the store's write mutex (used for consistent backup snapshots). */
+    suspend fun <T> withExclusive(block: suspend () -> T): T = writeMutex.withLock { block() }
+
     fun observeSummaries(documentId: String): Flow<List<AnnotationSummary>> =
         database.annotationDao().observeForDocument(documentId).map { list -> list.map { it.toSummary() } }
 
@@ -70,19 +73,23 @@ class AnnotationStore(
     }
 
     suspend fun loadAll(documentId: String): AnnotationLoadResult = withContext(Dispatchers.IO) {
-        val entities = database.annotationDao().getForDocument(documentId)
-        val annotations = ArrayList<Annotation>(entities.size)
-        val corrupt = ArrayList<String>()
-        for (entity in entities) {
-            val annotation = readEntityPayload(entity)
-            if (annotation == null) corrupt.add(entity.id) else annotations.add(annotation)
+        writeMutex.withLock {
+            val entities = database.annotationDao().getForDocument(documentId)
+            val annotations = ArrayList<Annotation>(entities.size)
+            val corrupt = ArrayList<String>()
+            for (entity in entities) {
+                val annotation = readEntityPayload(entity)
+                if (annotation == null) corrupt.add(entity.id) else annotations.add(annotation)
+            }
+            AnnotationLoadResult(annotations, corrupt)
         }
-        AnnotationLoadResult(annotations, corrupt)
     }
 
     suspend fun loadOne(id: String): Annotation? = withContext(Dispatchers.IO) {
-        val entity = database.annotationDao().get(id) ?: return@withContext null
-        readEntityPayload(entity)
+        writeMutex.withLock {
+            val entity = database.annotationDao().get(id) ?: return@withLock null
+            readEntityPayload(entity)
+        }
     }
 
     private fun readEntityPayload(entity: AnnotationEntity): Annotation? {
@@ -188,14 +195,42 @@ class AnnotationStore(
         }
 
     /**
-     * Saves a full snapshot by diffing against stored metadata; used for draft recovery. Returns the
-     * removed corrupt/obsolete entity ids and the upserts needed.
+     * Saves a full snapshot by diffing against stored metadata; used for resync after queue
+     * failures. Corrupt payload rows are never silently included in `removedIds`: they stay
+     * untouched until the user explicitly acknowledges them via [dropCorrupt].
      */
     suspend fun diffSnapshot(documentId: String, desired: List<Annotation>): AnnotationMutation = withContext(Dispatchers.IO) {
-        val existing = database.annotationDao().getForDocument(documentId)
-        val desiredIds = desired.map { it.id }.toSet()
-        val removed = existing.filter { it.id !in desiredIds || readEntityPayload(it) == null }.map { it.id }.toSet()
-        AnnotationMutation(removedIds = removed, upserted = desired)
+        writeMutex.withLock {
+            val existing = database.annotationDao().getForDocument(documentId)
+            val existingById = existing.associateBy { it.id }
+            val desiredById = desired.associateBy { it.id }
+            val removed = existing.filter { entity ->
+                entity.id !in desiredById && readEntityPayload(entity) != null
+            }.map { it.id }.toSet()
+            val upserted = desired.filter { annotation ->
+                val entity = existingById[annotation.id]
+                entity == null || readEntityPayload(entity) != annotation
+            }
+            AnnotationMutation(removedIds = removed, upserted = upserted)
+        }
+    }
+
+    /**
+     * Recovery merge: writes only new or newer annotations from a merged draft/DB snapshot and
+     * never deletes existing rows. This makes crash-recovery idempotent and prevents a stale draft
+     * from removing annotations that were committed to the database after the draft checkpoint.
+     */
+    suspend fun mergeRecovery(documentId: String, merged: List<Annotation>): AnnotationMutation = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            val existing = database.annotationDao().getForDocument(documentId)
+            val existingById = existing.associateBy { it.id }
+            val upserted = merged.filter { annotation ->
+                if (annotation.documentId != documentId) return@filter false
+                val entity = existingById[annotation.id]
+                entity == null || readEntityPayload(entity) != annotation
+            }
+            AnnotationMutation(removedIds = emptySet(), upserted = upserted)
+        }
     }
 
     suspend fun deleteForDocument(documentId: String) = withContext(Dispatchers.IO) {
@@ -221,7 +256,17 @@ class AnnotationStore(
 
     /** Removes only the DB rows for corrupt payloads after the user acknowledges the loss. */
     suspend fun dropCorrupt(documentId: String, ids: List<String>) = withContext(Dispatchers.IO) {
-        if (ids.isNotEmpty()) database.annotationDao().deleteIds(ids)
+        if (ids.isEmpty()) return@withContext
+        writeMutex.withLock {
+            val dao = database.annotationDao()
+            for (id in ids) {
+                val entity = dao.get(id) ?: continue
+                if (entity.documentId != documentId) continue
+                val file = FileUtils.safeResolve(baseDir, entity.payloadFile)
+                dao.deleteIds(listOf(id))
+                file?.let { runCatching { it.delete() } }
+            }
+        }
     }
 
     /** Deletes orphaned payload files that are not referenced by any DB row (safe housekeeping). */
@@ -241,12 +286,14 @@ class AnnotationStore(
 
     /** Copies the current payload files into an export directory for backup (returns relative -> file). */
     suspend fun snapshotPayloadFiles(): Map<String, File> = withContext(Dispatchers.IO) {
-        val result = LinkedHashMap<String, File>()
-        for (e in database.annotationDao().getAll()) {
-            val f = FileUtils.safeResolve(baseDir, e.payloadFile)
-            if (f != null && f.exists()) result[e.payloadFile] = f
+        writeMutex.withLock {
+            val result = LinkedHashMap<String, File>()
+            for (e in database.annotationDao().getAll()) {
+                val f = FileUtils.safeResolve(baseDir, e.payloadFile)
+                if (f != null && f.exists()) result[e.payloadFile] = f
+            }
+            result
         }
-        result
     }
 
     suspend fun payloadBaseDir(): File = baseDir

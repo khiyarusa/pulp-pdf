@@ -15,6 +15,8 @@ import dev.pumpkinlabs.pulp.core.common.model.PdfMetadataInfo
 import dev.pumpkinlabs.pulp.core.common.model.PdfSearchHit
 import dev.pumpkinlabs.pulp.core.common.model.SearchSource
 import dev.pumpkinlabs.pulp.core.common.model.TextSelection
+import dev.pumpkinlabs.pulp.core.common.reader.PdfPageDisplayTransform
+import dev.pumpkinlabs.pulp.core.common.reader.PdfPageDisplayTransforms
 import io.legere.pdfiumandroid.PdfDocument
 import io.legere.pdfiumandroid.PdfPage
 import io.legere.pdfiumandroid.PdfTextPage
@@ -37,14 +39,21 @@ import kotlin.coroutines.coroutineContext
  * PDFium-backed rendering and text engine (io.legere:pdfiumandroid 2.0.3, PDFium native library).
  * Editing/export is intentionally not part of this class; see PdfDocumentEditor (PDFBox) so the
  * application is not locked to a single engine.
+ *
+ * Threading contract: every native access (render, text, links, rotation, close) is serialized by
+ * one session mutex and one blocking native monitor. `close()` waits for any in-flight native call
+ * instead of racing it; coroutine cancellation is checked before/after native dispatch and any
+ * discarded bitmap is recycled.
  */
 class PdfiumEngine(private val appContext: Context) : PdfEngine {
     private val core = PdfiumCore(appContext.applicationContext)
 
     override suspend fun open(source: PdfSource, password: String?): PdfSession = withContext(Dispatchers.IO) {
         var pfd: ParcelFileDescriptor? = null
+        var document: PdfDocument? = null
+        var keepPfd = false
         try {
-            val document: PdfDocument = when (source) {
+            val opened: PdfDocument = when (source) {
                 is PdfSource.ContentUri -> {
                     if (source.uri.isBlank()) throw PdfOpenException(OpenErrorKind.NOT_FOUND, "Document location is empty")
                     val uri = Uri.parse(source.uri)
@@ -63,43 +72,42 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                     core.newDocument(pfd, password)
                 }
                 is PdfSource.Bytes -> {
-                    if (source.bytes.size > MAX_FILE_BYTES.toInt()) {
+                    if (source.bytes.size.toLong() > MAX_FILE_BYTES) {
                         throw PdfOpenException(OpenErrorKind.TOO_LARGE, "This document is larger than Pulp's safety limit")
                     }
                     core.newDocument(source.bytes, password)
                 }
             }
-            val pageCount = document.getPageCount()
-            if (pageCount <= 0) {
-                document.close()
-                throw PdfOpenException(OpenErrorKind.CORRUPT, "The PDF has no readable pages")
-            }
+            document = opened
+            val pageCount = opened.getPageCount()
+            if (pageCount <= 0) throw PdfOpenException(OpenErrorKind.CORRUPT, "The PDF has no readable pages")
             if (pageCount > MAX_PAGES) {
-                document.close()
                 throw PdfOpenException(OpenErrorKind.TOO_LARGE, "This PDF has more than $MAX_PAGES pages, which Pulp cannot open safely")
             }
-            PdfiumSession(document, pageCount)
+            keepPfd = true
+            PdfiumSession(opened, pageCount, pfd, isEncrypted = password != null)
         } catch (e: CancellationException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             throw e
         } catch (e: PdfOpenException) {
+            runCatching { document?.close() }
             throw e
         } catch (e: PdfPasswordException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             val kind = if (password == null) OpenErrorKind.PASSWORD_REQUIRED else OpenErrorKind.INVALID_PASSWORD
             val message = if (password == null) "This PDF is password protected" else "The password is incorrect"
             throw PdfOpenException(kind, message, e)
         } catch (e: FileNotFoundException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             throw PdfOpenException(OpenErrorKind.NOT_FOUND, "The PDF file could not be found", e)
         } catch (e: SecurityException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             throw PdfOpenException(OpenErrorKind.NOT_FOUND, "Pulp no longer has permission to read this document", e)
         } catch (e: OutOfMemoryError) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             throw PdfOpenException(OpenErrorKind.TOO_LARGE, "Not enough memory to open this PDF", e)
         } catch (e: IOException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             val raw = e.message.orEmpty()
             val passwordProblem = raw.contains("password", ignoreCase = true) || raw.contains("encrypt", ignoreCase = true)
             val kind = when {
@@ -114,20 +122,27 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
             }
             throw PdfOpenException(kind, message, e)
         } catch (e: RuntimeException) {
-            pfd?.closeQuietly()
+            runCatching { document?.close() }
             throw PdfOpenException(OpenErrorKind.CORRUPT, "This PDF could not be opened. It may be damaged or unsupported.", e)
+        } finally {
+            if (!keepPfd) {
+                try {
+                    pfd?.close()
+                } catch (_: IOException) {
+                }
+            }
         }
-    }
-
-    private fun ParcelFileDescriptor.closeQuietly() {
-        try { close() } catch (_: IOException) { }
     }
 
     private inner class PdfiumSession(
         private val document: PdfDocument,
         override val pageCount: Int,
+        private val pfd: ParcelFileDescriptor?,
+        override val isEncrypted: Boolean,
     ) : PdfSession {
         private val mutex = Mutex()
+        private val nativeLock = Any()
+        @Volatile
         private var closed = false
         private val rotationCache = IntArray(pageCount) { -1 }
 
@@ -151,13 +166,33 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
             )
         }.getOrDefault(PdfMetadataInfo())
 
-        override val isEncrypted: Boolean = false
-
         private fun fallbackPageSizes(): List<PageSizePt> = (0 until pageCount).map { index ->
             runCatching {
                 val page = document.openPage(index)
-                if (page == null) PageSizePt(595f, 842f) else page.use { PageSizePt(it.getPageWidthPoint().toFloat().coerceAtLeast(1f), it.getPageHeightPoint().toFloat().coerceAtLeast(1f)) }
+                if (page == null) PageSizePt(595f, 842f) else page.use {
+                    PageSizePt(
+                        it.getPageWidthPoint().toFloat().coerceAtLeast(1f),
+                        it.getPageHeightPoint().toFloat().coerceAtLeast(1f),
+                    )
+                }
             }.getOrDefault(PageSizePt(595f, 842f))
+        }
+
+        private fun pageTransform(page: PdfPage): PdfPageDisplayTransform {
+            val rotation = runCatching { page.getPageRotation() }.getOrDefault(0).coerceIn(0, 3)
+            val box = runCatching { page.getPageBoundingBox() }.getOrNull()
+            val fallbackW = runCatching { page.getPageWidthPoint().toFloat() }.getOrDefault(595f).coerceAtLeast(1f)
+            val fallbackH = runCatching { page.getPageHeightPoint().toFloat() }.getOrDefault(842f).coerceAtLeast(1f)
+            return if (box != null && box.right > box.left && maxOf(box.top, box.bottom) > minOf(box.top, box.bottom)) {
+                PdfPageDisplayTransforms.fromPdfiumBox(box.left, box.top, box.right, box.bottom, rotation, fallbackW, fallbackH)
+            } else {
+                val media = runCatching { page.getPageMediaBox() }.getOrNull()
+                if (media != null && media.right > media.left && maxOf(media.top, media.bottom) > minOf(media.top, media.bottom)) {
+                    PdfPageDisplayTransforms.fromPdfiumBox(media.left, media.top, media.right, media.bottom, rotation, fallbackW, fallbackH)
+                } else {
+                    PdfPageDisplayTransforms.fromPdfiumBox(0f, fallbackH, fallbackW, 0f, rotation, fallbackW, fallbackH)
+                }
+            }
         }
 
         override suspend fun renderPage(pageIndex: Int, widthPx: Int, heightPx: Int, backgroundColorArgb: Int): Bitmap? =
@@ -167,27 +202,37 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                 val pixels = widthPx.toLong() * heightPx.toLong()
                 if (pixels > MAX_RENDER_PIXELS) throw IllegalArgumentException("Requested bitmap is too large")
                 mutex.withLock {
-                    if (closed) return@withLock null
-                    val page = openPage(pageIndex) ?: return@withLock null
-                    page.use {
-                        val bitmap = try {
-                            Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-                        } catch (e: OutOfMemoryError) {
-                            return@withLock null
+                    coroutineContext.ensureActive()
+                    synchronized(nativeLock) {
+                        if (closed) return@withLock null
+                        val page = openPage(pageIndex) ?: return@withLock null
+                        page.use {
+                            val bitmap = try {
+                                Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+                            } catch (e: OutOfMemoryError) {
+                                return@withLock null
+                            }
+                            try {
+                                bitmap.eraseColor(backgroundColorArgb)
+                                coroutineContext.ensureActive()
+                                it.renderPageBitmap(
+                                    bitmap = bitmap,
+                                    startX = 0,
+                                    startY = 0,
+                                    drawSizeX = widthPx,
+                                    drawSizeY = heightPx,
+                                    renderAnnot = false,
+                                    textMask = false,
+                                    canvasColor = 0,
+                                    pageBackgroundColor = Color.WHITE,
+                                )
+                                coroutineContext.ensureActive()
+                                bitmap
+                            } catch (t: Throwable) {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                                throw t
+                            }
                         }
-                        bitmap.eraseColor(backgroundColorArgb)
-                        it.renderPageBitmap(
-                            bitmap = bitmap,
-                            startX = 0,
-                            startY = 0,
-                            drawSizeX = widthPx,
-                            drawSizeY = heightPx,
-                            renderAnnot = false,
-                            textMask = false,
-                            canvasColor = 0,
-                            pageBackgroundColor = Color.WHITE,
-                        )
-                        bitmap
                     }
                 }
             }
@@ -203,42 +248,64 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
         ): Bitmap? = withContext(Dispatchers.IO) {
             coroutineContext.ensureActive()
             if (pixelWidth <= 0 || pixelHeight <= 0) return@withContext null
-            if (pixelWidth.toLong() * pixelHeight.toLong() > MAX_RENDER_PIXELS) throw IllegalArgumentException("Requested tile is too large")
+            if (!clipLeftPt.isFinite() || !clipTopPt.isFinite() || !clipRightPt.isFinite() || !clipBottomPt.isFinite()) {
+                return@withContext null
+            }
+            if (clipRightPt <= clipLeftPt || clipBottomPt <= clipTopPt) return@withContext null
+            if (pixelWidth.toLong() * pixelHeight.toLong() > MAX_RENDER_PIXELS) {
+                throw IllegalArgumentException("Requested tile is too large")
+            }
             mutex.withLock {
-                if (closed) return@withLock null
-                val page = openPage(pageIndex) ?: return@withLock null
-                page.use {
-                    val rotation = it.getPageRotation()
-                    val bitmap = try {
-                        Bitmap.createBitmap(pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888)
-                    } catch (e: OutOfMemoryError) {
-                        return@withLock null
-                    }
-                    bitmap.eraseColor(Color.WHITE)
-                    if (rotation == 0) {
-                        val clipW = (clipRightPt - clipLeftPt).coerceAtLeast(0.01f)
-                        val clipH = (clipBottomPt - clipTopPt).coerceAtLeast(0.01f)
-                        val sx = pixelWidth / clipW
-                        val sy = pixelHeight / clipH
-                        val matrix = Matrix().apply {
-                            setScale(sx, sy)
-                            postTranslate(-clipLeftPt * sx, -clipTopPt * sy)
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock null
+                    val page = openPage(pageIndex) ?: return@withLock null
+                    page.use {
+                        // The matrix path relies on PDFium's upright display coordinate space; pages
+                        // with intrinsic /Rotate are served by the budgeted full-page path instead.
+                        val rotation = runCatching { it.getPageRotation() }.getOrDefault(0)
+                        if (rotation != 0) return@withLock null
+                        val pageW = it.getPageWidthPoint().toFloat().coerceAtLeast(1f)
+                        val pageH = it.getPageHeightPoint().toFloat().coerceAtLeast(1f)
+                        if (clipLeftPt < -0.25f || clipTopPt < -0.25f || clipRightPt > pageW + 0.25f || clipBottomPt > pageH + 0.25f) {
+                            return@withLock null
                         }
-                        it.renderPageBitmap(
-                            bitmap = bitmap,
-                            matrix = matrix,
-                            clipRect = RectF(0f, 0f, pixelWidth.toFloat(), pixelHeight.toFloat()),
-                            renderAnnot = false,
-                            textMask = false,
-                            canvasColor = 0,
-                            pageBackgroundColor = Color.WHITE,
-                        )
-                        bitmap
-                    } else {
-                        // Pages with intrinsic /Rotate are rendered through the rotation-aware
-                        // full-page path to avoid mismatched base coordinates.
-                        bitmap.recycle()
-                        null
+                        val cl = clipLeftPt.coerceIn(0f, pageW)
+                        val ct = clipTopPt.coerceIn(0f, pageH)
+                        val cr = clipRightPt.coerceIn(cl, pageW)
+                        val cb = clipBottomPt.coerceIn(ct, pageH)
+                        val clipW = cr - cl
+                        val clipH = cb - ct
+                        if (clipW <= 0.01f || clipH <= 0.01f) return@withLock null
+                        val bitmap = try {
+                            Bitmap.createBitmap(pixelWidth, pixelHeight, Bitmap.Config.ARGB_8888)
+                        } catch (e: OutOfMemoryError) {
+                            return@withLock null
+                        }
+                        try {
+                            bitmap.eraseColor(Color.WHITE)
+                            val sx = pixelWidth / clipW
+                            val sy = pixelHeight / clipH
+                            val matrix = Matrix().apply {
+                                setScale(sx, sy)
+                                postTranslate(-cl * sx, -ct * sy)
+                            }
+                            coroutineContext.ensureActive()
+                            it.renderPageBitmap(
+                                bitmap = bitmap,
+                                matrix = matrix,
+                                clipRect = RectF(0f, 0f, pixelWidth.toFloat(), pixelHeight.toFloat()),
+                                renderAnnot = false,
+                                textMask = false,
+                                canvasColor = 0,
+                                pageBackgroundColor = Color.WHITE,
+                            )
+                            coroutineContext.ensureActive()
+                            bitmap
+                        } catch (t: Throwable) {
+                            if (!bitmap.isRecycled) bitmap.recycle()
+                            throw t
+                        }
                     }
                 }
             }
@@ -246,24 +313,36 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
 
         override suspend fun pageRotation(pageIndex: Int): Int = withContext(Dispatchers.IO) {
             mutex.withLock {
-                if (closed || pageIndex !in 0 until pageCount) return@withLock 0
-                rotationCache[pageIndex].let { if (it >= 0) return@withLock it }
-                val rotation = runCatching { openPage(pageIndex)?.use { it.getPageRotation() } ?: 0 }.getOrDefault(0).coerceIn(0, 3)
-                rotationCache[pageIndex] = rotation
-                rotation
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed || pageIndex !in 0 until pageCount) return@withLock 0
+                    rotationCache[pageIndex].let { if (it >= 0) return@withLock it }
+                    val rotation = try {
+                        openPage(pageIndex)?.use { it.getPageRotation().coerceIn(0, 3) } ?: 0
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        0
+                    }
+                    rotationCache[pageIndex] = rotation
+                    rotation
+                }
             }
         }
 
         override suspend fun extractText(pageIndex: Int): String = withContext(Dispatchers.IO) {
             coroutineContext.ensureActive()
             mutex.withLock {
-                if (closed) return@withLock ""
-                val page = openPage(pageIndex) ?: return@withLock ""
-                page.use { p ->
-                    val textPage = p.openTextPage()
-                    textPage.use { tp ->
-                        val count = tp.textPageCountChars().coerceIn(0, MAX_TEXT_CHARS_PER_PAGE)
-                        if (count == 0) "" else tp.textPageGetText(0, count).orEmpty()
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock ""
+                    val page = openPage(pageIndex) ?: return@withLock ""
+                    page.use { p ->
+                        val textPage = p.openTextPage()
+                        textPage.use { tp ->
+                            val count = tp.textPageCountChars().coerceIn(0, MAX_TEXT_CHARS_PER_PAGE)
+                            if (count == 0) "" else tp.textPageGetText(0, count).orEmpty()
+                        }
                     }
                 }
             }
@@ -274,75 +353,84 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
             val q = query.trim()
             if (q.isEmpty() || limit <= 0) return@withContext emptyList()
             mutex.withLock {
-                if (closed) return@withLock emptyList()
-                val page = openPage(pageIndex) ?: return@withLock emptyList()
-                page.use { p ->
-                    val textPage = p.openTextPage()
-                    textPage.use { tp ->
-                        val count = tp.textPageCountChars().coerceAtLeast(0)
-                        val fullText = if (count > 0) tp.textPageGetText(0, count.coerceAtMost(MAX_SEARCH_TEXT_CHARS)).orEmpty() else ""
-                        val hits = ArrayList<PdfSearchHit>()
-                        val flags = emptySet<FindFlags>()
-                        val find = try {
-                            tp.findStart(q, flags, 0)
-                        } catch (e: RuntimeException) {
-                            null
-                        }
-                        if (find != null) {
-                            find.use { result ->
-                                var guard = 0
-                                while (hits.size < limit && guard++ < MAX_FIND_ITERATIONS) {
-                                    if (!result.findNext()) break
-                                    val start = result.getSchResultIndex()
-                                    val len = result.getSchCount()
-                                    if (start < 0 || len <= 0) continue
-                                    val bounds = rectsForRange(tp, start, len)
-                                    val snippetStart = (start - 36).coerceAtLeast(0)
-                                    val snippetEnd = (start + len + 60).coerceAtMost(fullText.length)
-                                    val snippet = if (fullText.isNotEmpty() && snippetEnd > snippetStart) {
-                                        (if (snippetStart > 0) "…" else "") +
-                                            fullText.substring(snippetStart, snippetEnd).replace(Regex("\\s+"), " ").trim() +
-                                            (if (snippetEnd < fullText.length) "…" else "")
-                                    } else q
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock emptyList()
+                    val page = openPage(pageIndex) ?: return@withLock emptyList()
+                    page.use { p ->
+                        val transform = pageTransform(p)
+                        val textPage = p.openTextPage()
+                        textPage.use { tp ->
+                            val count = tp.textPageCountChars().coerceAtLeast(0)
+                            val fullText = if (count > 0) tp.textPageGetText(0, count.coerceAtMost(MAX_SEARCH_TEXT_CHARS)).orEmpty() else ""
+                            val hits = ArrayList<PdfSearchHit>()
+                            val flags = emptySet<FindFlags>()
+                            val find = try {
+                                tp.findStart(q, flags, 0)
+                            } catch (e: RuntimeException) {
+                                null
+                            }
+                            if (find != null) {
+                                find.use { result ->
+                                    var guard = 0
+                                    while (hits.size < limit && guard++ < MAX_FIND_ITERATIONS) {
+                                        coroutineContext.ensureActive()
+                                        if (!result.findNext()) break
+                                        val start = result.getSchResultIndex()
+                                        val len = result.getSchCount()
+                                        if (start < 0 || len <= 0) continue
+                                        val bounds = rectsForRange(tp, start, len, transform)
+                                        val snippetStart = (start - 36).coerceAtLeast(0)
+                                        val snippetEnd = (start + len + 60).coerceAtMost(fullText.length)
+                                        val snippet = if (fullText.isNotEmpty() && snippetEnd > snippetStart) {
+                                            (if (snippetStart > 0) "…" else "") +
+                                                fullText.substring(snippetStart, snippetEnd).replace(Regex("\\s+"), " ").trim() +
+                                                (if (snippetEnd < fullText.length) "…" else "")
+                                        } else q
+                                        hits.add(
+                                            PdfSearchHit(
+                                                pageIndex = pageIndex,
+                                                snippet = snippet,
+                                                startChar = start,
+                                                charCount = len,
+                                                source = SearchSource.EMBEDDED,
+                                                bounds = bounds,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                            if (hits.isEmpty() && fullText.isNotEmpty()) {
+                                val fallback = dev.pumpkinlabs.pulp.core.common.search.TextSearchNormalizer.findAll(fullText, q, limit)
+                                for (m in fallback) {
+                                    val len = (m.end - m.start).coerceAtLeast(1)
                                     hits.add(
                                         PdfSearchHit(
                                             pageIndex = pageIndex,
-                                            snippet = snippet,
-                                            startChar = start,
+                                            snippet = dev.pumpkinlabs.pulp.core.common.search.TextSearchNormalizer.snippet(fullText, m),
+                                            startChar = m.start,
                                             charCount = len,
                                             source = SearchSource.EMBEDDED,
-                                            bounds = bounds,
+                                            bounds = rectsForRange(tp, m.start, len, transform),
                                         ),
                                     )
                                 }
                             }
+                            hits
                         }
-                        if (hits.isEmpty() && fullText.isNotEmpty()) {
-                            val fallback = dev.pumpkinlabs.pulp.core.common.search.TextSearchNormalizer.findAll(fullText, q, limit)
-                            for (m in fallback) {
-                                val len = (m.end - m.start).coerceAtLeast(1)
-                                hits.add(
-                                    PdfSearchHit(
-                                        pageIndex = pageIndex,
-                                        snippet = dev.pumpkinlabs.pulp.core.common.search.TextSearchNormalizer.snippet(fullText, m),
-                                        startChar = m.start,
-                                        charCount = len,
-                                        source = SearchSource.EMBEDDED,
-                                        bounds = rectsForRange(tp, m.start, len),
-                                    ),
-                                )
-                            }
-                        }
-                        hits
                     }
                 }
             }
         }
 
         override suspend fun outline(): List<OutlineNode> = withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
             mutex.withLock {
-                if (closed) return@withLock emptyList()
-                runCatching { mapOutline(document.getTableOfContents(), 0) }.getOrDefault(emptyList())
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock emptyList()
+                    runCatching { mapOutline(document.getTableOfContents(), 0) }.getOrDefault(emptyList())
+                }
             }
         }
 
@@ -363,76 +451,101 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
         }
 
         override suspend fun links(pageIndex: Int): List<PdfLinkInfo> = withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
             mutex.withLock {
-                if (closed) return@withLock emptyList()
-                val page = openPage(pageIndex) ?: return@withLock emptyList()
-                page.use { p ->
-                    runCatching {
-                        p.getPageLinks().take(MAX_LINKS_PER_PAGE).mapNotNull { link ->
-                            val b = link.bounds ?: return@mapNotNull null
-                            PdfLinkInfo(
-                                pageIndex = pageIndex,
-                                left = minOf(b.left, b.right),
-                                top = minOf(b.top, b.bottom),
-                                right = maxOf(b.left, b.right),
-                                bottom = maxOf(b.top, b.bottom),
-                                destinationPage = link.destPageIdx?.takeIf { it in 0 until pageCount },
-                                uri = link.uri,
-                            )
-                        }
-                    }.getOrDefault(emptyList())
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock emptyList()
+                    val page = openPage(pageIndex) ?: return@withLock emptyList()
+                    page.use { p ->
+                        val transform = pageTransform(p)
+                        runCatching {
+                            p.getPageLinks().take(MAX_LINKS_PER_PAGE).mapNotNull { link ->
+                                val b = link.bounds ?: return@mapNotNull null
+                                val box = transform.userRectToDisplay(
+                                    minOf(b.left, b.right),
+                                    minOf(b.top, b.bottom),
+                                    maxOf(b.left, b.right),
+                                    maxOf(b.top, b.bottom),
+                                )
+                                PdfLinkInfo(
+                                    pageIndex = pageIndex,
+                                    left = box.left,
+                                    top = box.top,
+                                    right = box.right,
+                                    bottom = box.bottom,
+                                    destinationPage = link.destPageIdx?.takeIf { it in 0 until pageCount },
+                                    uri = link.uri,
+                                )
+                            }
+                        }.getOrDefault(emptyList())
+                    }
                 }
             }
         }
 
         override suspend fun textSelection(pageIndex: Int, startChar: Int, endCharInclusive: Int): TextSelection? = withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
             mutex.withLock {
-                if (closed) return@withLock null
-                val page = openPage(pageIndex) ?: return@withLock null
-                page.use { p ->
-                    val tp = p.openTextPage()
-                    tp.use {
-                        val count = tp.textPageCountChars().coerceIn(0, MAX_TEXT_CHARS_PER_PAGE)
-                        if (count == 0) return@withLock null
-                        val start = startChar.coerceIn(0, count - 1)
-                        val end = endCharInclusive.coerceIn(start, count - 1)
-                        val len = end - start + 1
-                        val text = tp.textPageGetText(start, len).orEmpty()
-                        if (text.isEmpty()) return@withLock null
-                        TextSelection(pageIndex, text, rectsForRange(tp, start, len).chunked(4).map { it })
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock null
+                    val page = openPage(pageIndex) ?: return@withLock null
+                    page.use { p ->
+                        val transform = pageTransform(p)
+                        val tp = p.openTextPage()
+                        tp.use {
+                            val count = tp.textPageCountChars().coerceIn(0, MAX_TEXT_CHARS_PER_PAGE)
+                            if (count == 0) return@withLock null
+                            val start = startChar.coerceIn(0, count - 1)
+                            val end = endCharInclusive.coerceIn(start, count - 1)
+                            val len = end - start + 1
+                            val text = tp.textPageGetText(start, len).orEmpty()
+                            if (text.isEmpty()) return@withLock null
+                            TextSelection(pageIndex, text, rectsForRange(tp, start, len, transform).chunked(4).map { it })
+                        }
                     }
                 }
             }
         }
 
         override suspend fun charIndexAt(pageIndex: Int, pageX: Float, pageY: Float, tolerancePt: Float): Int? = withContext(Dispatchers.IO) {
+            coroutineContext.ensureActive()
             mutex.withLock {
-                if (closed) return@withLock null
-                val page = openPage(pageIndex) ?: return@withLock null
-                page.use { p ->
-                    val tp = p.openTextPage()
-                    tp.use {
-                        val count = tp.textPageCountChars()
-                        if (count <= 0) return@withLock null
-                        val index = runCatching {
-                            tp.textPageGetCharIndexAtPos(pageX.toDouble(), pageY.toDouble(), tolerancePt.toDouble(), tolerancePt.toDouble())
-                        }.getOrDefault(-1)
-                        if (index in 0 until count) index else null
+                coroutineContext.ensureActive()
+                synchronized(nativeLock) {
+                    if (closed) return@withLock null
+                    val page = openPage(pageIndex) ?: return@withLock null
+                    page.use { p ->
+                        val transform = pageTransform(p)
+                        val (userX, userY) = transform.displayToUser(pageX, pageY)
+                        val tp = p.openTextPage()
+                        tp.use {
+                            val count = tp.textPageCountChars()
+                            if (count <= 0) return@withLock null
+                            val index = runCatching {
+                                tp.textPageGetCharIndexAtPos(userX.toDouble(), userY.toDouble(), tolerancePt.toDouble(), tolerancePt.toDouble())
+                            }.getOrDefault(-1)
+                            if (index in 0 until count) index else null
+                        }
                     }
                 }
             }
         }
 
-        private fun rectsForRange(tp: PdfTextPage, start: Int, count: Int): List<Float> {
+        /** Returns flattened display-space boxes: [left, top, right, bottom, ...]. */
+        private fun rectsForRange(tp: PdfTextPage, start: Int, count: Int, transform: PdfPageDisplayTransform): List<Float> {
             return runCatching {
                 val rectCount = tp.textPageCountRects(start, count).coerceIn(0, 64)
                 val out = ArrayList<Float>(rectCount * 4)
                 for (i in 0 until rectCount) {
                     val r = tp.textPageGetRect(i) ?: continue
-                    out.add(minOf(r.left, r.right))
-                    out.add(minOf(r.top, r.bottom))
-                    out.add(maxOf(r.left, r.right))
-                    out.add(maxOf(r.top, r.bottom))
+                    val box = transform.userRectToDisplay(r.left, r.top, r.right, r.bottom)
+                    if (box.width <= 0.01f || box.height <= 0.01f) continue
+                    out.add(box.left)
+                    out.add(box.top)
+                    out.add(box.right)
+                    out.add(box.bottom)
                 }
                 out
             }.getOrDefault(emptyList())
@@ -449,8 +562,12 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
 
         override fun close() {
             if (closed) return
-            closed = true
-            runCatching { document.close() }
+            synchronized(nativeLock) {
+                if (closed) return
+                closed = true
+                runCatching { document.close() }
+                runCatching { pfd?.close() }
+            }
         }
     }
 

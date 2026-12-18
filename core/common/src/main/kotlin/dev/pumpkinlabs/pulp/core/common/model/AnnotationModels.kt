@@ -333,7 +333,13 @@ object AnnotationPresets {
         Tool.IMAGE, Tool.SIGNATURE -> AnnotationStyle(
             colorArgb = 0xFF1F2328, widthPt = 1f, brush = BrushKind.SHAPE,
         )
-        Tool.ERASER_STROKE, Tool.ERASER_PIXEL, Tool.LASER_POINTER -> AnnotationStyle()
+        Tool.ERASER_STROKE -> AnnotationStyle(
+            colorArgb = 0xFF50463C, widthPt = 18f, brush = BrushKind.SHAPE, taper = false, pressureEnabled = false,
+        )
+        Tool.ERASER_PIXEL -> AnnotationStyle(
+            colorArgb = 0xFF50463C, widthPt = 12f, brush = BrushKind.SHAPE, taper = false, pressureEnabled = false,
+        )
+        Tool.LASER_POINTER -> AnnotationStyle()
     }
 
     fun typeFor(tool: Tool): AnnotationType? = when (tool) {

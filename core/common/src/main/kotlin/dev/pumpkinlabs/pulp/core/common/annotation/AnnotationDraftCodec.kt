@@ -25,19 +25,26 @@ object AnnotationDraftCodec {
     private const val VERSION = 1
     private const val MAX_ANNOTATIONS = 50_000
     private const val MAX_DRAFT_BYTES = 96 * 1024 * 1024
+    private const val MAX_ANNOTATION_BYTES = 48 * 1024 * 1024
 
     fun encode(draft: AnnotationDraft): ByteArray {
+        val docBytes = draft.documentId.toByteArray(Charsets.UTF_8)
+        if (docBytes.size > 4096) throw DraftCodecException("Document id is too long for a draft")
+        if (draft.annotations.size > MAX_ANNOTATIONS) throw DraftCodecException("Too many annotations for a draft")
         val payloadOut = ByteArrayOutputStream()
         DataOutputStream(payloadOut).use { out ->
-            val docBytes = draft.documentId.toByteArray(Charsets.UTF_8)
             out.writeInt(docBytes.size)
             out.write(docBytes)
             out.writeLong(draft.savedAt)
             out.writeInt(draft.annotations.size)
             for (a in draft.annotations) {
                 val bytes = AnnotationPayloadCodec.encode(a)
+                if (bytes.isEmpty() || bytes.size > MAX_ANNOTATION_BYTES) {
+                    throw DraftCodecException("Annotation exceeds draft size limit")
+                }
                 out.writeInt(bytes.size)
                 out.write(bytes)
+                if (payloadOut.size() > MAX_DRAFT_BYTES) throw DraftCodecException("Draft exceeds size limit")
             }
         }
         val payload = payloadOut.toByteArray()

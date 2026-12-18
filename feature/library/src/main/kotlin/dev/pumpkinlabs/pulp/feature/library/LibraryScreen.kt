@@ -112,6 +112,7 @@ import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
 import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
+import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpTokens
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
@@ -131,6 +132,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val strings = LocalPulpStrings.current
     val context = LocalContext.current
     val graph = remember { PulpGraph.get(context) }
     val snackbar = remember { SnackbarHostState() }
@@ -148,6 +150,7 @@ fun LibraryScreen(
     var sortMenuOpen by remember { mutableStateOf(false) }
     var overflowOpen by remember { mutableStateOf(false) }
     var moveMenuOpen by remember { mutableStateOf(false) }
+    var confirmEmptyTrash by remember { mutableStateOf(false) }
 
     val openPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.importUri(uri, pendingPickerMode)
@@ -157,7 +160,7 @@ fun LibraryScreen(
         viewModel.events.collect { event ->
             when (event) {
                 is LibraryEvent.OpenDocument -> onOpenDocument(event.documentId)
-                is LibraryEvent.Notify -> snackbar.showSnackbar(event.message)
+                is LibraryEvent.Notify -> snackbar.showSnackbar(strings.format(event.message))
             }
         }
     }
@@ -257,7 +260,11 @@ fun LibraryScreen(
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            when {
+            if (state.loading) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                }
+            } else when {
                 tab == LibraryTab.COLLECTIONS && state.activeCollection == null -> {
                     CollectionsContent(
                         collections = state.collections,
@@ -362,8 +369,23 @@ fun LibraryScreen(
             onRestore = { viewModel.restoreDocument(it) },
             onDeleteForever = { deleteDoc = it },
             onEmpty = {
-                if (state.deleted.isNotEmpty()) viewModel.emptyTrash()
+                if (state.deleted.isNotEmpty()) confirmEmptyTrash = true
             },
+        )
+    }
+
+    if (confirmEmptyTrash) {
+        ConfirmDialog(
+            title = str("Empty trash"),
+            text = str("This permanently removes the document and Pulp's notes and annotations for it. Reference PDF files on your device are never modified."),
+            confirmLabel = str("Empty trash"),
+            destructive = true,
+            onConfirm = {
+                confirmEmptyTrash = false
+                showTrash = false
+                viewModel.emptyTrash()
+            },
+            onDismiss = { confirmEmptyTrash = false },
         )
     }
 

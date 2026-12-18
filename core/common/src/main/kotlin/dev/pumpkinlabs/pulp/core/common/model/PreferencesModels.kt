@@ -34,6 +34,8 @@ data class ReaderPreferences(
     val cropMargins: Boolean = false,
     val tapTurnsPage: Boolean = false,
     val defaultZoom: Float = 1f,
+    /** Last active annotation tool; restored when re-entering drawing mode or reopening a file. */
+    val lastDrawingTool: String = Tool.BALLPOINT.name,
 )
 
 @Serializable

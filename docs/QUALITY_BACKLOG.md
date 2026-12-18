@@ -1,0 +1,70 @@
+# Pulp Quality Backlog
+
+Living engineering backlog for the Pulp 2.0 quality reconstruction (branch
+`quality/pulp-2-reconstruction`). Status values: **Done**, **In progress**, **Open**, **Deferred**,
+**Rejected** (with reason). Every item is based on actual code inspection or a reproducible test;
+nothing is marked Done from compilation alone unless the verification column says exactly what was
+executed.
+
+## P0 / P1 — release blockers found in the audit
+
+| ID | Severity | Area | Finding | Status | Verification |
+|---|---|---|---|---|---|
+| BUG-01 | P1 | Annotation input | Laser-pointer gesture never terminated (`ACTION_UP` stayed in `Gesture.LASER`, `cancelGesture()` returned early), permanently capturing the drawing surface and blocking drawing/selection/tool changes. | **Done** | Laser gesture now terminates on UP/CANCEL and mode/tool changes; preview cleared on detach/focus loss. Code review + pure state tests; device gesture test still required. |
+| BUG-02 | P1 | Annotation input | Shape and text-box previews passed `pp.first` for both X and Y, committing bogus shapes on taps. | **Done** | Fixed to `pp.second`; tap-without-drag shape is rejected by minimum-size guard. |
+| BUG-03 | P1 | Annotation input | Pixel eraser dropped single-fragment/endpoint erasures (checked id only) and candidates used 0.35× radius. | **Done** | Full-geometry comparison, full-radius candidates, interpolated eraser sampling, page-bounds guard. |
+| BUG-04 | P1 | Tool configuration | Brush size had only a hidden modal slider; locked selections snapped the slider back; every drag tick created a document mutation/undo entry/persistence write; last tool was forgotten when leaving drawing mode; per-tool ranges inconsistent. | **Done** | New tool dock with visible size pill + preview, grouped tool picker, unified settings sheet with live preview, presets, local draft state committed on slider release, explicit Done, per-tool independent styles (`ToolStylePolicy`), remembered/persisted last drawing tool, locked-selection handling. Unit tests: `ToolStylePolicyTest`. |
+| BUG-05 | P1 | Input arbitration | Two-finger zoom was impossible in drawing/selection mode; extra pointers were swallowed; `ACTION_POINTER_UP` not handled; rejected palms fell through to page navigation; stylus time not refreshed on moves; final pointer coordinates lost for most gestures. | **Done** | Explicit nav-vs-draw arbitration: stationary/primary stylus draws; second finger cancels the one-finger gesture and pans/zooms via delegated viewport math; rejected pointers consumed until lift; palm window refreshed on all stylus events; pointer-up promotion/finalization; final coordinates delivered to every continuous gesture. |
+| BUG-06 | P1 | Rendering | Pages turned white after zoom: view drew only an exact cache key; no fallback to previous full/preview; tile keys omitted clip right/bottom/generation/rotation and collided across zoom; failure retry loop; cache oversubscribed; rotation loop eagerly parsed every page and swallowed cancellation. | **Done** | LOD directory (`LodDirectory`) keeps preview + bounded full buckets; view always draws best cached bitmap while target renders; generation-scoped keys include full tile clip/size/rotation; page-point tile grid with ladder buckets; identity-checked jobs; backoff on failures; bounded split caches; lazy per-visible-page rotation; `onTrimMemory` levels fixed; reattachable lifecycle. Tests: `PageRenderPolicyTest`, `LargeDocumentLayoutTest`. |
+| BUG-07 | P1 | Engine lifecycle | `PdfiumSession.close()` raced native renders; cancelled bitmaps leaked; `open()` leaked document handle; `isEncrypted` wrong; eager page parsing. | **Done** | Native monitor serializes all native calls including `close()`; cancellation checks + bitmap recycling; close moved off main to process scope; PFD closed with session; document closed on all open failures. |
+| BUG-08 | P1 | Coordinates | PDFium text/link APIs return PDF user-space (bottom-left, y-up, rotated/crop-offset); highlights/selection/links were vertically mirrored/offset. | **Done** | Single `PdfPageDisplayTransform` boundary conversion derived from PDFium display matrix; applied to text rects, char hit testing, links/search. Tests: `PdfPageDisplayTransformTest`. |
+| BUG-09 | P1 | Rendering/coordinates | Overlay was never invalidated by reader scroll/zoom; annotations lagged; fling continued under strokes; zoomed paged snap jumped back on finger lift. | **Done** | `ReaderPageView.onGeometryChanged` synchronously invalidates overlay; `stopAnimations()` on interaction start; zoom offsets preserved in paged mode and snap skipped while zoomed/scaled/double-tapped; `ViewportMath` centralizes anchor zoom; tests `ViewportMathTest`. |
+| BUG-10 | P1 | Touch ownership | Compose chrome surfaces did not consume touches over full-screen Android views; overlay returned false on out-of-page/rejected touches, causing pass-through to navigation. | **Done** | Chrome/docks/banners consume pointer events; reader navigation input disabled outside reading mode; overlay consumes all annotate/text-select/presentation streams. |
+| BUG-11 | P1 | Persistence | Crash draft replaced DB annotations and deleted newer saved rows; concurrent draft writers shared one `.tmp`; draft delete/save raced; `awaitPending` could report saved with queued ops; transient draft read errors deleted the draft; codec encoder could reject its own output. | **Done** | DB-authoritative merge (`AnnotationRecovery.merge`, union, newer `updatedAt` wins, never deletes DB rows); recovery writes via `mergeRecovery` without removals; serialized `DraftStore` with unique temp files/fsync/size cap/quarantine; mutation sequence + draft mutex; queue rewrite with in-flight tracking, ordered retry and snapshot resync; draft deleted only after confirmed idle flush. Tests: `AnnotationRecoveryTest`, `BackupFormatTest`/codec tests. |
+| BUG-12 | P1 | Persistence | `onCleared()` blocked the main thread up to 4 s (ANR) and dropped progress/study checkpoint when timed out. | **Done** | Cleanup moved to process-wide `PulpGraph.appScope`; draft kept as safety net on timeout; progress/study checkpoint always attempted; native session closed on IO. |
+| BUG-13 | P1 | Backup/restore | Replace-restore deleted selected data before validation, had no rollback/safety snapshot, wiped annotations when annotations category was not selected, ignored selection semantics, trusted unlisted ZIP entries, had no backup/restore serialization, left drafts behind. | **Done** | Full validation/staging before any clear; conditional clearing; pre-restore safety snapshot (including managed PDFs); manifest-listed-only restore; extra ZIP entries rejected; per-instance IO mutex; draft cleanup on purge/restore; scheduler re-applied after settings restore; history pruning cleans rows; snapshot payloads copied under annotation store lock. Room-backed fault-injection tests remain device/instrumentation work. |
+| BUG-14 | P1 | Annotations | Polygon state survived tool change; wrong double-tap vertex removal; stale slot coordinates after layout changes; selection rotate drifted/inflated highlights; group move collapsed spacing at edges; translation could jump/crash; closed shapes missed interior/closing edge; locked sticky edit; stamp crash on tiny pages. | **Done** | Polygon cancelled on tool/mode change, live slot lookup, corrected double-tap logic; rotation gesture uses original pivot + total delta and stores rotation for highlights; shared group clamp; safe `clampTranslationDelta`; closed-shape hit test; locked sticky guard; safe stamp size bounds. Tests: `AnnotationRegressionTest`. |
+| BUG-15 | P1 | UI | Tool dock listed 27 tools in one indistinguishable scroll; selection dock had 10-action scroll; no Done/clear exit in settings; duplicate menu entries; missing navigation-bar insets. | **Done** | Contextual drawing dock + grouped picker + quick tools; selection dock primary row + More menu; explicit Done buttons; duplicated menu entries removed; insets and touch targets fixed; RTL auto-mirrored icons added in key places. |
+| BUG-16 | P1 | Lifecycle | `ReaderViewModel` events could be dropped before collection; library tabs each created isolated ViewModels and lost import/navigation events; empty states flashed before Room emitted. | **Done** | Reader and Library events use buffered channels; one shared `LibraryViewModel`; loading spinner during initial Room emission; empty trash now requires confirmation. |
+| BUG-17 | P2 | Data display | Persian dictionary was missing 75+ `str()` keys and tool/category copy; dates used JVM locale unaffected by app language. | **Done (mostly)** | Missing literal keys translated, tool picker/category copy translated, `Locale.setDefault` applied on locale wrap; remaining dynamic VM/error strings documented as Open. |
+
+## P2 / P3 — remaining and deferred work
+
+| ID | Severity | Area | Finding / proposed work | Status | Notes |
+|---|---|---|---|---|---|
+| Q-01 | P2 | Verification | No physical device or emulator/KVM is available in this environment; no real-device install/gesture/rendering/OCR/SAF test was run. | **Open** | Instrumentation/UI test plan exists; static tools (`apksigner`, `zipalign`, `jarsigner`) verify the published package. Do not claim device verification. |
+| Q-02 | P2 | Screenshots | Actual UI screenshots from a running device/emulator. | **Open** | Environment has no display/device; repository policy forbids mockups labeled as screenshots. |
+| Q-03 | P2 | Rendering | Intrinsic `/Rotate` pages use budgeted full-page fallback instead of high-resolution tiles. | **Deferred** | Correct/fallback-safe; needs engine matrix validation on device for rotated tile crops. |
+| Q-04 | P2 | Performance | Pinch zoom rebuilds full layout (`O(pages)`) per scale event; very large (10k+ page) documents can jank while pinching. | **Open** | 300–1,000 page host benchmark is acceptable (see `BENCHMARKS.md`); incremental layout/viewport caching is next. |
+| Q-05 | P2 | Rendering performance | Long stroke smoothing recomputes each frame on the live overlay. | **Open** | Consider committed-path cache keyed by annotation id/revision; keep drawing latency priority. |
+| Q-06 | P2 | Persistence | Corner case: deleting an annotation after the last draft checkpoint and crashing before the next checkpoint can resurrect it on recovery (union merge favors never deleting committed data). | **Open** | Documented trade-off; future draft journal/tombstones would resolve. |
+| Q-07 | P2 | UI | Page Studio and Redaction previews are diagrammatic placeholders rather than rendered page thumbnails; Forms lack required-field validation UI; OCR result list is still non-lazy for very large page sets. | **Open** | High-value next UI cycle; thumbnails need memory-aware renderer reuse. |
+| Q-08 | P2 | Localization | Some ViewModel/error messages and formatted dynamic strings remain English and are not fully routed through `str()`. | **Open** | Literal `str()` coverage completed; typed message resources would make this total. |
+| Q-09 | P3 | Accessibility | Canvas reader has a static content description and no granular accessibility virtual nodes; reduced-motion support covers reader scrolling/fades only partially. | **Open** | Needs TalkBack device pass. |
+| Q-10 | P3 | UI consistency | Top-level tabs still use slightly different header/card compositions; Backup screen is a long single scroll. | **Open** | Design system tokens exist; consolidate with `PulpScaffold` in next polish pass. |
+| Q-11 | P3 | OCR | Numeric page-range fields now keep an editable text buffer; OCR progress/edit polish and `Recognize text` vs export naming can be tightened further. | **Open** | Default page range fixed to whole document. |
+| Q-12 | P3 | Tests | Robolectric/Compose instrumentation suite is not present in CI; pure JVM regression coverage was expanded instead. | **Open** | Would enable automated UI interaction and screenshot regression tests on CI. |
+| Q-13 | — | Idea | Baseline Profiles and Macrobenchmark modules. | **Deferred** | Only after a stable emulator/device runner exists; no baseline numbers yet. |
+| Q-14 | — | Rejected | Adding cloud sync/telemetry/accounts or network permissions to improve UX. | **Rejected** | Violates Pulp's offline, ad-free, account-free, Apache-2.0 product constraints. |
+| Q-15 | — | Rejected | Rendering pages by clearing to white and refetching on zoom. | **Rejected** | Direct cause of blank-page flashes; replaced by LOD fallback model. |
+
+## Engineering decisions log
+
+- **Coordinate architecture:** PDF points (top-left base display) are the only stored annotation
+  coordinate system. `PageCoordinateMapper` maps page ↔ content display pixels for layout/rotation;
+  `PdfPageDisplayTransform` maps PDF user-space text/link coordinates ↔ base display points; viewer
+  rotation/zoom/scroll never alter stored geometry.
+- **Input ownership:** Reading mode owns one-finger pan/zoom with `ReaderPageView`; annotate modes
+  own all touches with `AnnotationOverlayView`. In annotate modes, one finger draws/selects while
+  two fingers navigate; rejected palms/fingers are consumed until lift, never forwarded to the
+  page. Compose chrome consumes its own touch events.
+- **Rendering model:** page entries have levels of detail (preview, quantized full buckets, page-
+  point tiles). The view never requires an exact bucket to exist. Cache keys include session
+  generation + page + resolution + clip + rotation. Obsolete jobs are cancelled and stale results
+  discarded.
+- **Persistence model:** database is authoritative; crash drafts are merged (newer edit wins,
+  never delete rows) and are only removed after a confirmed idle persistence queue. The queue keeps
+  mutations ordered, retries in place, and falls back to a snapshot resync only after clearing stale
+  queued mutations.
+- **Backup safety:** destructive restore is never performed before parsing/validating/staging all
+  entries and creating a safety snapshot. Only manifest-listed entries are consumed.

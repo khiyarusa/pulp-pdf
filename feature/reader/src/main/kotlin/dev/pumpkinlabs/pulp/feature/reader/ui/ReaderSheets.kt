@@ -1,6 +1,8 @@
 package dev.pumpkinlabs.pulp.feature.reader.ui
 
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -60,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,17 +71,26 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationMode
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationStyle
@@ -301,7 +313,6 @@ fun GoToPageSheet(pageCount: Int, currentPage: Int, onGo: (Int) -> Unit, onDismi
                 value = text,
                 onValueChange = { value ->
                     text = value.filter { it.isDigit() }.take(7)
-                    parsed?.let { }
                     text.toIntOrNull()?.takeIf { it in 1..pageCount }?.let { slider = it.toFloat() }
                 },
                 label = { Text(str("Page number")) },
@@ -336,7 +347,6 @@ fun DisplaySheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
@@ -375,10 +385,14 @@ fun DisplaySheet(
                 }
             }
             SettingLabel(str("Brightness"))
+            var brightnessDraft by remember(prefs.brightness) {
+                mutableFloatStateOf(if (prefs.brightness < 0f) 0.5f else prefs.brightness.coerceIn(0.05f, 1f))
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Slider(
-                    value = if (prefs.brightness < 0f) 0.5f else prefs.brightness,
-                    onValueChange = { v -> onUpdate { it.copy(brightness = v.coerceIn(0.05f, 1f)) } },
+                    value = brightnessDraft,
+                    onValueChange = { v -> brightnessDraft = v.coerceIn(0.05f, 1f) },
+                    onValueChangeFinished = { onUpdate { it.copy(brightness = brightnessDraft) } },
                     valueRange = 0.05f..1f,
                     modifier = Modifier.weight(1f),
                 )
@@ -441,7 +455,6 @@ fun ExportSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 600.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
@@ -503,9 +516,51 @@ private fun ExportOption(icon: ImageVector, title: String, body: String, enabled
 // Style / color sheet
 // -------------------------------------------------------------------------------------------
 
-private val SMOOTHING_BRUSHES = setOf(BrushKind.BALLPOINT, BrushKind.FINE_PEN, BrushKind.PENCIL, BrushKind.INK_PEN, BrushKind.BRUSH)
+private val SMOOTHING_BRUSHES = setOf(
+    BrushKind.BALLPOINT, BrushKind.FINE_PEN, BrushKind.PENCIL, BrushKind.INK_PEN,
+    BrushKind.BRUSH, BrushKind.MARKER, BrushKind.HIGHLIGHTER,
+)
 private val PRESSURE_BRUSHES = setOf(BrushKind.BALLPOINT, BrushKind.PENCIL, BrushKind.INK_PEN, BrushKind.BRUSH, BrushKind.MARKER)
 
+@Composable
+private fun styleToolName(tool: Tool?): String = when (tool) {
+    Tool.BALLPOINT -> str("Ballpoint")
+    Tool.FINE_PEN -> str("Fine pen")
+    Tool.PENCIL -> str("Pencil")
+    Tool.INK_PEN -> str("Ink pen")
+    Tool.BRUSH -> str("Brush")
+    Tool.MARKER -> str("Marker")
+    Tool.HIGHLIGHTER -> str("Highlighter")
+    Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
+    Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
+    Tool.SPRAY -> str("Spray")
+    Tool.ERASER_STROKE -> str("Stroke eraser")
+    Tool.ERASER_PIXEL -> str("Pixel eraser")
+    Tool.LINE -> str("Line")
+    Tool.ARROW -> str("Arrow")
+    Tool.RULER -> str("Ruler")
+    Tool.RECTANGLE -> str("Rectangle")
+    Tool.ROUNDED_RECTANGLE -> str("Rounded rectangle")
+    Tool.CIRCLE -> str("Circle")
+    Tool.ELLIPSE -> str("Ellipse")
+    Tool.TRIANGLE -> str("Triangle")
+    Tool.POLYGON -> str("Polygon")
+    Tool.FREEFORM_SHAPE -> str("Freeform shape")
+    Tool.STICKY_NOTE -> str("Sticky note")
+    Tool.TEXT_BOX -> str("Text box")
+    Tool.STAMP -> str("Stamp")
+    Tool.LASER_POINTER -> str("Laser pointer")
+    Tool.IMAGE -> str("Image")
+    Tool.SIGNATURE -> str("Signature")
+    null -> str("Style")
+}
+
+/**
+ * Unified tool settings sheet. All changes are previewed live locally and committed as one
+ * update (on slider release / preset tap / color tap), preventing per-frame undo entries or
+ * persistence storms. It can always be closed with Done, back, scrim tap or swipe-down; the
+ * reader returns immediately to the previous drawing tool and style.
+ */
 @Composable
 fun StyleSheet(
     state: ReaderUiState,
@@ -516,30 +571,97 @@ fun StyleSheet(
     onDismiss: () -> Unit,
 ) {
     val forSelection = state.mode != AnnotationMode.DRAWING && selectedAnnotations.isNotEmpty()
-    val targetStyle = if (forSelection) selectedAnnotations.first().style else state.activeStyle
-    val textOnly = if (forSelection) selectedAnnotations.all { it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.TEXT_BOX || it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.STICKY_NOTE } else state.activeTool in setOf(Tool.STICKY_NOTE, Tool.TEXT_BOX)
-    var hex by remember { mutableStateOf(Formats.hex(targetStyle.colorArgb)) }
+    val unlocked = selectedAnnotations.filter { !it.locked }
+    val allLocked = forSelection && unlocked.isEmpty()
+    val targetAnnotation = if (forSelection) unlocked.firstOrNull() else null
+    val targetStyle = targetAnnotation?.style
+        ?: if (forSelection) selectedAnnotations.firstOrNull()?.style ?: state.activeStyle else state.activeStyle
+    val control = if (forSelection) ToolStylePolicy.sizeControl(unlocked) else ToolStylePolicy.sizeControl(state.activeTool)
+    val activeTool = if (forSelection) null else state.activeTool
+    val valueKey = buildString {
+        append(if (forSelection) "selection:" + selectedAnnotations.joinToString(",") { it.id } else "tool:${activeTool?.name}")
+        append(":${targetStyle.widthPt}:${targetStyle.fontSizePt}:${targetStyle.colorArgb}")
+    }
+    var draftWidth by remember(valueKey) { mutableFloatStateOf(targetStyle.widthPt) }
+    var draftFont by remember(valueKey) { mutableFloatStateOf(targetStyle.fontSizePt) }
+    var draftAlpha by remember(valueKey) { mutableFloatStateOf(targetStyle.alpha) }
+    var draftSmoothing by remember(valueKey) { mutableFloatStateOf(targetStyle.smoothing) }
+    var hex by remember(valueKey) { mutableStateOf(Formats.hex(targetStyle.colorArgb)) }
     var hexError by remember { mutableStateOf(false) }
-    LaunchedEffect(targetStyle.colorArgb) { hex = Formats.hex(targetStyle.colorArgb); hexError = false }
+
+    val previewStyle = targetStyle.copy(
+        widthPt = draftWidth,
+        fontSizePt = draftFont,
+        alpha = draftAlpha,
+        smoothing = draftSmoothing,
+    )
+    val widthRange = if (forSelection) 0.25f..144f else ToolStylePolicy.widthRange(activeTool ?: Tool.BALLPOINT)
+    val fontRange = if (forSelection) 6f..72f else ToolStylePolicy.fontRange(activeTool ?: Tool.TEXT_BOX)
+    val sliderValue = when (control) {
+        SizeControl.STROKE_WIDTH -> draftWidth.coerceIn(widthRange.start, widthRange.endInclusive)
+        SizeControl.FONT_SIZE -> draftFont.coerceIn(fontRange.start, fontRange.endInclusive)
+        SizeControl.NONE -> 0f
+    }
+    val sliderRange = if (control == SizeControl.FONT_SIZE) fontRange else widthRange
+    val sliderLabel = if (control == SizeControl.FONT_SIZE) str("Font size") else str("Thickness")
+    val presets = ToolStylePolicy.sizePresets(if (forSelection) null else activeTool, control, targetAnnotation)
+    val textOnly = control == SizeControl.FONT_SIZE
+    val canEdit = !allLocked
+
+    fun commitSize(value: Float) {
+        if (!canEdit) return
+        when (control) {
+            SizeControl.STROKE_WIDTH -> {
+                draftWidth = value
+                onApply { it.copy(widthPt = value) }
+            }
+            SizeControl.FONT_SIZE -> {
+                draftFont = value
+                onApply { it.copy(fontSizePt = value) }
+            }
+            SizeControl.NONE -> Unit
+        }
+    }
 
     PulpBottomSheet(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 620.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp),
         ) {
-            Text(if (forSelection) str("Edit selection") else str("Color & size"), style = MaterialTheme.typography.titleLarge)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (forSelection) str("Edit selection") else str("Color & size"),
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Text(
+                        if (forSelection) {
+                            if (allLocked) str("Selected objects are locked") else str("Changes apply to the selected objects")
+                        } else {
+                            styleToolName(activeTool)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onDismiss) { Text(str("Done"), fontWeight = FontWeight.SemiBold) }
+            }
+            Spacer(Modifier.height(10.dp))
+            ToolSettingsPreview(style = previewStyle, tool = activeTool, control = control)
             Spacer(Modifier.height(12.dp))
+
             Text(str("Favorites"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 state.favoriteColors.forEach { argb ->
-                    ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = { onColor(argb) })
+                    ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = {
+                        if (canEdit) { hexError = false; onColor(argb) }
+                    })
                 }
                 val current = targetStyle.colorArgb
-                IconButton(onClick = { onToggleFavorite(current) }) {
+                IconButton(onClick = { if (canEdit) onToggleFavorite(current) }, enabled = canEdit) {
                     Icon(
                         Icons.Outlined.Star,
                         contentDescription = if (current in state.favoriteColors) str("Remove from favorites") else str("Add to favorites"),
@@ -548,81 +670,204 @@ fun StyleSheet(
                 }
             }
             if (state.recentColors.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(str("Recent colors"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     state.recentColors.forEach { argb ->
-                        ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = { onColor(argb) })
+                        ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = {
+                            if (canEdit) { hexError = false; onColor(argb) }
+                        })
                     }
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = hex,
                     onValueChange = { value -> hex = value.take(9); hexError = false },
                     label = { Text(str("Hex color")) },
                     singleLine = true,
+                    enabled = canEdit,
                     isError = hexError,
+                    textStyle = TextStyle(textDirection = TextDirection.Ltr),
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp),
                 )
                 OutlinedButton(onClick = {
+                    if (!canEdit) return@OutlinedButton
                     val parsed = Formats.parseHex(hex)
                     if (parsed == null) hexError = true else { hexError = false; onColor(parsed) }
-                }) { Text(str("Apply")) }
+                }, enabled = canEdit) { Text(str("Apply")) }
             }
             if (hexError) {
                 Text(str("Enter a color as #RRGGBB"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
             }
-            if (textOnly) {
+
+            if (control != SizeControl.NONE) {
                 Spacer(Modifier.height(10.dp))
-                Text("${str("Font size")}: ${"%.1f".format(Locale.US, targetStyle.fontSizePt)} pt", style = MaterialTheme.typography.bodyMedium)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "$sliderLabel: ${"%.1f".format(Locale.US, sliderValue)} pt",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!allLocked) {
+                        Text(str("Size presets"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
                 Slider(
-                    value = targetStyle.fontSizePt.coerceIn(6f, 48f),
-                    onValueChange = { v -> onApply { it.copy(fontSizePt = v.coerceIn(6f, 48f)) } },
-                    valueRange = 6f..48f,
+                    value = sliderValue,
+                    onValueChange = { v ->
+                        if (!canEdit) return@Slider
+                        if (control == SizeControl.FONT_SIZE) draftFont = v else draftWidth = v
+                    },
+                    onValueChangeFinished = {
+                        if (canEdit) {
+                            val value = if (control == SizeControl.FONT_SIZE) draftFont else draftWidth
+                            onApply {
+                                if (control == SizeControl.FONT_SIZE) it.copy(fontSizePt = value) else it.copy(widthPt = value)
+                            }
+                        }
+                    },
+                    valueRange = sliderRange,
+                    enabled = canEdit,
                     modifier = Modifier.fillMaxWidth(),
                 )
-            } else {
-                Spacer(Modifier.height(10.dp))
-                Text("${str("Thickness")}: ${"%.1f".format(Locale.US, targetStyle.widthPt)} pt", style = MaterialTheme.typography.bodyMedium)
-                Slider(
-                    value = targetStyle.widthPt.coerceIn(0.5f, 48f),
-                    onValueChange = { v -> onApply { it.copy(widthPt = v.coerceIn(0.5f, 48f)) } },
-                    valueRange = 0.5f..48f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (presets.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        presets.forEach { preset ->
+                            val selected = kotlin.math.abs(preset - sliderValue) < 0.05f
+                            PulpChip(
+                                text = "%.1f".format(Locale.US, preset) + " pt",
+                                selected = selected,
+                                onClick = { commitSize(preset) },
+                            )
+                        }
+                    }
+                }
             }
-            Text("${str("Opacity")}: ${(targetStyle.alpha * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "${str("Opacity")}: ${(draftAlpha * 100).toInt()}%",
+                style = MaterialTheme.typography.titleSmall,
+            )
             Slider(
-                value = targetStyle.alpha.coerceIn(0.05f, 1f),
-                onValueChange = { v -> onApply { it.copy(alpha = v.coerceIn(0.05f, 1f)) } },
+                value = draftAlpha.coerceIn(0.05f, 1f),
+                onValueChange = { v -> if (canEdit) draftAlpha = v.coerceIn(0.05f, 1f) },
+                onValueChangeFinished = {
+                    if (canEdit) onApply { it.copy(alpha = draftAlpha.coerceIn(0.05f, 1f)) }
+                },
                 valueRange = 0.05f..1f,
+                enabled = canEdit,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (!textOnly && targetStyle.brush in SMOOTHING_BRUSHES) {
-                Text("${str("Smoothing")}: ${(targetStyle.smoothing * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium)
+
+            if (!textOnly && control != SizeControl.NONE && previewStyle.brush in SMOOTHING_BRUSHES) {
+                Text(
+                    "${str("Smoothing")}: ${(draftSmoothing * 100).toInt()}%",
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 Slider(
-                    value = targetStyle.smoothing.coerceIn(0f, 0.9f),
-                    onValueChange = { v -> onApply { it.copy(smoothing = v.coerceIn(0f, 0.9f)) } },
+                    value = draftSmoothing.coerceIn(0f, 0.9f),
+                    onValueChange = { v -> if (canEdit) draftSmoothing = v.coerceIn(0f, 0.9f) },
+                    onValueChangeFinished = {
+                        if (canEdit) onApply { it.copy(smoothing = draftSmoothing.coerceIn(0f, 0.9f)) }
+                    },
                     valueRange = 0f..0.9f,
+                    enabled = canEdit,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (!textOnly && targetStyle.brush in PRESSURE_BRUSHES) {
-                SettingRow(str("Pressure sensitivity"), targetStyle.pressureEnabled) { on -> onApply { it.copy(pressureEnabled = on) } }
+            if (!textOnly && control != SizeControl.NONE && previewStyle.brush in PRESSURE_BRUSHES) {
+                SettingRow(str("Pressure sensitivity"), targetStyle.pressureEnabled) { on ->
+                    if (canEdit) onApply { it.copy(pressureEnabled = on) }
+                }
             }
-            if (forSelection) {
+            if (forSelection && !allLocked && selectedAnnotations.any { it.locked }) {
                 Text(
-                    str("Changes apply to the selected objects"),
+                    str("Locked objects will not be changed"),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+                Text(str("Done"))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ToolSettingsPreview(style: AnnotationStyle, tool: Tool?, control: SizeControl) {
+    val color = Color(style.colorArgb.toInt()).copy(alpha = style.alpha.coerceIn(0.05f, 1f))
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth().height(96.dp),
+    ) {
+        if (control == SizeControl.FONT_SIZE) {
+            Box(modifier = Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (tool == Tool.STICKY_NOTE) str("Note preview") else "Aa",
+                    color = color,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.Medium,
+                        fontSize = style.fontSizePt.coerceIn(8f, 30f).sp,
+                    ),
+                )
+            }
+        } else {
+            Canvas(modifier = Modifier.fillMaxWidth().height(96.dp)) {
+                val stroke = (style.widthPt.coerceIn(0.5f, 40f) * 0.8f).coerceAtLeast(1.2f)
+                val path = Path().apply {
+                    moveTo(size.width * 0.08f, size.height * 0.62f)
+                    cubicTo(
+                        size.width * 0.28f, size.height * 0.18f,
+                        size.width * 0.48f, size.height * 0.86f,
+                        size.width * 0.66f, size.height * 0.42f,
+                    )
+                    cubicTo(
+                        size.width * 0.78f, size.height * 0.18f,
+                        size.width * 0.86f, size.height * 0.62f,
+                        size.width * 0.93f, size.height * 0.50f,
+                    )
+                }
+                val isEraser = tool?.isEraser == true
+                if (isEraser) {
+                    val radius = (style.widthPt.coerceIn(2f, 48f) * 0.5f).coerceIn(4f, 34f)
+                    drawCircle(color = color.copy(alpha = 0.16f), radius = radius, center = Offset(size.width * 0.45f, size.height * 0.5f))
+                    drawCircle(color = color, radius = radius, center = Offset(size.width * 0.45f, size.height * 0.5f), style = Stroke(width = 1.6f))
+                    drawCircle(color = color.copy(alpha = 0.65f), radius = 2.4f, center = Offset(size.width * 0.72f, size.height * 0.5f))
+                } else {
+                    val isHighlighter = style.brush == BrushKind.HIGHLIGHTER || style.brush == BrushKind.MARKER
+                    val displayColor = if (isHighlighter) color.copy(alpha = (style.alpha * 0.7f).coerceIn(0.15f, 1f)) else color
+                    drawPath(
+                        path = path,
+                        color = displayColor,
+                        style = Stroke(
+                            width = stroke,
+                            cap = if (isHighlighter) StrokeCap.Butt else StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                    if (isHighlighter) {
+                        drawPath(
+                            path = path,
+                            color = displayColor.copy(alpha = (displayColor.alpha * 0.65f).coerceIn(0.05f, 1f)),
+                            style = Stroke(width = stroke * 0.82f, cap = StrokeCap.Butt, join = StrokeJoin.Round),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -659,7 +904,7 @@ fun StudySheet(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState())) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                 when (tab) {
                     0 -> {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -868,7 +1113,10 @@ fun SignatureDialog(onUse: (ByteArray, Int, Int) -> Unit, onDismiss: () -> Unit)
         onDismissRequest = onDismiss,
         title = { Text(str("Signature")) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Text(str("Draw your signature"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SignaturePad(
                     modifier = Modifier.fillMaxWidth().height(150.dp),

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -65,7 +66,7 @@ fun NoteEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) str("Add note") else str("Edit note")) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it.take(200) }, label = { Text(str("Note title")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = body, onValueChange = { body = it.take(20_000) }, label = { Text(str("Write a note…")) }, minLines = 3, maxLines = 7, modifier = Modifier.fillMaxWidth())
                 Text(str("Collection") + " / " + str("Document"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -128,7 +129,7 @@ fun FlashcardEditDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) str("Create flashcard") else str("Edit")) },
         text = {
-            Column(modifier = Modifier.heightIn(max = 460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = front, onValueChange = { front = it.take(2000) }, label = { Text(str("Flashcard front")) }, minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = back, onValueChange = { back = it.take(4000) }, label = { Text(str("Flashcard back")) }, minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth())
                 DocumentChips(documents, documentId) { documentId = it }

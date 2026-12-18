@@ -159,6 +159,7 @@ object LocaleSupport {
         val tag = savedTag(base)
         if (tag == "system" || tag.isBlank()) return base
         val locale = java.util.Locale.forLanguageTag(tag)
+        runCatching { java.util.Locale.setDefault(locale) }
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)
         config.setLayoutDirection(locale)
@@ -253,18 +254,18 @@ private fun PulpNavigation(activity: MainActivity, graph: PulpGraph) {
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+            // One shared ViewModel across Library/Recent/Collections so imports, selection state,
+            // password prompts and navigation events survive tab switches.
+            val libraryVm: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
             NavHost(navController = navController, startDestination = "library", modifier = Modifier.fillMaxSize()) {
                 composable("library") {
-                    val vm: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-                    LibraryScreen(tab = LibraryTab.ALL, viewModel = vm, onOpenDocument = { navController.navigate("reader/$it") })
+                    LibraryScreen(tab = LibraryTab.ALL, viewModel = libraryVm, onOpenDocument = { navController.navigate("reader/$it") })
                 }
                 composable("recent") {
-                    val vm: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-                    LibraryScreen(tab = LibraryTab.RECENT, viewModel = vm, onOpenDocument = { navController.navigate("reader/$it") })
+                    LibraryScreen(tab = LibraryTab.RECENT, viewModel = libraryVm, onOpenDocument = { navController.navigate("reader/$it") })
                 }
                 composable("collections") {
-                    val vm: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-                    LibraryScreen(tab = LibraryTab.COLLECTIONS, viewModel = vm, onOpenDocument = { navController.navigate("reader/$it") })
+                    LibraryScreen(tab = LibraryTab.COLLECTIONS, viewModel = libraryVm, onOpenDocument = { navController.navigate("reader/$it") })
                 }
                 composable("tools") {
                     ToolsScreen(onOpenTool = { tool ->

@@ -67,6 +67,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var listener: Listener? = null
     private var documentId: String = ""
     private var annotationsByPage: Map<Int, List<Annotation>> = emptyMap()
+    private var annotationById: Map<String, Annotation> = emptyMap()
     private var selectedIds: Set<String> = emptySet()
 
     private var mode: AnnotationMode = AnnotationMode.READING
@@ -80,6 +81,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var gesture: Gesture = Gesture.NONE
     private var activePointerId: Int = -1
     private var gestureSlot: PageSlot? = null
+    private var gestureLayoutRef: Any? = null
     private var gesturePageW: Float = 595f
     private var gesturePageH: Float = 842f
     private var downViewX: Float = 0f
@@ -90,7 +92,6 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var shapeOriginalPoints: List<StrokePoint> = emptyList()
     private var activeShapeType: AnnotationType? = null
     private var activeShapeStyle: AnnotationStyle = AnnotationStyle()
-    private var textBoxStart: Pair<Float, Float>? = null
     private var lastPreviewSnapshotAt: Long = 0L
     private var lastErasePoint: Pair<Float, Float>? = null
 
@@ -99,6 +100,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var gestureOriginals: List<Annotation> = emptyList()
     private var resizeOriginal: Annotation? = null
     private var rotateLastAngle: Float = 0f
+    private var rotatePivot: Pair<Float, Float>? = null
+    private var rotateStartAngle: Float = 0f
 
     private var lassoPoints = ArrayList<Pair<Float, Float>>()
     private var lassoStart: Pair<Float, Float>? = null
@@ -106,11 +109,12 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var textDragSlot: PageSlot? = null
     private var textDragStartPage: Pair<Float, Float>? = null
     private var textDragCurrentView: Pair<Float, Float>? = null
+    private var textDragPointerId: Int = -1
     private var textSelection: TextSelection? = null
     private var textSelectionRects: List<PageBox> = emptyList()
 
     private var polygonActive: Boolean = false
-    private var polygonSlot: PageSlot? = null
+    private var polygonPageIndex: Int = -1
     private var polygonPageW: Float = 595f
     private var polygonPageH: Float = 842f
     private var polygonPoints = ArrayList<StrokePoint>()
@@ -118,7 +122,18 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var lastPolygonTapView: Pair<Float, Float>? = null
 
     private var laserPoints = ArrayList<Pair<Float, Float>>()
-    private var lastEraseCursor: Pair<Float, Float>? = null
+    private var lastEraseCursor: Triple<Float, Float, Float>? = null
+
+    // Multi-pointer arbitration: two-finger gestures in annotate modes navigate the reader while
+    // one-finger gestures draw/select. Rejected palms/fingers are consumed until lifted.
+    private var navActive: Boolean = false
+    private var navPointerId1: Int = -1
+    private var navPointerId2: Int = -1
+    private var navPrevFocusX: Float = 0f
+    private var navPrevFocusY: Float = 0f
+    private var navPrevSpan: Float = 0f
+    private var rejectUntilUp: Boolean = false
+    private var ignoreUntilAllUp: Boolean = false
 
     private val selectionFramePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -167,6 +182,14 @@ class AnnotationOverlayView @JvmOverloads constructor(
         strokeWidth = 3.5f * density
         color = 0xFFFF1744.toInt()
     }
+    private val laserGlowDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0x33FF1744
+    }
+    private val laserCoreDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xFFFF1744.toInt()
+    }
     private val polygonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.6f * density
@@ -197,7 +220,13 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     fun setAnnotations(list: List<Annotation>) {
-        annotationsByPage = if (list.isEmpty()) emptyMap() else list.groupBy { it.pageIndex }
+        if (list.isEmpty()) {
+            annotationsByPage = emptyMap()
+            annotationById = emptyMap()
+        } else {
+            annotationsByPage = list.groupBy { it.pageIndex }
+            annotationById = list.associateBy { it.id }
+        }
         invalidate()
     }
 
@@ -210,20 +239,27 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     fun setMode(newMode: AnnotationMode, newTool: Tool?, newStyle: AnnotationStyle, newTextSelectEnabled: Boolean) {
         val changed = mode != newMode || tool != newTool
-        if (newMode != AnnotationMode.DRAWING && polygonActive) finishPolygon(commit = false)
-        if (changed) cancelGesture()
+        if (polygonActive && (newMode != AnnotationMode.DRAWING || newTool != Tool.POLYGON)) {
+            // ViewModel resets polygonActive in the same state transition; discard local preview
+            // without mutating Compose state from inside the AndroidView update callback.
+            finishPolygon(commit = false, notify = false)
+        }
+        if (changed) {
+            cancelGesture()
+            if (newMode != AnnotationMode.DRAWING) clearLaser(clearMode = false)
+        }
         mode = newMode
         tool = newTool
         style = newStyle
         textSelectEnabled = newTextSelectEnabled
-        if (mode != AnnotationMode.READING && !textSelectEnabled) {
-            // keep any existing text selection objects until ViewModel clears them
-        }
         invalidate()
     }
 
     fun updateStyle(newStyle: AnnotationStyle) {
-        style = newStyle
+        if (style != newStyle) {
+            style = newStyle
+            invalidate()
+        }
     }
 
     fun setInputOptions(stylusOnlyDrawing: Boolean, palmRejectionEnabled: Boolean) {
@@ -241,6 +277,11 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     fun cancelActiveGesture() = cancelGesture()
 
+    /** Called synchronously when the reader scrolls/zooms so annotations never lag the page. */
+    fun onReaderGeometryChanged() {
+        invalidate()
+    }
+
     fun clearTransientState() {
         activeStroke = null
         previewOverrides.clear()
@@ -248,9 +289,12 @@ class AnnotationOverlayView @JvmOverloads constructor(
         lassoPoints.clear()
         lassoStart = null
         lastEraseCursor = null
-        laserPoints.clear()
-        if (polygonActive) finishPolygon(commit = false)
+        lastErasePoint = null
+        clearLaser(clearMode = false)
+        if (polygonActive) finishPolygon(commit = false, notify = true)
         textDragSlot = null
+        textDragStartPage = null
+        textDragCurrentView = null
         textSelection = null
         textSelectionRects = emptyList()
         listener?.onActiveStrokeChanged(null)
@@ -258,9 +302,17 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        cancelGesture()
+        clearLaser(clearMode = false)
         removeCallbacks(laserClearRunnable)
         renderer.clear()
+        listener?.onActiveStrokeChanged(null)
         super.onDetachedFromWindow()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus) cancelGesture()
     }
 
     // ---------------------------------------------------------------------------------------
@@ -279,10 +331,18 @@ class AnnotationOverlayView @JvmOverloads constructor(
         return dev.pumpkinlabs.pulp.core.common.reader.ReaderLayoutEngine.pageAt(l, cx, cy)
     }
 
-    private fun pagePoint(slot: PageSlot, viewX: Float, viewY: Float): Pair<Float, Float> {
+    /** Strict page hit (no nearest-page fallback); used so margins/toolbars never draw. */
+    private fun pageSlotAt(viewX: Float, viewY: Float): PageSlot? = slotAt(viewX, viewY)
+
+    private fun rawPagePoint(slot: PageSlot, viewX: Float, viewY: Float): Pair<Float, Float> {
         val (cx, cy) = toContent(viewX, viewY)
         val p = PageCoordinateMapper.viewToPage(slot, cx, cy)
-        return p.x.coerceIn(0f, slot.baseWidthPt) to p.y.coerceIn(0f, slot.baseHeightPt)
+        return p.x to p.y
+    }
+
+    private fun pagePoint(slot: PageSlot, viewX: Float, viewY: Float): Pair<Float, Float> {
+        val (x, y) = rawPagePoint(slot, viewX, viewY)
+        return x.coerceIn(0f, slot.baseWidthPt) to y.coerceIn(0f, slot.baseHeightPt)
     }
 
     private fun viewPoint(slot: PageSlot, pageX: Float, pageY: Float): Pair<Float, Float> {
@@ -307,205 +367,457 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val r = reader ?: return false
-        if (r.layoutOrNull == null) return false
+        if (r.layoutOrNull == null) return true
         return when (mode) {
             AnnotationMode.PRESENTATION -> {
-                handleLaser(event)
+                handleLaserGesture(event)
                 true
             }
             AnnotationMode.READING -> {
                 if (!textSelectEnabled) return false
                 handleTextSelect(event)
+                true
             }
-            AnnotationMode.DRAWING, AnnotationMode.SELECTION, AnnotationMode.EDIT -> handleActiveMode(event)
+            AnnotationMode.DRAWING, AnnotationMode.SELECTION, AnnotationMode.EDIT -> {
+                handleActiveMode(event)
+                true
+            }
         }
     }
 
-    private fun handleLaser(event: MotionEvent): Boolean {
+    private fun trackStylus(event: MotionEvent) {
+        val now = SystemClock.uptimeMillis()
+        for (i in 0 until event.pointerCount) {
+            val type = event.getToolType(i)
+            if (type == MotionEvent.TOOL_TYPE_STYLUS || type == MotionEvent.TOOL_TYPE_ERASER) {
+                lastStylusTime = now
+            }
+        }
+    }
+
+    private fun shouldRejectFinger(pointerType: Int): Boolean {
+        if (pointerType != MotionEvent.TOOL_TYPE_FINGER) return false
+        if (mode == AnnotationMode.DRAWING && stylusOnly && tool?.isEraser != true) return true
+        return palmRejection && SystemClock.uptimeMillis() - lastStylusTime < PALM_WINDOW_MS
+    }
+
+    private fun clearLaser(clearMode: Boolean) {
+        removeCallbacks(laserClearRunnable)
+        laserPoints.clear()
+        if (clearMode) postDelayed(laserClearRunnable, 650)
+        invalidate()
+    }
+
+    private fun handleLaserGesture(event: MotionEvent) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 removeCallbacks(laserClearRunnable)
                 laserPoints.clear()
-                if (reader?.slotAtView(event.x, event.y) != null) laserPoints.add(event.x to event.y)
+                activePointerId = event.getPointerId(0)
                 listener?.onInteractionStarted()
+                reader?.stopAnimations()
+                addLaserPoint(event.x, event.y)
                 invalidate()
             }
             MotionEvent.ACTION_MOVE -> {
-                removeCallbacks(laserClearRunnable)
-                val slot = reader?.slotAtView(event.x, event.y)
-                if (slot != null) {
-                    laserPoints.add(event.x to event.y)
-                    if (laserPoints.size > 400) laserPoints.removeAt(0)
-                    invalidate()
+                val index = event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: event.actionIndex
+                val count = event.historySize.coerceAtMost(16)
+                for (h in 0 until count) {
+                    addLaserPoint(event.getHistoricalX(index, h), event.getHistoricalY(index, h))
                 }
+                addLaserPoint(event.getX(index), event.getY(index))
+                invalidate()
             }
+            MotionEvent.ACTION_POINTER_UP -> Unit
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                postDelayed(laserClearRunnable, 650)
+                activePointerId = -1
+                if (laserPoints.isNotEmpty()) postDelayed(laserClearRunnable, 650)
             }
         }
-        return true
     }
 
-    private fun handleTextSelect(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
+    private fun addLaserPoint(x: Float, y: Float) {
+        if (pageSlotAt(x, y) == null && mode != AnnotationMode.PRESENTATION) return
+        if (laserPoints.isNotEmpty()) {
+            val last = laserPoints.last()
+            if (hypot(x - last.first, y - last.second) < 1.5f) return
+        }
+        laserPoints.add(x to y)
+        while (laserPoints.size > 800) laserPoints.removeAt(0)
+    }
+
+    private fun handleTextSelect(event: MotionEvent) {
+        val action = event.actionMasked
+        trackStylus(event)
+        when (action) {
             MotionEvent.ACTION_DOWN -> {
-                val slot = slotAt(event.x, event.y) ?: return false
+                rejectUntilUp = false
+                ignoreUntilAllUp = false
+                if (gesture != Gesture.NONE) cancelGesture()
+                activePointerId = event.getPointerId(0)
+                if (shouldRejectFinger(event.getToolType(0))) {
+                    rejectUntilUp = true
+                    activePointerId = -1
+                    return
+                }
+                val slot = pageSlotAt(event.x, event.y) ?: run {
+                    activePointerId = -1
+                    return
+                }
+                listener?.onInteractionStarted()
+                reader?.stopAnimations()
                 textDragSlot = slot
+                textDragPointerId = activePointerId
                 textDragStartPage = pagePoint(slot, event.x, event.y)
                 textDragCurrentView = event.x to event.y
                 gesture = Gesture.TEXT_SELECT
                 invalidate()
-                return true
             }
+            MotionEvent.ACTION_POINTER_DOWN -> Unit
             MotionEvent.ACTION_MOVE -> {
-                if (gesture != Gesture.TEXT_SELECT) return true
-                textDragCurrentView = event.x to event.y
+                if (rejectUntilUp || ignoreUntilAllUp) return
+                if (gesture != Gesture.TEXT_SELECT) return
+                val index = event.findPointerIndex(textDragPointerId)
+                if (index < 0) return
+                textDragCurrentView = event.getX(index) to event.getY(index)
                 invalidate()
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val liftedId = event.getPointerId(event.actionIndex)
+                if (gesture == Gesture.TEXT_SELECT && liftedId == textDragPointerId) {
+                    finishTextSelection(event, event.actionIndex, cancelled = false)
+                    ignoreUntilAllUp = true
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (rejectUntilUp) {
+                    rejectUntilUp = false
+                    ignoreUntilAllUp = false
+                    return
+                }
+                if (ignoreUntilAllUp) {
+                    ignoreUntilAllUp = false
+                    cleanupTextSelectState()
+                    return
+                }
                 if (gesture == Gesture.TEXT_SELECT) {
-                    val slot = textDragSlot
-                    val start = textDragStartPage
-                    if (event.actionMasked == MotionEvent.ACTION_UP && slot != null && start != null) {
-                        val end = pagePoint(slot, event.x, event.y)
-                        listener?.onTextRangeRequested(slot.pageIndex, start.first, start.second, end.first, end.second)
-                    }
-                    textDragSlot = null
-                    textDragStartPage = null
-                    textDragCurrentView = null
-                    gesture = Gesture.NONE
-                    invalidate()
+                    val index = event.findPointerIndex(textDragPointerId).takeIf { it >= 0 } ?: event.actionIndex
+                    finishTextSelection(event, index, cancelled = action == MotionEvent.ACTION_CANCEL)
                 }
             }
             else -> Unit
         }
-        return true
     }
 
-    private fun handleActiveMode(event: MotionEvent): Boolean {
+    private fun finishTextSelection(event: MotionEvent, pointerIndex: Int, cancelled: Boolean) {
+        val slot = textDragSlot
+        val start = textDragStartPage
+        if (!cancelled && slot != null && start != null && pointerIndex in 0 until event.pointerCount) {
+            val end = pagePoint(slot, event.getX(pointerIndex), event.getY(pointerIndex))
+            listener?.onTextRangeRequested(slot.pageIndex, start.first, start.second, end.first, end.second)
+        }
+        cleanupTextSelectState()
+    }
+
+    private fun cleanupTextSelectState() {
+        textDragSlot = null
+        textDragStartPage = null
+        textDragCurrentView = null
+        textDragPointerId = -1
+        if (gesture == Gesture.TEXT_SELECT) gesture = Gesture.NONE
+        activePointerId = -1
+        invalidate()
+    }
+
+    private fun handleActiveMode(event: MotionEvent) {
         val action = event.actionMasked
-        if (action == MotionEvent.ACTION_DOWN) {
-            val pointerType = event.getToolType(0)
-            val now = SystemClock.uptimeMillis()
-            if (pointerType == MotionEvent.TOOL_TYPE_STYLUS || pointerType == MotionEvent.TOOL_TYPE_ERASER) {
-                lastStylusTime = now
-            } else if (pointerType == MotionEvent.TOOL_TYPE_FINGER && gesture == Gesture.NONE) {
-                if (stylusOnly && !(mode == AnnotationMode.DRAWING && tool?.isEraser == true)) return false
-                if (palmRejection && now - lastStylusTime < PALM_WINDOW_MS) return false
-            }
-            // Polygon building consumes taps only.
-            if (polygonActive) {
-                handlePolygonTap(event.x, event.y)
-                return true
-            }
-        }
-
-        if (gesture == Gesture.NONE && action != MotionEvent.ACTION_DOWN) return true
-        if (gesture == Gesture.LASER) {
-            handleLaser(event)
-            return true
-        }
-
+        trackStylus(event)
         when (action) {
             MotionEvent.ACTION_DOWN -> {
+                rejectUntilUp = false
+                ignoreUntilAllUp = false
+                navActive = false
+                if (gesture != Gesture.NONE || activeStroke != null) cancelGesture()
                 activePointerId = event.getPointerId(0)
                 downViewX = event.x
                 downViewY = event.y
+                val pointerType = event.getToolType(0)
+                if (shouldRejectFinger(pointerType)) {
+                    rejectUntilUp = true
+                    activePointerId = -1
+                    return
+                }
+                if (polygonActive) {
+                    handlePolygonTap(event.x, event.y)
+                    activePointerId = -1
+                    return
+                }
+                val slot = pageSlotAt(event.x, event.y)
+                if (slot == null) {
+                    if (mode == AnnotationMode.SELECTION || mode == AnnotationMode.EDIT) {
+                        if (selectedIds.isNotEmpty()) listener?.onSelectionChanged(emptySet())
+                    }
+                    activePointerId = -1
+                    return
+                }
                 listener?.onInteractionStarted()
-                return if (mode == AnnotationMode.DRAWING) startDrawingGesture(event, event.getToolType(0))
-                else startSelectionGesture(event)
+                reader?.stopAnimations()
+                gestureLayoutRef = reader?.layoutOrNull
+                if (mode == AnnotationMode.DRAWING) {
+                    startDrawingGesture(event, pointerType, slot)
+                } else {
+                    startSelectionGesture(event, slot)
+                }
+                if (gesture == Gesture.NONE) activePointerId = -1
             }
+
             MotionEvent.ACTION_POINTER_DOWN -> {
-                // Extra fingers/palms are ignored while an annotation gesture is active.
-                return true
+                if (rejectUntilUp || ignoreUntilAllUp) return
+                if (navActive) return
+                val primaryIndex = event.findPointerIndex(activePointerId).takeIf { it >= 0 } ?: 0
+                val primaryType = event.getToolType(primaryIndex)
+                if (primaryType == MotionEvent.TOOL_TYPE_STYLUS || primaryType == MotionEvent.TOOL_TYPE_ERASER) {
+                    // Extra fingers are palms while a stylus gesture is active.
+                    return
+                }
+                if (event.pointerCount >= 2) {
+                    if (gesture == Gesture.LASER) clearLaser(clearMode = false)
+                    if (gesture != Gesture.NONE || activeStroke != null || previewOverrides.isNotEmpty()) {
+                        cancelGesture()
+                    }
+                    startNavigation(event, event.getPointerId(primaryIndex), event.getPointerId(event.actionIndex))
+                }
             }
+
             MotionEvent.ACTION_MOVE -> {
+                if (navActive) {
+                    processNavigation(event)
+                    return
+                }
+                if (rejectUntilUp || ignoreUntilAllUp) return
+                if (gesture == Gesture.LASER) {
+                    handleLaserGesture(event)
+                    return
+                }
+                if (gesture == Gesture.NONE || activePointerId < 0) return
+                if (gestureLayoutRef !== reader?.layoutOrNull) {
+                    cancelGesture()
+                    ignoreUntilAllUp = true
+                    return
+                }
                 val index = event.findPointerIndex(activePointerId)
-                if (index < 0) return true
+                if (index < 0) return
                 val x = event.getX(index)
                 val y = event.getY(index)
                 val pressure = event.getPressure(index).coerceIn(0f, 1f)
-                val tilt = runCatching { (event.getAxisValue(MotionEvent.AXIS_TILT, index) / (Math.PI.toFloat() / 2f)).coerceIn(-1f, 1f) }.getOrDefault(0f)
-                when (gesture) {
-                    Gesture.STROKE -> moveStroke(event, index, x, y, pressure, tilt)
-                    Gesture.SHAPE -> moveShape(x, y)
-                    Gesture.TEXT_BOX -> moveTextBox(x, y)
-                    Gesture.ERASE, Gesture.STYLUS_ERASE -> moveErase(x, y)
-                    Gesture.MOVE -> moveSelection(x, y)
-                    Gesture.RESIZE -> resizeSelection(x, y)
-                    Gesture.ROTATE -> rotateSelection(x, y)
-                    Gesture.LASSO -> moveLasso(x, y)
-                    Gesture.TEXT_SELECT -> {
-                        textDragCurrentView = x to y
-                        invalidate()
-                    }
-                    else -> Unit
-                }
-                return true
+                val tilt = tiltFor(event, index)
+                updateActiveGesture(event, index, x, y, pressure, tilt)
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                val index = event.findPointerIndex(activePointerId)
-                val cancelled = action == MotionEvent.ACTION_CANCEL
-                if (index >= 0 && gesture == Gesture.STROKE && !cancelled) {
-                    moveStroke(event, index, event.getX(index), event.getY(index), event.getPressure(index).coerceIn(0f, 1f), 0f)
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                val liftedId = event.getPointerId(event.actionIndex)
+                if (navActive) {
+                    if (liftedId == navPointerId1 || liftedId == navPointerId2) {
+                        endNavigationState()
+                    }
+                    return
                 }
-                if (gesture == Gesture.TEXT_SELECT) {
+                if (rejectUntilUp || ignoreUntilAllUp) return
+                if (gesture == Gesture.LASER) return
+                if (liftedId == activePointerId) {
+                    val index = event.actionIndex
+                    if (gesture == Gesture.TEXT_SELECT) {
+                        finishTextSelection(event, index, cancelled = false)
+                        activePointerId = -1
+                        ignoreUntilAllUp = true
+                        return
+                    }
+                    if (gesture != Gesture.NONE) {
+                        updateActiveGesture(
+                            event, index, event.getX(index), event.getY(index),
+                            event.getPressure(index).coerceIn(0f, 1f), tiltFor(event, index),
+                        )
+                    }
+                    finishGesture(cancelled = false)
+                    activePointerId = -1
+                    ignoreUntilAllUp = true
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val cancelled = action == MotionEvent.ACTION_CANCEL
+                if (navActive) {
+                    navActive = false
+                    navPointerId1 = -1
+                    navPointerId2 = -1
+                    navPrevSpan = 0f
+                    ignoreUntilAllUp = false
+                    activePointerId = -1
+                    return
+                }
+                if (rejectUntilUp) {
+                    rejectUntilUp = false
+                    ignoreUntilAllUp = false
+                    activePointerId = -1
+                    return
+                }
+                if (ignoreUntilAllUp) {
+                    ignoreUntilAllUp = false
+                    activePointerId = -1
+                    gesture = Gesture.NONE
+                    return
+                }
+                if (gesture == Gesture.LASER) {
+                    handleLaserGesture(event)
+                    gesture = Gesture.NONE
+                    activePointerId = -1
+                    return
+                }
+                if (gesture == Gesture.NONE || activePointerId < 0) {
+                    activePointerId = -1
+                    return
+                }
+                val index = event.findPointerIndex(activePointerId)
+                if (index >= 0 && !cancelled) {
+                    updateActiveGesture(
+                        event, index, event.getX(index), event.getY(index),
+                        event.getPressure(index).coerceIn(0f, 1f), tiltFor(event, index),
+                    )
+                }
+                if (!cancelled && gesture == Gesture.TEXT_SELECT) {
                     val slot = textDragSlot
                     val start = textDragStartPage
-                    if (!cancelled && slot != null && start != null && index >= 0) {
+                    if (slot != null && start != null && index >= 0) {
                         val end = pagePoint(slot, event.getX(index), event.getY(index))
                         listener?.onTextRangeRequested(slot.pageIndex, start.first, start.second, end.first, end.second)
                     }
-                    textDragSlot = null
-                    textDragStartPage = null
-                    textDragCurrentView = null
-                    gesture = Gesture.NONE
-                    activePointerId = -1
-                    invalidate()
-                    return true
+                    cleanupTextSelectState()
+                    return
                 }
                 finishGesture(cancelled)
                 activePointerId = -1
-                return true
             }
-            else -> return true
+
+            else -> Unit
         }
+    }
+
+    private fun updateActiveGesture(
+        event: MotionEvent,
+        index: Int,
+        x: Float,
+        y: Float,
+        pressure: Float,
+        tilt: Float,
+    ) {
+        when (gesture) {
+            Gesture.STROKE -> moveStroke(event, index, x, y, pressure, tilt)
+            Gesture.SHAPE -> moveShape(x, y)
+            Gesture.TEXT_BOX -> moveTextBox(x, y)
+            Gesture.ERASE, Gesture.STYLUS_ERASE -> moveErase(x, y)
+            Gesture.MOVE -> moveSelection(x, y)
+            Gesture.RESIZE -> resizeSelection(x, y)
+            Gesture.ROTATE -> rotateSelection(x, y)
+            Gesture.LASSO -> moveLasso(x, y)
+            Gesture.TEXT_SELECT -> {
+                textDragCurrentView = x to y
+                invalidate()
+            }
+            else -> Unit
+        }
+    }
+
+    private fun startNavigation(event: MotionEvent, id1: Int, id2: Int) {
+        val i1 = event.findPointerIndex(id1)
+        val i2 = event.findPointerIndex(id2)
+        if (i1 < 0 || i2 < 0) return
+        navActive = true
+        navPointerId1 = id1
+        navPointerId2 = id2
+        navPrevFocusX = (event.getX(i1) + event.getX(i2)) * 0.5f
+        navPrevFocusY = (event.getY(i1) + event.getY(i2)) * 0.5f
+        navPrevSpan = hypot(event.getX(i2) - event.getX(i1), event.getY(i2) - event.getY(i1))
+        ignoreUntilAllUp = true
+        gesture = Gesture.NONE
+        activePointerId = -1
+    }
+
+    private fun processNavigation(event: MotionEvent) {
+        val i1 = event.findPointerIndex(navPointerId1)
+        val i2 = event.findPointerIndex(navPointerId2)
+        if (i1 < 0 || i2 < 0) return
+        val x1 = event.getX(i1)
+        val y1 = event.getY(i1)
+        val x2 = event.getX(i2)
+        val y2 = event.getY(i2)
+        val focusX = (x1 + x2) * 0.5f
+        val focusY = (y1 + y2) * 0.5f
+        val span = hypot(x2 - x1, y2 - y1)
+        if (navPrevSpan > 1f && span > 1f) {
+            val scale = (span / navPrevSpan).coerceIn(0.5f, 2f)
+            reader?.applyNavigationGesture(
+                panDxView = focusX - navPrevFocusX,
+                panDyView = focusY - navPrevFocusY,
+                scaleFactor = scale,
+                focusX = focusX,
+                focusY = focusY,
+            )
+        } else {
+            reader?.applyNavigationGesture(
+                panDxView = focusX - navPrevFocusX,
+                panDyView = focusY - navPrevFocusY,
+                scaleFactor = 1f,
+                focusX = focusX,
+                focusY = focusY,
+            )
+        }
+        navPrevFocusX = focusX
+        navPrevFocusY = focusY
+        navPrevSpan = span
+    }
+
+    private fun endNavigationState() {
+        navActive = false
+        navPointerId1 = -1
+        navPointerId2 = -1
+        navPrevSpan = 0f
+        ignoreUntilAllUp = true
+        gesture = Gesture.NONE
+        activePointerId = -1
     }
 
     // ---------------------------------------------------------------------------------------
     // Drawing gestures
     // ---------------------------------------------------------------------------------------
 
-    private fun startDrawingGesture(event: MotionEvent, pointerType: Int): Boolean {
+    private fun startDrawingGesture(event: MotionEvent, pointerType: Int, slot: PageSlot) {
         val x = event.x
         val y = event.y
         // Stylus eraser button temporarily erases strokes.
         if (pointerType == MotionEvent.TOOL_TYPE_ERASER) {
-            val slot = slotAt(x, y) ?: return false
             gesture = Gesture.STYLUS_ERASE
             gestureSlot = slot
             gesturePageW = slot.baseWidthPt
             gesturePageH = slot.baseHeightPt
             lastErasePoint = null
             moveErase(x, y)
-            return true
+            return
         }
-        val currentTool = tool ?: return false
+        val currentTool = tool ?: return
         if (currentTool == Tool.LASER_POINTER) {
             gesture = Gesture.LASER
-            handleLaser(event)
-            return true
+            handleLaserGesture(event)
+            return
         }
         if (currentTool == Tool.HIGHLIGHTER_TEXT) {
-            val slot = slotAt(x, y) ?: return false
             textDragSlot = slot
+            textDragPointerId = activePointerId
             textDragStartPage = pagePoint(slot, x, y)
             textDragCurrentView = x to y
             gesture = Gesture.TEXT_SELECT
             invalidate()
-            return true
+            return
         }
-        val slot = slotAt(x, y) ?: return false
         gestureSlot = slot
         gesturePageW = slot.baseWidthPt
         gesturePageH = slot.baseHeightPt
@@ -516,11 +828,10 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 gesture = Gesture.ERASE
                 lastErasePoint = null
                 moveErase(x, y)
-                return true
             }
             currentTool == Tool.POLYGON -> {
                 polygonActive = true
-                polygonSlot = slot
+                polygonPageIndex = slot.pageIndex
                 polygonPageW = slot.baseWidthPt
                 polygonPageH = slot.baseHeightPt
                 polygonPoints.clear()
@@ -530,7 +841,6 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 gesture = Gesture.NONE
                 listener?.onPolygonActiveChanged(true)
                 invalidate()
-                return true
             }
             currentTool.isDrawingStroke -> {
                 gesture = Gesture.STROKE
@@ -541,44 +851,49 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 activeStroke = buildStrokeAnnotation(type, currentPoints, slot)
                 notifyPreviewSnapshot(force = true)
                 invalidate()
-                return true
             }
             currentTool.isShape -> {
                 gesture = Gesture.SHAPE
-                val type = AnnotationPresets.typeFor(currentTool) ?: return false
+                val type = AnnotationPresets.typeFor(currentTool) ?: run {
+                    gesture = Gesture.NONE
+                    return
+                }
                 activeShapeType = type
                 activeShapeStyle = styleForTool(currentTool)
                 shapeOriginalPoints = listOf(StrokePoint(pp.first, pp.second), StrokePoint(pp.first, pp.second))
-                activeStroke = buildShapeAnnotation(type, pp.first, pp.first, slot, activeShapeStyle)
+                activeStroke = buildShapeAnnotation(type, pp.first, pp.second, slot, activeShapeStyle)
                 notifyPreviewSnapshot(force = true)
                 invalidate()
-                return true
             }
             currentTool == Tool.STICKY_NOTE -> {
-                val hit = annotationsOn(slot.pageIndex).lastOrNull { it.type == AnnotationType.STICKY_NOTE && AnnotationGeometry.hitTest(it, pp.first, pp.second, 8f / slot.scale) }
+                val hit = annotationsOn(slot.pageIndex).lastOrNull {
+                    it.type == AnnotationType.STICKY_NOTE && !it.locked &&
+                        AnnotationGeometry.hitTest(it, pp.first, pp.second, 8f * density / slot.scale)
+                }
                 listener?.onStickyNoteRequested(hit, slot.pageIndex, pp.first, pp.second, slot.baseWidthPt, slot.baseHeightPt)
                 gesture = Gesture.NONE
-                return true
             }
             currentTool == Tool.TEXT_BOX -> {
-                val hit = annotationsOn(slot.pageIndex).lastOrNull { it.type == AnnotationType.TEXT_BOX && !it.locked && AnnotationGeometry.hitTest(it, pp.first, pp.second, 8f / slot.scale) }
+                val hit = annotationsOn(slot.pageIndex).lastOrNull {
+                    it.type == AnnotationType.TEXT_BOX && !it.locked &&
+                        AnnotationGeometry.hitTest(it, pp.first, pp.second, 8f * density / slot.scale)
+                }
                 if (hit != null) {
                     listener?.onTextBoxRequested(hit, hit.bounds, slot.pageIndex, slot.baseWidthPt, slot.baseHeightPt)
                     gesture = Gesture.NONE
-                    return true
+                    return
                 }
                 gesture = Gesture.TEXT_BOX
-                textBoxStart = pp
-                activeStroke = buildBoxPreview(AnnotationType.TEXT_BOX, pp.first, pp.first, slot, style.copy(fontSizePt = style.fontSizePt.coerceAtLeast(11f)))
+                activeStroke = buildBoxPreview(AnnotationType.TEXT_BOX, pp.first, pp.second, slot, style.copy(fontSizePt = style.fontSizePt.coerceAtLeast(11f)))
                 invalidate()
-                return true
             }
             currentTool == Tool.STAMP -> {
                 listener?.onStampRequested(slot.pageIndex, pp.first, pp.second, slot.baseWidthPt, slot.baseHeightPt)
                 gesture = Gesture.NONE
-                return true
             }
-            else -> return false
+            else -> {
+                gesture = Gesture.NONE
+            }
         }
     }
 
@@ -696,24 +1011,43 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     private fun moveErase(x: Float, y: Float) {
         val slot = gestureSlot ?: return
-        val pp = pagePoint(slot, x, y)
-        lastEraseCursor = x to y
-        val last = lastErasePoint
-        val minStep = 2.5f
-        if (last != null && hypot(pp.first - last.first, pp.second - last.second) < minStep) return
-        lastErasePoint = pp
+        if (pageSlotAt(x, y)?.pageIndex != slot.pageIndex) return
+        val pp = rawPagePoint(slot, x, y)
+        if (pp.first < -0.5f || pp.second < -0.5f || pp.first > slot.baseWidthPt + 0.5f || pp.second > slot.baseHeightPt + 0.5f) return
         val pixel = gesture == Gesture.ERASE && tool == Tool.ERASER_PIXEL
-        val radiusDp = when {
-            gesture == Gesture.STYLUS_ERASE -> 10f
-            pixel -> 7f
-            else -> 12f
+        val radiusPt = when (gesture) {
+            Gesture.STYLUS_ERASE -> 10f * density / slot.scale
+            else -> (style.widthPt.coerceIn(2f, 144f) * 0.5f)
         }
-        val radiusPt = radiusDp * density / slot.scale
-        listener?.onEraseAt(slot.pageIndex, pp.first, pp.second, radiusPt, pixel)
+        val cursorRadiusView = radiusPt * slot.scale
+        lastEraseCursor = Triple(x, y, cursorRadiusView)
+        val clamped = pp.first.coerceIn(0f, slot.baseWidthPt) to pp.second.coerceIn(0f, slot.baseHeightPt)
+        val last = lastErasePoint
+        if (last != null) {
+            val dist = hypot(clamped.first - last.first, clamped.second - last.second)
+            if (dist < 1.5f) {
+                invalidate()
+                return
+            }
+            // Interpolate eraser samples on fast drags so a quick swipe does not skip thin strokes.
+            val step = max(1.5f, radiusPt * 0.45f)
+            val segments = minOf(32, kotlin.math.ceil(dist / step).toInt().coerceAtLeast(1))
+            for (i in 1..segments) {
+                val t = i.toFloat() / segments
+                val px = last.first + (clamped.first - last.first) * t
+                val py = last.second + (clamped.second - last.second) * t
+                listener?.onEraseAt(slot.pageIndex, px, py, radiusPt, pixel)
+            }
+        } else {
+            listener?.onEraseAt(slot.pageIndex, clamped.first, clamped.second, radiusPt, pixel)
+        }
+        lastErasePoint = clamped
         invalidate()
     }
 
     private fun moveLasso(x: Float, y: Float) {
+        val last = lassoPoints.lastOrNull()
+        if (last != null && hypot(x - last.first, y - last.second) < 1.5f) return
         lassoPoints.add(x to y)
         invalidate()
     }
@@ -722,12 +1056,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
     // Selection gestures
     // ---------------------------------------------------------------------------------------
 
-    private fun startSelectionGesture(event: MotionEvent): Boolean {
-        val slot = slotAt(event.x, event.y) ?: run {
-            // Tapping outside pages clears the selection.
-            if (selectedIds.isNotEmpty()) listener?.onSelectionChanged(emptySet())
-            return false
-        }
+    private fun startSelectionGesture(event: MotionEvent, slot: PageSlot) {
         gestureSlot = slot
         gesturePageW = slot.baseWidthPt
         gesturePageH = slot.baseHeightPt
@@ -739,17 +1068,19 @@ class AnnotationOverlayView @JvmOverloads constructor(
             if (handle == Handle.ROTATE) {
                 gesture = Gesture.ROTATE
                 resizeOriginal = single
-                val b = single.bounds
-                val center = viewPoint(slot, b.centerX, b.centerY)
-                rotateLastAngle = atan2((event.y - center.second).toDouble(), (event.x - center.first).toDouble()).toFloat()
+                val pivot = AnnotationGeometry.rotationPivot(single)
+                rotatePivot = pivot
+                val pp = pagePoint(slot, event.x, event.y)
+                rotateStartAngle = atan2((pp.second - pivot.second).toDouble(), (pp.first - pivot.first).toDouble()).toFloat()
+                rotateLastAngle = rotateStartAngle
                 beginOverrides(listOf(single))
-                return true
+                return
             }
             if (handle == Handle.RESIZE) {
                 gesture = Gesture.RESIZE
                 resizeOriginal = single
                 beginOverrides(listOf(single))
-                return true
+                return
             }
         }
         // 2. Annotation hit.
@@ -771,14 +1102,13 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 hiddenIds = movable.map { it.id }.toSet()
                 invalidate()
             }
-            return true
+            return
         }
         // 3. Lasso / empty tap.
         gesture = Gesture.LASSO
         lassoStart = event.x to event.y
         lassoPoints = ArrayList()
         lassoPoints.add(event.x to event.y)
-        return true
     }
 
     private fun beginOverrides(list: List<Annotation>) {
@@ -795,9 +1125,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
         val pp = pagePoint(slot, x, y)
         val dx = pp.first - start.first
         val dy = pp.second - start.second
-        gestureOriginals.forEach { original ->
-            previewOverrides[original.id] = AnnotationGeometry.translate(original, dx, dy)
-        }
+        val moved = AnnotationGeometry.translateGroup(gestureOriginals, dx, dy, slot.baseWidthPt, slot.baseHeightPt)
+        moved.forEach { previewOverrides[it.id] = it }
         invalidate()
     }
 
@@ -806,8 +1135,13 @@ class AnnotationOverlayView @JvmOverloads constructor(
         val original = resizeOriginal ?: return
         val pp = pagePoint(slot, x, y)
         val old = original.bounds
-        // Resize from bottom-right; keep top-left fixed (rotation is disabled for resize handles).
-        val proposed = PageBox(old.left, old.top, pp.first.coerceAtLeast(old.left + 4f), pp.second.coerceAtLeast(old.top + 4f))
+        // Resize from bottom-right; keep top-left fixed.
+        val proposed = PageBox(
+            old.left,
+            old.top,
+            pp.first.coerceIn(old.left + 4f, slot.baseWidthPt.coerceAtLeast(old.left + 4f)),
+            pp.second.coerceIn(old.top + 4f, slot.baseHeightPt.coerceAtLeast(old.top + 4f)),
+        )
         previewOverrides[original.id] = AnnotationGeometry.resize(original, old, proposed)
         invalidate()
     }
@@ -815,15 +1149,14 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private fun rotateSelection(x: Float, y: Float) {
         val slot = gestureSlot ?: return
         val original = resizeOriginal ?: return
-        val b = original.bounds
-        val center = viewPoint(slot, b.centerX, b.centerY)
-        val angle = atan2((y - center.second).toDouble(), (x - center.first).toDouble()).toFloat()
-        var delta = Math.toDegrees((angle - rotateLastAngle).toDouble()).toFloat()
+        val pivot = rotatePivot ?: AnnotationGeometry.rotationPivot(original)
+        val pp = pagePoint(slot, x, y)
+        val angle = atan2((pp.second - pivot.second).toDouble(), (pp.first - pivot.first).toDouble()).toFloat()
+        var delta = Math.toDegrees((angle - rotateStartAngle).toDouble()).toFloat()
         if (delta > 180f) delta -= 360f
         if (delta < -180f) delta += 360f
         rotateLastAngle = angle
-        val current = previewOverrides[original.id] ?: original
-        previewOverrides[original.id] = AnnotationGeometry.rotate(current, delta)
+        previewOverrides[original.id] = AnnotationGeometry.rotateAround(original, delta, pivot)
         invalidate()
     }
 
@@ -941,19 +1274,13 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 lassoStart = null
             }
             Gesture.TEXT_SELECT -> {
-                if (!cancelled) {
-                    val slot = textDragSlot
-                    val start = textDragStartPage
-                    if (slot != null && start != null) {
-                        listener?.onTextRangeRequested(slot.pageIndex, start.first, start.second, start.second, start.second)
-                    }
-                }
-                textDragSlot = null
-                textDragStartPage = null
-                textDragCurrentView = null
+                cleanupTextSelectState()
             }
-            Gesture.LASER -> postDelayed(laserClearRunnable, 650)
+            Gesture.LASER -> clearLaser(clearMode = true)
             Gesture.NONE -> Unit
+        }
+        if (finished == Gesture.SHAPE || finished == Gesture.TEXT_BOX) {
+            listener?.onActiveStrokeChanged(null)
         }
         gesture = Gesture.NONE
         activePointerId = -1
@@ -962,12 +1289,15 @@ class AnnotationOverlayView @JvmOverloads constructor(
         gestureOriginals = emptyList()
         resizeOriginal = null
         gestureSlot = null
+        gestureLayoutRef = null
         downPagePoint = null
         activeShapeType = null
+        rotatePivot = null
         if (finished != Gesture.STROKE && finished != Gesture.SHAPE && finished != Gesture.TEXT_BOX) {
             // Ensure no stale preview survives an unexpected cancellation.
             activeStroke = null
         }
+        if (finished == Gesture.STROKE) activeStroke = null
         invalidate()
     }
 
@@ -996,8 +1326,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     private fun cancelGesture() {
-        if (gesture == Gesture.LASER) return
-        val had = gesture != Gesture.NONE || activeStroke != null || previewOverrides.isNotEmpty()
+        val had = gesture != Gesture.NONE || activeStroke != null || previewOverrides.isNotEmpty() ||
+            gestureOriginals.isNotEmpty() || navActive
         gesture = Gesture.NONE
         activePointerId = -1
         activeStroke = null
@@ -1006,6 +1336,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
         hiddenIds = emptySet()
         gestureOriginals = emptyList()
         resizeOriginal = null
+        rotatePivot = null
         lassoPoints.clear()
         lassoStart = null
         lastEraseCursor = null
@@ -1013,27 +1344,50 @@ class AnnotationOverlayView @JvmOverloads constructor(
         textDragSlot = null
         textDragStartPage = null
         textDragCurrentView = null
+        textDragPointerId = -1
+        activeShapeType = null
+        gestureSlot = null
+        gestureLayoutRef = null
+        downPagePoint = null
+        navActive = false
+        navPointerId1 = -1
+        navPointerId2 = -1
+        navPrevSpan = 0f
+        rejectUntilUp = false
+        ignoreUntilAllUp = false
+        clearLaser(clearMode = false)
         if (had) {
             listener?.onActiveStrokeChanged(null)
-            invalidate()
         }
+        invalidate()
     }
 
     // ---------------------------------------------------------------------------------------
     // Polygon tool
     // ---------------------------------------------------------------------------------------
 
+    private fun polygonSlot(): PageSlot? {
+        if (!polygonActive || polygonPageIndex < 0) return null
+        return reader?.layoutOrNull?.slots?.firstOrNull { it.pageIndex == polygonPageIndex }
+    }
+
     private fun handlePolygonTap(x: Float, y: Float) {
-        val slot = polygonSlot ?: return
+        val slot = reader?.pageSlotAtView(x, y) ?: return
+        if (slot.pageIndex != polygonPageIndex) return
         val pp = pagePoint(slot, x, y)
         val now = SystemClock.uptimeMillis()
         val first = polygonPoints.firstOrNull()
         val lastView = lastPolygonTapView
-        val isDoubleTap = lastView != null && now - lastPolygonTapAt < 330L && hypot(x - lastView.first, y - lastView.second) < 24f * density
+        val isDoubleTap = lastView != null && now - lastPolygonTapAt < 330L &&
+            hypot(x - lastView.first, y - lastView.second) < 24f * density
         if (isDoubleTap) {
-            // Remove the duplicate point added by the second tap of the double-tap.
-            if (polygonPoints.size > 0) polygonPoints.removeAt(polygonPoints.size - 1)
-            finishPolygon(commit = polygonPoints.size >= 3)
+            if (polygonPoints.size >= 3) {
+                finishPolygon(commit = true)
+            } else if (polygonPoints.isNotEmpty()) {
+                // A quick second tap while building is treated as a duplicate tap, not a vertex.
+                lastPolygonTapAt = now
+                lastPolygonTapView = x to y
+            }
             return
         }
         if (first != null && polygonPoints.size >= 3) {
@@ -1043,31 +1397,37 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 return
             }
         }
-        polygonPoints.add(StrokePoint(pp.first, pp.second))
+        val lastPoint = polygonPoints.lastOrNull()
+        if (lastPoint == null || hypot(pp.first - lastPoint.x, pp.second - lastPoint.y) > 0.75f) {
+            polygonPoints.add(StrokePoint(pp.first, pp.second))
+        }
         lastPolygonTapAt = now
         lastPolygonTapView = x to y
         invalidate()
     }
 
-    private fun finishPolygon(commit: Boolean) {
-        val slot = polygonSlot
+    private fun finishPolygon(commit: Boolean, notify: Boolean = true) {
+        val pageIndex = polygonPageIndex
+        val pageW = polygonPageW
+        val pageH = polygonPageH
+        val currentSlot = polygonSlot()
         val points = polygonPoints.toList()
         polygonActive = false
-        polygonSlot = null
+        polygonPageIndex = -1
         polygonPoints = ArrayList()
         lastPolygonTapView = null
-        listener?.onPolygonActiveChanged(false)
-        if (commit && slot != null && points.size >= 3) {
+        if (notify) listener?.onPolygonActiveChanged(false)
+        if (commit && pageIndex >= 0 && points.size >= 3) {
             val now = System.currentTimeMillis()
             val annotation = Annotation(
                 id = UUID.randomUUID().toString(),
                 documentId = documentId,
-                pageIndex = slot.pageIndex,
+                pageIndex = pageIndex,
                 type = AnnotationType.INK,
                 style = styleForTool(Tool.POLYGON).copy(seed = java.security.SecureRandom().nextLong()),
                 points = points,
-                pageWidthPt = slot.baseWidthPt,
-                pageHeightPt = slot.baseHeightPt,
+                pageWidthPt = currentSlot?.baseWidthPt ?: pageW,
+                pageHeightPt = currentSlot?.baseHeightPt ?: pageH,
                 createdAt = now,
                 updatedAt = now,
             )
@@ -1113,7 +1473,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
         canvas.restoreToCount(save)
 
         // Polygon preview
-        val polySlot = polygonSlot
+        val polySlot = polygonSlot()
         if (polygonActive && polySlot != null && polygonPoints.isNotEmpty()) {
             val path = Path()
             val pts = polygonPoints.map { viewPoint(polySlot, it.x, it.y) }
@@ -1128,12 +1488,12 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
         // Selection frames and handles
         if (mode == AnnotationMode.SELECTION || mode == AnnotationMode.EDIT) {
-            val selectedVisible = selectedIds.mapNotNull { id -> annotationsByPage.values.asSequence().flatten().firstOrNull { it.id == id } }
+            val selectedVisible = selectedIds.mapNotNull { annotationById[it] }
             for (a in selectedVisible) {
                 val slot = layout.slots.firstOrNull { it.pageIndex == a.pageIndex } ?: continue
                 val rendered = previewOverrides[a.id] ?: a
                 if (hiddenIds.contains(a.id) && previewOverrides[a.id] == null) continue
-                drawSelection(canvas, rendered, slot, sx, sy, single = selectedIds.size == 1 && selectedOnPageCount(layout) == 1)
+                drawSelection(canvas, rendered, slot, sx, sy, single = selectedIds.size == 1)
             }
         }
 
@@ -1163,8 +1523,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
         }
 
         // Eraser cursor
-        lastEraseCursor?.let { (x, y) ->
-            val radius = (if (tool == Tool.ERASER_PIXEL) 7f else 12f) * density
+        lastEraseCursor?.let { (x, y, radius) ->
             canvas.drawCircle(x, y, radius, eraserCursorPaint)
         }
 
@@ -1177,8 +1536,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
             canvas.drawPath(path, laserCorePaint)
         } else if (laserPoints.size == 1) {
             val (x, y) = laserPoints[0]
-            canvas.drawCircle(x, y, 12f * density, laserGlowPaint)
-            canvas.drawCircle(x, y, 4f * density, laserCorePaint)
+            canvas.drawCircle(x, y, 12f * density, laserGlowDotPaint)
+            canvas.drawCircle(x, y, 4f * density, laserCoreDotPaint)
         }
     }
 
@@ -1216,12 +1575,14 @@ class AnnotationOverlayView @JvmOverloads constructor(
         canvas.drawPath(path, selectionFramePaint)
         if (!single || a.locked) return
         val half = 5f * density
-        for ((cx, cy) in corners) {
-            canvas.drawRect(cx - half, cy - half, cx + half, cy + half, handleFillPaint)
-            canvas.drawRect(cx - half, cy - half, cx + half, cy + half, handleStrokePaint)
+        // Draw only handles that are actually interactive: bottom-right resize (unrotated) and
+        // the rotation handle above the top edge.
+        if (a.rotationDeg.mod(360f) == 0f) {
+            val br = corners[2]
+            canvas.drawRect(br.first - half, br.second - half, br.first + half, br.second + half, handleFillPaint)
+            canvas.drawRect(br.first - half, br.second - half, br.first + half, br.second + half, handleStrokePaint)
         }
-        val b = a.bounds
-        val center = viewPoint(slot, b.centerX, b.centerY)
+        val center = viewPoint(slot, vb.centerX, vb.centerY)
         val topMid = ((corners[0].first + corners[1].first) / 2f) to ((corners[0].second + corners[1].second) / 2f)
         val vx = topMid.first - center.first
         val vy = topMid.second - center.second

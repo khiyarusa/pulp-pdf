@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -105,7 +106,7 @@ fun SettingsScreen(
             }
         }
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SettingsCard(str("Appearance"), Icons.Outlined.Palette) {
@@ -160,7 +161,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onOpenBackup) { Text(str("Backup & Restore")) }
             }
             SettingsCard(str("Privacy"), Icons.Outlined.PrivacyTip) {
-                Text("Pulp 0.1.0-alpha.2 · Pumpkin Labs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Pulp ${PulpGraph.get(context).appVersion} · Pumpkin Labs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     str("Pulp is free, open source (Apache-2.0), ad-free, account-free and fully offline. There are no analytics, trackers, telemetry or cloud services. Documents are processed only on this device."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

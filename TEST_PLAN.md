@@ -2,10 +2,11 @@
 
 ## 1. Verification status at a glance
 
-| Layer | Status in this alpha | Evidence |
+| Layer | Status in this release | Evidence |
 |---|---|---|
-| JVM unit tests (`core:common`) | **Executed and passing** | `./gradlew :core:common:test`; see §3 for final counts |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed locally and in CI**, and published in release `v0.1.0-alpha.2`; downloaded release assets were re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
+| JVM unit tests (`core:common`) | **Executed and passing — 134 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 for new coverage |
+| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules | local Gradle compile |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow**, published in release `v0.2.0-alpha.1`; published assets statically re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
 | Android Lint | **Executed locally and passed** (`:app:lintDebug`: 0 errors, 12 warnings; 12 m 29 s on the development container); CI workflow runs the same task | `app/build/reports/lint-results-debug.txt` |
 | Instrumented/UI tests | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
@@ -37,7 +38,7 @@ Command:
 ./gradlew :core:common:test --console=plain
 ```
 
-Latest local result (2026-12-18): **99 tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/`).
+Latest local result (2026-12-18, `0.2.0-alpha.1`): **134 tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/`). Earlier alpha.2 baseline was 99 tests.
 
 Coverage map:
 
@@ -56,6 +57,13 @@ Coverage map:
 | `HostBenchmarkTest` | Host JVM encode/decode/draft/history/layout/PDF writer/crypto budgets |
 | `DecoderRobustnessTest` | 600 random byte inputs and 600 mutated valid payloads are rejected with typed exceptions; PLPA structure validation |
 | `CorpusValidityTest` | Committed synthetic corpus parsed with Apache PDFBox 3: page counts, outline/links in multipage fixture, malformed/empty/truncated fixtures rejected or unreadable |
+| `PageRenderPolicyTest` | Quantization/aspect/budget limits, preview sizing, sticky tile-grid/bucket ladder, render-key completeness (generation/clip/size/rotation), LOD resolution fallback order, bucket/preview bounds |
+| `LargeDocumentLayoutTest` | 1,000-page continuous visible-page binary search vs brute force, gap/pageAt edge, RTL paged visiblePages/pageAt, quality-tile coverage across zoom and viewer rotation, tile grid full coverage |
+| `ViewportMathTest` | Anchored zoom preserves page point across modes/rotations/RTL/zoom levels (where scroll unclamped), screen↔document round-trips at 0.25×–8×, zoomed paged snap preservation, rotated canvas transform equivalence |
+| `PdfPageDisplayTransformTest` | PDF user-space ↔ top-left display transform for crop-box offsets and all quarter turns, corner mapping, rect normalization, PDFium RectF field normalization/fallback |
+| `ToolStylePolicyTest` | Every tool range/control, primary size application/clamping, independent per-tool styles across switching/re-entry, last-tool restoration, polygon clearing, colour favorites/recents, selection control policy |
+| `AnnotationRegressionTest` | Edge-touching translation no jump/crash, group shared clamp, closed-shape interior/closing-edge hit test, 4×90° stroke round-trip, drift-free pivot rotation, highlight rotation storage/hit test |
+| `AnnotationRecoveryTest` | DB-authoritative draft merge (newer DB kept, newer draft edit wins, draft-only added, preview filtered, foreign doc ignored, idempotent), draft encode document-id limit |
 
 Defects caught and fixed during development (examples):
 
