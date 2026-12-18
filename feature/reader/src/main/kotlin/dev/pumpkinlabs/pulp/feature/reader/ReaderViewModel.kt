@@ -1,0 +1,1509 @@
+package dev.pumpkinlabs.pulp.feature.reader
+
+import android.app.Application
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDocument
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraft
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationGeometry
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationMutation
+import dev.pumpkinlabs.pulp.core.common.model.Annotation
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationMode
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationPresets
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationStyle
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
+import dev.pumpkinlabs.pulp.core.common.model.AppPreferences
+import dev.pumpkinlabs.pulp.core.common.model.Bookmark
+import dev.pumpkinlabs.pulp.core.common.model.BookmarkKind
+import dev.pumpkinlabs.pulp.core.common.model.BrushKind
+import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
+import dev.pumpkinlabs.pulp.core.common.model.Flashcard
+import dev.pumpkinlabs.pulp.core.common.model.OcrPageText
+import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
+import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
+import dev.pumpkinlabs.pulp.core.common.model.PageBox
+import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
+import dev.pumpkinlabs.pulp.core.common.model.PdfLinkInfo
+import dev.pumpkinlabs.pulp.core.common.model.PdfSearchHit
+import dev.pumpkinlabs.pulp.core.common.model.ReaderPreferences
+import dev.pumpkinlabs.pulp.core.common.model.StudyNote
+import dev.pumpkinlabs.pulp.core.common.model.TextSelection
+import dev.pumpkinlabs.pulp.core.common.model.Tool
+import dev.pumpkinlabs.pulp.core.data.PulpGraph
+import dev.pumpkinlabs.pulp.core.pdf.editor.ExportOutcome
+import dev.pumpkinlabs.pulp.core.pdf.editor.PdfEditException
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfOpenException
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
+import dev.pumpkinlabs.pulp.core.ui.components.PersistenceUiState
+import dev.pumpkinlabs.pulp.feature.reader.view.AnnotationOverlayView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+enum class ReaderLoadState { LOADING, PASSWORD_REQUIRED, INVALID_PASSWORD, ERROR, READY }
+
+data class SearchUiState(
+    val query: String = "",
+    val results: List<PdfSearchHit> = emptyList(),
+    val searching: Boolean = false,
+    val searched: Boolean = false,
+    val progressPages: Int = 0,
+    val totalPages: Int = 0,
+)
+
+sealed interface AnnotationDialogRequest {
+    data class Sticky(val existing: Annotation?, val pageIndex: Int, val pageX: Float, val pageY: Float, val pageW: Float, val pageH: Float, val initialText: String) : AnnotationDialogRequest
+    data class TextBox(val existing: Annotation?, val bounds: PageBox, val pageIndex: Int, val pageW: Float, val pageH: Float, val initialText: String) : AnnotationDialogRequest
+    data class Stamp(val pageIndex: Int, val pageX: Float, val pageY: Float, val pageW: Float, val pageH: Float) : AnnotationDialogRequest
+}
+
+sealed interface ReaderEvent {
+    data class Notify(val message: String) : ReaderEvent
+    data class JumpToPage(val pageIndex: Int) : ReaderEvent
+    data class ConfirmExternalLink(val uri: String) : ReaderEvent
+    data class ExportFinished(val outcome: ExportOutcome) : ReaderEvent
+    data class ExportFailed(val message: String) : ReaderEvent
+}
+
+data class ReaderUiState(
+    val loadState: ReaderLoadState = ReaderLoadState.LOADING,
+    val document: DocumentSummary? = null,
+    val pageCount: Int = 0,
+    val errorMessage: String? = null,
+    val saveState: PersistenceUiState = PersistenceUiState.IDLE,
+    val saveError: String? = null,
+    val recoveredDraft: Boolean = false,
+    val corruptAnnotationIds: List<String> = emptyList(),
+    val currentPage: Int = 0,
+    val currentFraction: Float = 0f,
+    val progress: Float = 0f,
+    val zoomPercent: Int = 100,
+    val mode: AnnotationMode = AnnotationMode.READING,
+    val activeTool: Tool? = null,
+    val activeStyle: AnnotationStyle = AnnotationPresets.defaultStyle(Tool.BALLPOINT),
+    val textSelectEnabled: Boolean = false,
+    val selectedIds: Set<String> = emptySet(),
+    val clipboardCount: Int = 0,
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val polygonActive: Boolean = false,
+    val outline: List<OutlineNode> = emptyList(),
+    val bookmarks: List<Bookmark> = emptyList(),
+    val notes: List<StudyNote> = emptyList(),
+    val highlights: List<AnnotationSummary> = emptyList(),
+    val flashcards: List<Flashcard> = emptyList(),
+    val ocrPages: List<OcrPageText> = emptyList(),
+    val textSelection: TextSelection? = null,
+    val search: SearchUiState = SearchUiState(),
+    val linksByPage: Map<Int, List<PdfLinkInfo>> = emptyMap(),
+    val preferences: AppPreferences = AppPreferences(),
+    val recentColors: List<Long> = emptyList(),
+    val favoriteColors: List<Long> = AnnotationPresets.favoriteColors,
+    val dialogRequest: AnnotationDialogRequest? = null,
+    val exporting: Boolean = false,
+    val ttsSpeaking: Boolean = false,
+    val ttsRate: Float = 1f,
+)
+
+class ReaderViewModel(
+    application: Application,
+    private val documentId: String,
+) : AndroidViewModel(application), AnnotationOverlayView.Listener {
+
+    private val graph = PulpGraph.get(application)
+    private val _state = MutableStateFlow(ReaderUiState())
+    val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+
+    private val _events = MutableSharedFlow<ReaderEvent>(extraBufferCapacity = 16)
+    val events: SharedFlow<ReaderEvent> = _events.asSharedFlow()
+
+    private val _annotationsVersion = MutableStateFlow(0L)
+    val annotationsVersion: StateFlow<Long> = _annotationsVersion.asStateFlow()
+
+    private val _annotations = MutableStateFlow<List<Annotation>>(emptyList())
+    val annotations: StateFlow<List<Annotation>> = _annotations.asStateFlow()
+
+    private val _session = MutableStateFlow<PdfSession?>(null)
+    val sessionFlow: StateFlow<PdfSession?> = _session.asStateFlow()
+
+    private var session: PdfSession? = null
+    private var sessionPassword: String? = null
+    private var document: AnnotationDocument? = null
+    private var pageSizes: List<PageSizePt> = emptyList()
+    private var corruptIds: List<String> = emptyList()
+
+    @Volatile
+    private var latestSnapshot: List<Annotation> = emptyList()
+
+    @Volatile
+    private var activePreview: Annotation? = null
+
+    @Volatile
+    private var draftDirty: Boolean = false
+    private var prefsInitialized = false
+    private var toolStyles: Map<String, AnnotationStyle> = emptyMap()
+    private var recentColors: List<Long> = emptyList()
+    private var favoriteColors: List<Long> = AnnotationPresets.favoriteColors
+    private var clipboard: List<Annotation> = emptyList()
+    private var stylePersistJob: Job? = null
+    private var loadJob: Job? = null
+    private var searchJob: Job? = null
+    private var progressSaveJob: Job? = null
+    private var linksJob: Job? = null
+    private val loadedLinkPages = HashSet<Int>()
+    private val linkJobs = HashMap<Int, Job>()
+
+    // Durable persistence queue (owned by a scope that is not cancelled with viewModelScope).
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queueLock = Any()
+    private val pendingQueue = ArrayDeque<AnnotationMutation>()
+    private var pendingCount = 0
+    private var needsResync = false
+    private var consumerStopped = false
+    private val queueSignal = Channel<Unit>(Channel.CONFLATED)
+    private val persistenceMutex = Mutex()
+
+    // Study session
+    private var studySessionId: String? = null
+    private var studyStartedAt: Long = 0L
+    private var pagesVisited = HashSet<Int>()
+
+    // Text to speech
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    init {
+        startPersistenceConsumer()
+        observeStudyData()
+        observeSettings()
+        startDraftLoop()
+        startStudyLoop()
+        initTts()
+        loadDocument(null)
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Loading
+    // ---------------------------------------------------------------------------------------
+
+    fun loadDocument(password: String?) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.update { it.copy(loadState = ReaderLoadState.LOADING, errorMessage = null) }
+            try {
+                val doc = graph.documents.getDocument(documentId) ?: error("Document not found")
+                val opened = graph.documents.openSession(documentId, password)
+                try {
+                    val sizes = opened.pageSizesPt
+                    val loaded = graph.annotationStore.loadAll(documentId)
+                    var initial = loaded.annotations
+                    var recovered = false
+                    try {
+                        val draft = graph.draftStore.load(documentId)
+                        if (draft != null) {
+                            initial = draft.annotations.filter { it.id != PREVIEW_ID }
+                            recovered = true
+                            draftDirty = true
+                        }
+                    } catch (e: Exception) {
+                        runCatching { graph.draftStore.delete(documentId) }
+                    }
+                    val newDoc = AnnotationDocument(initial)
+                    val old = session
+                    session = opened
+                    _session.value = opened
+                    sessionPassword = password
+                    document = newDoc
+                    pageSizes = sizes
+                    corruptIds = loaded.corruptIds
+                    publishSnapshot(initial, queue = false)
+                    _state.update {
+                        it.copy(
+                            loadState = ReaderLoadState.READY,
+                            document = doc,
+                            pageCount = opened.pageCount,
+                            currentPage = doc.lastPage.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0)),
+                            currentFraction = doc.lastPageFraction.coerceIn(0f, 1f),
+                            progress = doc.readingProgress,
+                            saveState = if (recovered) PersistenceUiState.RECOVERED else PersistenceUiState.IDLE,
+                            saveError = null,
+                            recoveredDraft = recovered,
+                            corruptAnnotationIds = loaded.corruptIds,
+                            mode = AnnotationMode.READING,
+                            activeTool = null,
+                            textSelectEnabled = false,
+                            selectedIds = emptySet(),
+                            textSelection = null,
+                            outline = emptyList(),
+                            search = SearchUiState(),
+                            linksByPage = emptyMap(),
+                        )
+                    }
+                    runCatching { old?.close() }
+                    loadedLinkPages.clear()
+                    linkJobs.values.forEach { it.cancel() }
+                    linkJobs.clear()
+                    if (recovered) {
+                        _events.emit(ReaderEvent.Notify("Recovered unsaved edits from a previous session"))
+                        val diff = graph.annotationStore.diffSnapshot(documentId, initial)
+                        enqueueMutation(diff)
+                    }
+                    if (loaded.corruptIds.isNotEmpty() && !recovered) {
+                        _events.emit(ReaderEvent.Notify("${loaded.corruptIds.size} annotation(s) could not be loaded and were left untouched"))
+                    }
+                    startStudySession()
+                    ensureLinks(_state.value.currentPage)
+                    launchOutlineLoad(opened)
+                } catch (e: Exception) {
+                    runCatching { opened.close() }
+                    throw e
+                }
+            } catch (e: PdfOpenException) {
+                val st = when (e.kind) {
+                    OpenErrorKind.PASSWORD_REQUIRED -> ReaderLoadState.PASSWORD_REQUIRED
+                    OpenErrorKind.INVALID_PASSWORD -> ReaderLoadState.INVALID_PASSWORD
+                    else -> ReaderLoadState.ERROR
+                }
+                _state.update { it.copy(loadState = st, errorMessage = e.message) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(loadState = ReaderLoadState.ERROR, errorMessage = e.message ?: "This document could not be opened") }
+            }
+        }
+    }
+
+    private fun launchOutlineLoad(opened: PdfSession) {
+        viewModelScope.launch {
+            val outline = runCatching { opened.outline() }.getOrDefault(emptyList())
+            if (session === opened) _state.update { it.copy(outline = outline) }
+        }
+    }
+
+    fun submitPassword(password: String) {
+        loadDocument(password)
+    }
+
+    fun getPageSizes(): List<PageSizePt> = pageSizes
+
+    fun deleteAnnotationId(id: String) {
+        val doc = document ?: return
+        val a = doc.get(id) ?: return
+        if (a.locked) return
+        val mutation = doc.remove(listOf(id)) ?: return
+        _state.update { it.copy(selectedIds = it.selectedIds - id) }
+        publishAndEnqueue(mutation)
+    }
+
+    fun deleteTextSelectionNote() = Unit
+
+    fun closeDocument() {
+        viewModelScope.launch {
+            session?.close()
+            session = null
+            _state.update { it.copy(loadState = ReaderLoadState.LOADING) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Settings & tool styles
+    // ---------------------------------------------------------------------------------------
+
+    private fun observeSettings() {
+        viewModelScope.launch {
+            graph.settings.preferences.collect { prefs ->
+                if (!prefsInitialized) {
+                    prefsInitialized = true
+                    toolStyles = prefs.toolStyles
+                    recentColors = prefs.recentColors
+                    favoriteColors = prefs.favoriteColors.ifEmpty { AnnotationPresets.favoriteColors }
+                }
+                _state.update { s ->
+                    val current = s.activeTool ?: Tool.BALLPOINT
+                    s.copy(
+                        preferences = prefs,
+                        recentColors = recentColors,
+                        favoriteColors = favoriteColors,
+                        activeStyle = resolveStyle(current, prefs.reader),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun resolveStyle(tool: Tool, reader: ReaderPreferences): AnnotationStyle {
+        val base = toolStyles[tool.name] ?: AnnotationPresets.defaultStyle(tool).let {
+            it.copy(
+                smoothing = if (tool.isDrawingStroke) reader.smoothing else it.smoothing,
+                pressureEnabled = it.pressureEnabled && reader.pressureSensitivity,
+            )
+        }
+        return base.normalized()
+    }
+
+    private fun observeStudyData() {
+        viewModelScope.launch {
+            graph.study.observeBookmarks(documentId).collect { b -> _state.update { it.copy(bookmarks = b) } }
+        }
+        viewModelScope.launch {
+            graph.study.observeNotes(documentId).collect { n -> _state.update { it.copy(notes = n) } }
+        }
+        viewModelScope.launch {
+            graph.study.observeFlashcards(documentId).collect { c -> _state.update { it.copy(flashcards = c) } }
+        }
+        viewModelScope.launch {
+            graph.study.observeOcrPages(documentId).collect { o -> _state.update { it.copy(ocrPages = o) } }
+        }
+        viewModelScope.launch {
+            graph.annotationStore.observeSummaries(documentId).collect { list ->
+                _state.update { it.copy(highlights = list.filter { s -> s.type == AnnotationType.HIGHLIGHT_TEXT || s.type == AnnotationType.HIGHLIGHT_FREEFORM }) }
+            }
+        }
+    }
+
+    fun updateReaderPreferences(transform: (ReaderPreferences) -> ReaderPreferences) {
+        viewModelScope.launch {
+            graph.settings.update { it.copy(reader = transform(it.reader)) }
+        }
+    }
+
+    fun updateActiveStyle(transform: (AnnotationStyle) -> AnnotationStyle) {
+        val tool = _state.value.activeTool ?: Tool.BALLPOINT
+        val current = _state.value.activeStyle
+        val updated = transform(current).normalized()
+        toolStyles = toolStyles + (tool.name to updated)
+        _state.update { it.copy(activeStyle = updated) }
+        markStyleDirty(tool.name, updated)
+    }
+
+    fun setActiveColor(colorArgb: Long) {
+        recentColors = (listOf(colorArgb) + recentColors.filter { it != colorArgb }).take(12)
+        _state.update { it.copy(recentColors = recentColors) }
+        updateActiveStyle { it.copy(colorArgb = colorArgb) }
+        persistStylesDebounced(immediateColors = true)
+    }
+
+    fun toggleFavoriteColor(colorArgb: Long) {
+        favoriteColors = if (colorArgb in favoriteColors) favoriteColors - colorArgb else favoriteColors + colorArgb
+        _state.update { it.copy(favoriteColors = favoriteColors) }
+        persistStylesDebounced()
+    }
+
+    private fun markStyleDirty(toolName: String, style: AnnotationStyle) {
+        persistStylesDebounced()
+    }
+
+    private fun persistStylesDebounced(immediateColors: Boolean = false) {
+        stylePersistJob?.cancel()
+        stylePersistJob = viewModelScope.launch {
+            delay(if (immediateColors) 250 else 550)
+            graph.settings.update { prefs ->
+                prefs.copy(toolStyles = toolStyles, recentColors = recentColors, favoriteColors = favoriteColors)
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Mode, tools and selection
+    // ---------------------------------------------------------------------------------------
+
+    fun setReadingMode() {
+        _state.update { it.copy(mode = AnnotationMode.READING, activeTool = null, textSelectEnabled = false, selectedIds = emptySet(), textSelection = null, polygonActive = false) }
+    }
+
+    fun selectTool(tool: Tool) {
+        val reader = _state.value.preferences.reader
+        val style = resolveStyle(tool, reader)
+        _state.update {
+            it.copy(
+                mode = AnnotationMode.DRAWING,
+                activeTool = tool,
+                activeStyle = style,
+                textSelectEnabled = false,
+                selectedIds = emptySet(),
+                textSelection = null,
+            )
+        }
+    }
+
+    fun enterDrawingMode() {
+        val last = _state.value.activeTool?.takeIf { it != Tool.HIGHLIGHTER_TEXT } ?: Tool.BALLPOINT
+        selectTool(last)
+    }
+
+    fun enterSelectionMode() {
+        _state.update { it.copy(mode = AnnotationMode.SELECTION, activeTool = null, textSelectEnabled = false, textSelection = null) }
+    }
+
+    fun enterPresentationMode() {
+        _state.update { it.copy(mode = AnnotationMode.PRESENTATION, activeTool = null, textSelectEnabled = false, selectedIds = emptySet(), textSelection = null) }
+    }
+
+    fun toggleTextSelection() {
+        _state.update { s ->
+            if (s.mode != AnnotationMode.READING) {
+                s.copy(mode = AnnotationMode.READING, activeTool = null, textSelectEnabled = true, selectedIds = emptySet())
+            } else {
+                s.copy(textSelectEnabled = !s.textSelectEnabled, textSelection = null)
+            }
+        }
+    }
+
+    override fun onSelectionChanged(ids: Set<String>) {
+        val doc = document ?: return
+        val existing = ids.filter { doc.get(it) != null }.toSet()
+        _state.update { it.copy(selectedIds = existing) }
+    }
+
+    fun clearSelection() = _state.update { it.copy(selectedIds = emptySet()) }
+
+    private fun selectedAnnotations(): List<Annotation> {
+        val doc = document ?: return emptyList()
+        return _state.value.selectedIds.mapNotNull { doc.get(it) }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // AnnotationOverlayView.Listener callbacks
+    // ---------------------------------------------------------------------------------------
+
+    override fun onAnnotationAdded(annotation: Annotation) {
+        val doc = document ?: return
+        val now = System.currentTimeMillis()
+        var added = annotation.copy(
+            zIndex = doc.nextZIndex(),
+            createdAt = if (annotation.createdAt > 0) annotation.createdAt else now,
+            updatedAt = now,
+        )
+        val mutation = doc.add(listOf(added)) ?: return
+        publishAndEnqueue(mutation)
+        _state.update { it.copy(selectedIds = emptySet()) }
+    }
+
+    override fun onAnnotationsUpdated(annotations: List<Annotation>) {
+        val doc = document ?: return
+        val now = System.currentTimeMillis()
+        val updated = annotations.map { it.copy(updatedAt = now) }
+        val mutation = doc.replace(updated) ?: return
+        publishAndEnqueue(mutation)
+    }
+
+    override fun onEraseAt(pageIndex: Int, pageX: Float, pageY: Float, radiusPt: Float, pixelEraser: Boolean) {
+        val doc = document ?: return
+        val pageAnns = doc.page(pageIndex)
+        if (pageAnns.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val candidates = pageAnns.filter { !it.locked && AnnotationGeometry.hitTest(it, pageX, pageY, tolerance = if (pixelEraser) radiusPt * 0.35f else radiusPt) }
+        if (candidates.isEmpty()) return
+        val removed = LinkedHashSet<String>()
+        val upserted = ArrayList<Annotation>()
+        if (!pixelEraser) {
+            val top = candidates.maxByOrNull { it.zIndex } ?: return
+            removed.add(top.id)
+        } else {
+            for (a in candidates) {
+                val result = AnnotationGeometry.erasePixel(a, pageX, pageY, radiusPt)
+                if (result.size == 1 && result[0].id == a.id) continue
+                removed.add(a.id)
+                for (fragment in result) {
+                    val sameId = fragment.id == a.id
+                    val newId = if (sameId) a.id else UUID.randomUUID().toString()
+                    upserted.add(fragment.copy(id = newId, updatedAt = now))
+                }
+            }
+        }
+        if (removed.isEmpty() && upserted.isEmpty()) return
+        val mutation = doc.applyChange(removed, upserted) ?: return
+        publishAndEnqueue(mutation)
+        val ids = removed - upserted.map { it.id }.toSet()
+        _state.update { if (it.selectedIds.any { id -> id in ids }) it.copy(selectedIds = it.selectedIds - ids) else it }
+    }
+
+    override fun onStickyNoteRequested(existing: Annotation?, pageIndex: Int, pageX: Float, pageY: Float, pageWidth: Float, pageHeight: Float) {
+        _state.update {
+            it.copy(
+                dialogRequest = AnnotationDialogRequest.Sticky(
+                    existing = existing, pageIndex = pageIndex, pageX = pageX, pageY = pageY,
+                    pageW = pageWidth, pageH = pageHeight, initialText = existing?.text.orEmpty(),
+                ),
+            )
+        }
+    }
+
+    override fun onTextBoxRequested(existing: Annotation?, bounds: PageBox, pageIndex: Int, pageWidth: Float, pageHeight: Float) {
+        _state.update {
+            it.copy(
+                dialogRequest = AnnotationDialogRequest.TextBox(
+                    existing = existing, bounds = bounds, pageIndex = pageIndex, pageW = pageWidth, pageH = pageHeight,
+                    initialText = existing?.text.orEmpty(),
+                ),
+            )
+        }
+    }
+
+    override fun onStampRequested(pageIndex: Int, pageX: Float, pageY: Float, pageWidth: Float, pageHeight: Float) {
+        _state.update { it.copy(dialogRequest = AnnotationDialogRequest.Stamp(pageIndex, pageX, pageY, pageWidth, pageHeight)) }
+    }
+
+    override fun onTextRangeRequested(pageIndex: Int, startX: Float, startY: Float, endX: Float, endY: Float) {
+        val currentSession = session ?: return
+        viewModelScope.launch {
+            val selection = computeTextSelection(currentSession, pageIndex, startX, startY, endX, endY)
+            if (selection == null || selection.text.isBlank()) {
+                _state.update { it.copy(textSelection = null) }
+                return@launch
+            }
+            val s = _state.value
+            if (s.mode == AnnotationMode.DRAWING && s.activeTool == Tool.HIGHLIGHTER_TEXT) {
+                addTextHighlight(selection, s.activeStyle.copy(brush = BrushKind.HIGHLIGHTER, taper = false))
+                _state.update { it.copy(textSelection = null) }
+            } else {
+                _state.update { it.copy(textSelection = selection) }
+            }
+        }
+    }
+
+    private suspend fun computeTextSelection(currentSession: PdfSession, pageIndex: Int, startX: Float, startY: Float, endX: Float, endY: Float): TextSelection? {
+        val startChar = currentSession.charIndexAt(pageIndex, startX, startY, 9f) ?: return null
+        val endCharRaw = currentSession.charIndexAt(pageIndex, endX, endY, 9f) ?: startChar
+        val tapLike = hypot(startX - endX, startY - endY) < 2.5f && startChar == endCharRaw
+        val start: Int
+        val end: Int
+        if (tapLike) {
+            // Expand a single tap to the surrounding word using the embedded text.
+            val fullText = currentSession.extractText(pageIndex)
+            if (startChar !in fullText.indices) return null
+            var s = startChar
+            var e = startChar
+            if (fullText[s].isWhitespace()) return null
+            while (s > 0 && !fullText[s - 1].isWhitespace()) s--
+            while (e + 1 < fullText.length && !fullText[e + 1].isWhitespace()) e++
+            start = s
+            end = e
+        } else {
+            start = minOf(startChar, endCharRaw)
+            end = maxOf(startChar, endCharRaw)
+        }
+        return currentSession.textSelection(pageIndex, start, end)
+    }
+
+    override fun onActiveStrokeChanged(preview: Annotation?) {
+        activePreview = preview
+        draftDirty = true
+    }
+
+    override fun onPolygonActiveChanged(active: Boolean) {
+        _state.update { it.copy(polygonActive = active) }
+    }
+
+    override fun onInteractionStarted() = Unit
+
+    fun dismissDialogRequest() = _state.update { it.copy(dialogRequest = null) }
+
+    fun confirmStickyDialog(text: String) {
+        val request = _state.value.dialogRequest as? AnnotationDialogRequest.Sticky ?: return
+        val clean = text.trim().take(4000)
+        _state.update { it.copy(dialogRequest = null) }
+        if (clean.isEmpty()) return
+        val doc = document ?: return
+        val existing = request.existing
+        if (existing != null) {
+            val updated = existing.copy(text = clean, updatedAt = System.currentTimeMillis())
+            doc.replace(listOf(updated))?.let { publishAndEnqueue(it) }
+        } else {
+            val w = minOf(130f, request.pageW - 4f)
+            val h = minOf(104f, request.pageH - 4f)
+            val left = request.pageX.coerceIn(0f, (request.pageW - w).coerceAtLeast(0f))
+            val top = request.pageY.coerceIn(0f, (request.pageH - h).coerceAtLeast(0f))
+            val style = (_state.value.activeStyle).copy(brush = BrushKind.TEXT, fontSizePt = 11f, alpha = 1f)
+            val now = System.currentTimeMillis()
+            val a = Annotation(
+                id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = request.pageIndex,
+                type = AnnotationType.STICKY_NOTE, style = style,
+                points = listOf(StrokePointFactory.of(left, top), StrokePointFactory.of(left + w, top + h)),
+                text = clean, pageWidthPt = request.pageW, pageHeightPt = request.pageH,
+                zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+            )
+            doc.add(listOf(a))?.let { publishAndEnqueue(it) }
+        }
+    }
+
+    fun confirmTextBoxDialog(text: String) {
+        val request = _state.value.dialogRequest as? AnnotationDialogRequest.TextBox ?: return
+        val clean = text.trim().take(20_000)
+        _state.update { it.copy(dialogRequest = null) }
+        if (clean.isEmpty()) return
+        val doc = document ?: return
+        val existing = request.existing
+        val now = System.currentTimeMillis()
+        if (existing != null) {
+            doc.replace(listOf(existing.copy(text = clean, updatedAt = now)))?.let { publishAndEnqueue(it) }
+        } else {
+            val b = request.bounds.normalized()
+            val style = _state.value.activeStyle.copy(colorArgb = if (_state.value.activeStyle.brush == BrushKind.SHAPE) AnnotationPresets.defaultStyle(Tool.TEXT_BOX).colorArgb else _state.value.activeStyle.colorArgb, brush = BrushKind.TEXT, fontSizePt = _state.value.activeStyle.fontSizePt.coerceAtLeast(11f), taper = false, alpha = 1f)
+            // For inserted text boxes, use the text box preset colour unless a text tool is active.
+            val a = Annotation(
+                id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = request.pageIndex,
+                type = AnnotationType.TEXT_BOX, style = style,
+                points = listOf(StrokePointFactory.of(b.left, b.top), StrokePointFactory.of(b.right, b.bottom)),
+                text = clean, pageWidthPt = request.pageW, pageHeightPt = request.pageH,
+                zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+            )
+            doc.add(listOf(a))?.let { publishAndEnqueue(it) }
+        }
+    }
+
+    fun confirmStampDialog(text: String) {
+        val request = _state.value.dialogRequest as? AnnotationDialogRequest.Stamp ?: return
+        val clean = text.trim().take(80)
+        _state.update { it.copy(dialogRequest = null) }
+        if (clean.isEmpty()) return
+        val doc = document ?: return
+        val style = (toolStyles[Tool.STAMP.name] ?: AnnotationPresets.defaultStyle(Tool.STAMP)).copy(brush = BrushKind.SHAPE, fontSizePt = 14f, alpha = 0.9f)
+        val lines = maxOf(1, (clean.length + 15) / 16)
+        val textW = clean.length.coerceAtMost(20) * style.fontSizePt * 0.68f
+        val w = (textW + 36f).coerceIn(90f, request.pageW * 0.85f)
+        val h = (lines * style.fontSizePt * 1.45f + 24f).coerceIn(46f, request.pageH * 0.5f)
+        val left = (request.pageX - w / 2f).coerceIn(0f, (request.pageW - w).coerceAtLeast(0f))
+        val top = (request.pageY - h / 2f).coerceIn(0f, (request.pageH - h).coerceAtLeast(0f))
+        val now = System.currentTimeMillis()
+        val a = Annotation(
+            id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = request.pageIndex,
+            type = AnnotationType.STAMP, style = style,
+            points = listOf(StrokePointFactory.of(left, top), StrokePointFactory.of(left + w, top + h)),
+            text = clean, pageWidthPt = request.pageW, pageHeightPt = request.pageH,
+            zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+        )
+        doc.add(listOf(a))?.let { publishAndEnqueue(it) }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Editing operations
+    // ---------------------------------------------------------------------------------------
+
+    fun undo() {
+        val doc = document ?: return
+        val mutation = doc.undo() ?: return
+        publishAndEnqueue(mutation, pruneSelection = true)
+    }
+
+    fun redo() {
+        val doc = document ?: return
+        val mutation = doc.redo() ?: return
+        publishAndEnqueue(mutation, pruneSelection = true)
+    }
+
+    private fun publishAndEnqueue(mutation: AnnotationMutation, pruneSelection: Boolean = false) {
+        val doc = document ?: return
+        latestSnapshot = doc.all()
+        _annotations.value = latestSnapshot
+        _annotationsVersion.value = _annotationsVersion.value + 1
+        if (pruneSelection) {
+            val alive = latestSnapshot.map { it.id }.toSet()
+            _state.update { s ->
+                val next = s.selectedIds.filter { it in alive }.toSet()
+                s.copy(selectedIds = next, canUndo = doc.canUndo, canRedo = doc.canRedo)
+            }
+        } else {
+            _state.update { it.copy(canUndo = doc.canUndo, canRedo = doc.canRedo) }
+        }
+        activePreview = null
+        enqueueMutation(mutation)
+    }
+
+    private fun publishSnapshot(list: List<Annotation>, queue: Boolean) {
+        latestSnapshot = list
+        _annotations.value = list
+        _annotationsVersion.value = _annotationsVersion.value + 1
+        document?.let { d -> _state.update { it.copy(canUndo = d.canUndo, canRedo = d.canRedo) } }
+    }
+
+    fun deleteSelected() {
+        val doc = document ?: return
+        val targets = selectedAnnotations().filter { !it.locked }
+        if (targets.isEmpty()) return
+        val mutation = doc.remove(targets.map { it.id }) ?: return
+        _state.update { it.copy(selectedIds = emptySet()) }
+        publishAndEnqueue(mutation)
+    }
+
+    fun duplicateSelected() {
+        val doc = document ?: return
+        val targets = selectedAnnotations()
+        if (targets.isEmpty()) return
+        val now = System.currentTimeMillis()
+        var z = doc.nextZIndex()
+        val copies = targets.mapIndexed { index, a ->
+            val offset = 10f * (index + 1).coerceAtMost(4)
+            val base = AnnotationGeometry.translate(a, offset, offset)
+            base.copy(id = UUID.randomUUID().toString(), zIndex = z++, locked = false, groupId = null, createdAt = now, updatedAt = now)
+        }
+        val mutation = doc.add(copies) ?: return
+        _state.update { it.copy(selectedIds = copies.map { c -> c.id }.toSet(), mode = AnnotationMode.SELECTION) }
+        publishAndEnqueue(mutation)
+        _events.tryEmit(ReaderEvent.Notify("Duplicated"))
+    }
+
+    fun copySelected() {
+        val targets = selectedAnnotations()
+        if (targets.isEmpty()) return
+        clipboard = targets.map { AnnotationDocument.cloneForClipboard(it) }
+        _state.update { it.copy(clipboardCount = clipboard.size) }
+        _events.tryEmit(ReaderEvent.Notify("Copied"))
+    }
+
+    fun pasteClipboard() {
+        val doc = document ?: return
+        if (clipboard.isEmpty()) return
+        val targetPage = _state.value.currentPage.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0))
+        val size = pageSizes.getOrNull(targetPage) ?: return
+        val now = System.currentTimeMillis()
+        var z = doc.nextZIndex()
+        val pasted = clipboard.map { clip ->
+            val pageFixed = clip.copy(id = UUID.randomUUID().toString(), pageIndex = targetPage, pageWidthPt = size.width, pageHeightPt = size.height, locked = false, groupId = null, zIndex = z++, createdAt = now, updatedAt = now)
+            // Preserve relative position if the page is the same size, and clamp into the page.
+            AnnotationGeometry.translate(pageFixed, 12f, 12f)
+        }
+        val mutation = doc.add(pasted) ?: return
+        _state.update { it.copy(selectedIds = pasted.map { p -> p.id }.toSet(), mode = AnnotationMode.SELECTION) }
+        publishAndEnqueue(mutation)
+    }
+
+    fun toggleLockSelected() {
+        val doc = document ?: return
+        val targets = selectedAnnotations()
+        if (targets.isEmpty()) return
+        val lock = targets.any { !it.locked }
+        val updated = targets.map { it.copy(locked = lock, updatedAt = System.currentTimeMillis()) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun bringSelectionForward() {
+        val doc = document ?: return
+        val targets = selectedAnnotations()
+        if (targets.isEmpty()) return
+        var z = doc.nextZIndex()
+        val updated = targets.sortedBy { it.zIndex }.map { it.copy(zIndex = z++, updatedAt = System.currentTimeMillis()) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun sendSelectionBackward() {
+        val doc = document ?: return
+        val targets = selectedAnnotations()
+        if (targets.isEmpty()) return
+        val pageMin = targets.groupBy { it.pageIndex }.mapValues { (_, list) -> doc.page(list[0].pageIndex).minOfOrNull { it.zIndex } ?: 0 }
+        val updated = targets.sortedBy { it.zIndex }.mapIndexed { index, a ->
+            a.copy(zIndex = (pageMin[a.pageIndex] ?: 0) - targets.size + index, updatedAt = System.currentTimeMillis())
+        }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun groupSelected() {
+        val doc = document ?: return
+        val targets = selectedAnnotations()
+        if (targets.size < 2) return
+        val groupId = UUID.randomUUID().toString()
+        val updated = targets.map { it.copy(groupId = groupId, updatedAt = System.currentTimeMillis()) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun ungroupSelected() {
+        val doc = document ?: return
+        val targets = selectedAnnotations().filter { it.groupId != null }
+        if (targets.isEmpty()) return
+        val updated = targets.map { it.copy(groupId = null, updatedAt = System.currentTimeMillis()) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun rotateSelection90() {
+        val doc = document ?: return
+        val targets = selectedAnnotations().filter { !it.locked }
+        if (targets.isEmpty()) return
+        val updated = targets.map { AnnotationGeometry.rotate(it, 90f).copy(updatedAt = System.currentTimeMillis()) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+    }
+
+    fun applyStyleToSelection(transform: (AnnotationStyle) -> AnnotationStyle) {
+        val doc = document ?: return
+        val targets = selectedAnnotations().filter { !it.locked }
+        if (targets.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val updated = targets.map { it.copy(style = transform(it.style).normalized(), updatedAt = now) }
+        doc.replace(updated)?.let { publishAndEnqueue(it) }
+        val selectedStyle = updated.firstOrNull()?.style
+        if (selectedStyle != null) {
+            _state.update { it.copy(activeStyle = selectedStyle) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Text selection actions
+    // ---------------------------------------------------------------------------------------
+
+    private fun addTextHighlight(selection: TextSelection, style: AnnotationStyle) {
+        val doc = document ?: return
+        val size = pageSizes.getOrNull(selection.pageIndex) ?: return
+        val rects = selection.rects.mapNotNull { r -> if (r.size == 4) PageBox(r[0], r[1], r[2], r[3]) else null }
+        if (rects.isEmpty()) {
+            _events.tryEmit(ReaderEvent.Notify("No selectable text bounds"))
+            return
+        }
+        val now = System.currentTimeMillis()
+        val annotation = Annotation(
+            id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = selection.pageIndex,
+            type = AnnotationType.HIGHLIGHT_TEXT,
+            style = style.copy(brush = BrushKind.HIGHLIGHTER, taper = false).normalized(),
+            rects = rects, text = selection.text, pageWidthPt = size.width, pageHeightPt = size.height,
+            zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+        )
+        doc.add(listOf(annotation))?.let { publishAndEnqueue(it) }
+        _events.tryEmit(ReaderEvent.Notify("Highlight saved"))
+    }
+
+    fun highlightTextSelection() {
+        val selection = _state.value.textSelection ?: return
+        val style = toolStyles[Tool.HIGHLIGHTER_TEXT.name] ?: AnnotationPresets.defaultStyle(Tool.HIGHLIGHTER_TEXT)
+        addTextHighlight(selection, style)
+        _state.update { it.copy(textSelection = null) }
+    }
+
+    fun clearTextSelection() = _state.update { it.copy(textSelection = null) }
+
+    fun saveNoteFromSelection(title: String, body: String, pageIndex: Int) {
+        viewModelScope.launch {
+            graph.study.saveNote(StudyNote(id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = pageIndex, title = title, body = body))
+            _state.update { it.copy(textSelection = null) }
+            _events.emit(ReaderEvent.Notify("Note saved"))
+        }
+    }
+
+    fun saveFlashcard(front: String, back: String, pageIndex: Int? = null, tags: List<String> = emptyList()) {
+        viewModelScope.launch {
+            if (front.isBlank()) return@launch
+            graph.study.saveFlashcard(Flashcard(id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = pageIndex, front = front, back = back, tags = tags))
+            _events.emit(ReaderEvent.Notify("Flashcard created"))
+        }
+    }
+
+    fun saveNote(note: StudyNote) {
+        viewModelScope.launch { graph.study.saveNote(note) }
+    }
+
+    fun deleteNote(id: String) {
+        viewModelScope.launch { graph.study.deleteNote(id) }
+    }
+
+    fun deleteFlashcard(id: String) {
+        viewModelScope.launch { graph.study.deleteFlashcard(id) }
+    }
+
+    fun copyTextSelection() {
+        val text = _state.value.textSelection?.text ?: return
+        val clipboardManager = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java)
+        clipboardManager?.setPrimaryClip(android.content.ClipData.newPlainText("Pulp selection", text))
+        _events.tryEmit(ReaderEvent.Notify("Text copied"))
+    }
+
+    fun speakTextSelection() {
+        val text = _state.value.textSelection?.text ?: return
+        speak(text)
+    }
+
+    fun stopSpeaking() {
+        tts?.stop()
+        _state.update { it.copy(ttsSpeaking = false) }
+    }
+
+    fun setTtsRate(rate: Float) {
+        _state.update { it.copy(ttsRate = rate.coerceIn(0.5f, 2f)) }
+    }
+
+    private fun initTts() {
+        try {
+            val engine = TextToSpeech(getApplication()) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    val prefs = _state.value.preferences
+                    val locale = if (prefs.languageTag == "fa") Locale("fa", "IR") else Locale.getDefault()
+                    val res = tts?.setLanguage(locale)
+                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts?.setLanguage(Locale.getDefault())
+                    }
+                }
+            }
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) { _state.update { it.copy(ttsSpeaking = true) } }
+                override fun onDone(utteranceId: String?) { _state.update { it.copy(ttsSpeaking = false) } }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) { _state.update { it.copy(ttsSpeaking = false) } }
+                override fun onError(utteranceId: String?, errorCode: Int) { _state.update { it.copy(ttsSpeaking = false) } }
+            })
+            tts = engine
+        } catch (_: Exception) {
+            tts = null
+        }
+    }
+
+    private fun speak(text: String) {
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            _events.tryEmit(ReaderEvent.Notify("Text-to-speech is not available on this device"))
+            return
+        }
+        engine.setSpeechRate(_state.value.ttsRate)
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pulp-${System.currentTimeMillis()}")
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Images & signatures
+    // ---------------------------------------------------------------------------------------
+
+    fun addImageFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try {
+                    val resolver = getApplication<Application>().contentResolver
+                    val bytes = resolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(64 * 1024)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            total += n
+                            if (total > 32 * 1024 * 1024) return@use null
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: return@withContext null
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2
+                    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@withContext null
+                    try {
+                        val out = java.io.ByteArrayOutputStream()
+                        val ok = if (bitmap.hasAlpha()) bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) else bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, out)
+                        if (!ok) return@withContext null
+                        Triple(out.toByteArray(), bitmap.width, bitmap.height)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } catch (e: Exception) {
+                    null
+                } catch (e: OutOfMemoryError) {
+                    null
+                }
+            }
+            if (result == null) {
+                _events.emit(ReaderEvent.Notify("Image could not be read"))
+                return@launch
+            }
+            val (bytes, pw, ph) = result
+            val doc = document ?: return@launch
+            val page = _state.value.currentPage.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0))
+            val size = pageSizes.getOrNull(page) ?: return@launch
+            val targetW = minOf(size.width * 0.45f, 220f)
+            val targetH = targetW * ph / pw
+            val clampedW = minOf(targetW, size.width - 8f)
+            val clampedH = minOf(targetH, size.height - 8f)
+            val left = (size.width - clampedW) / 2f
+            val top = (size.height - clampedH) / 2f
+            val now = System.currentTimeMillis()
+            val annotation = Annotation(
+                id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = page,
+                type = AnnotationType.IMAGE, imageBytes = bytes, imageMime = if (bytes.size >= 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) "image/png" else "image/jpeg",
+                points = listOf(StrokePointFactory.of(left, top), StrokePointFactory.of(left + clampedW, top + clampedH)),
+                pageWidthPt = size.width, pageHeightPt = size.height, zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+            )
+            doc.add(listOf(annotation))?.let { publishAndEnqueue(it) }
+            _state.update { it.copy(mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id)) }
+            _events.emit(ReaderEvent.Notify("Image added"))
+        }
+    }
+
+    fun addSignature(bytes: ByteArray, widthPx: Int, heightPx: Int) {
+        val doc = document ?: return
+        if (widthPx <= 0 || heightPx <= 0) return
+        val page = _state.value.currentPage.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0))
+        val size = pageSizes.getOrNull(page) ?: return
+        val targetW = minOf(size.width * 0.42f, 200f).coerceAtLeast(60f)
+        val targetH = targetW * heightPx / widthPx
+        val left = (size.width - targetW) / 2f
+        val top = ((size.height - targetH) * 0.72f).coerceAtLeast(4f)
+        val now = System.currentTimeMillis()
+        val annotation = Annotation(
+            id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = page,
+            type = AnnotationType.SIGNATURE, imageBytes = bytes, imageMime = "image/png",
+            points = listOf(StrokePointFactory.of(left, top), StrokePointFactory.of(left + targetW, top + targetH)),
+            pageWidthPt = size.width, pageHeightPt = size.height, zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
+        )
+        doc.add(listOf(annotation))?.let { publishAndEnqueue(it) }
+        _state.update { it.copy(mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id)) }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Navigation, search, links, outline, bookmarks
+    // ---------------------------------------------------------------------------------------
+
+    fun onViewportChanged(pageIndex: Int, fraction: Float, progress: Float) {
+        val s = _state.value
+        if (s.loadState != ReaderLoadState.READY) return
+        if (s.currentPage != pageIndex || kotlin.math.abs(s.currentFraction - fraction) > 0.005f || kotlin.math.abs(s.progress - progress) > 0.002f) {
+            _state.update { it.copy(currentPage = pageIndex, currentFraction = fraction, progress = progress) }
+        }
+        pagesVisited.add(pageIndex)
+        ensureLinks(pageIndex)
+        progressSaveJob?.cancel()
+        progressSaveJob = viewModelScope.launch {
+            delay(650)
+            graph.documents.saveProgress(documentId, pageIndex, fraction, progress)
+        }
+    }
+
+    fun onZoomChanged(zoom: Float) {
+        _state.update { it.copy(zoomPercent = (zoom * 100f).roundToInt()) }
+    }
+
+    fun onPageJumped(pageIndex: Int, fraction: Float = 0f) {
+        _state.update { it.copy(currentPage = pageIndex.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0)), currentFraction = fraction) }
+    }
+
+    private fun ensureLinks(pageIndex: Int) {
+        val current = session ?: return
+        if (pageIndex < 0 || pageIndex >= pageSizes.size) return
+        for (p in listOf(pageIndex, pageIndex - 1, pageIndex + 1)) {
+            if (p < 0 || p >= pageSizes.size) continue
+            if (p in loadedLinkPages || linkJobs[p]?.isActive == true) continue
+            linkJobs[p] = viewModelScope.launch {
+                val links = runCatching { current.links(p) }.getOrDefault(emptyList())
+                if (session === current) {
+                    loadedLinkPages.add(p)
+                    _state.update { st -> st.copy(linksByPage = st.linksByPage + (p to links)) }
+                }
+                linkJobs.remove(p)
+            }
+        }
+    }
+
+    fun onLinkActivated(link: PdfLinkInfo) {
+        val dest = link.destinationPage
+        if (dest != null && dest in 0 until _state.value.pageCount) {
+            _events.tryEmit(ReaderEvent.JumpToPage(dest))
+            return
+        }
+        val uri = link.uri?.trim().orEmpty()
+        if (uri.isEmpty()) return
+        val scheme = runCatching { Uri.parse(uri).scheme?.lowercase() }.getOrNull()
+        if (scheme !in setOf("http", "https", "mailto", "tel")) {
+            _events.tryEmit(ReaderEvent.Notify("Blocked unsupported link"))
+            return
+        }
+        _events.tryEmit(ReaderEvent.ConfirmExternalLink(uri))
+    }
+
+    fun openExternalLinkConfirmed(uri: String) {
+        val context = getApplication<Application>()
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            _events.tryEmit(ReaderEvent.Notify("No app can open this link"))
+        }
+    }
+
+    fun toggleBookmark(pageIndex: Int = _state.value.currentPage) {
+        viewModelScope.launch {
+            graph.study.toggleBookmark(documentId, pageIndex.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0)))
+        }
+    }
+
+    fun toggleImportantPage(pageIndex: Int = _state.value.currentPage) {
+        viewModelScope.launch {
+            graph.study.toggleBookmark(documentId, pageIndex.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0)), kind = BookmarkKind.IMPORTANT_PAGE)
+        }
+    }
+
+    fun removeBookmark(id: String) {
+        viewModelScope.launch { graph.study.removeBookmark(id) }
+    }
+
+    fun onSearchQueryChanged(query: String) {
+        _state.update { it.copy(search = it.search.copy(query = query)) }
+        searchJob?.cancel()
+        val q = query.trim()
+        if (q.isEmpty()) {
+            _state.update { it.copy(search = SearchUiState(query = query)) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            delay(420)
+            runSearch(q)
+        }
+    }
+
+    fun submitSearch() {
+        val q = _state.value.search.query.trim()
+        if (q.isEmpty()) return
+        searchJob?.cancel()
+        searchJob = viewModelScope.launch { runSearch(q) }
+    }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        _state.update { it.copy(search = SearchUiState()) }
+    }
+
+    private suspend fun runSearch(query: String) {
+        val current = session ?: return
+        val total = pageSizes.size
+        _state.update { it.copy(search = it.search.copy(query = query, searching = true, searched = false, results = emptyList(), progressPages = 0, totalPages = total)) }
+        val hits = ArrayList<PdfSearchHit>()
+        var pagesDone = 0
+        for (p in 0 until total) {
+            currentCoroutineContext().ensureActive()
+            if (session !== current) return
+            val pageHits = runCatching { current.searchPage(p, query, limit = 40) }.getOrDefault(emptyList())
+            if (pageHits.isNotEmpty()) {
+                hits.addAll(pageHits)
+                if (hits.size >= MAX_SEARCH_RESULTS) break
+            }
+            pagesDone = p + 1
+            if (p % 8 == 0) _state.update { it.copy(search = it.search.copy(progressPages = pagesDone)) }
+        }
+        if (pagesDone >= total && hits.size < MAX_SEARCH_RESULTS) {
+            val ocrHits = runCatching { graph.study.searchOcr(documentId, query, MAX_SEARCH_RESULTS - hits.size) }.getOrDefault(emptyList())
+            hits.addAll(ocrHits)
+        }
+        if (session === current) {
+            hits.sortWith(compareBy<PdfSearchHit> { it.pageIndex }.thenBy { it.startChar })
+            _state.update { it.copy(search = SearchUiState(query = query, results = hits.take(MAX_SEARCH_RESULTS), searching = false, searched = true, progressPages = pagesDone, totalPages = total)) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Persistence queue, drafts and history durability
+    // ---------------------------------------------------------------------------------------
+
+    private fun enqueueMutation(mutation: AnnotationMutation) {
+        draftDirty = true
+        synchronized(queueLock) {
+            pendingCount++
+            if (needsResync) {
+                // Already in full-snapshot mode; the next resync will include this change.
+            } else if (pendingQueue.size >= MAX_PENDING_QUEUE) {
+                pendingQueue.clear()
+                needsResync = true
+            } else {
+                pendingQueue.addLast(mutation)
+            }
+            _state.update { it.copy(saveState = PersistenceUiState.SAVING, saveError = null) }
+        }
+        queueSignal.trySend(Unit)
+    }
+
+    private data class QueueOp(val mutation: AnnotationMutation?, val snapshotWeight: Int)
+
+    private fun startPersistenceConsumer() {
+        persistenceScope.launch {
+            for (signal in queueSignal) {
+                while (true) {
+                    val op: QueueOp = synchronized(queueLock) {
+                        if (needsResync) {
+                            needsResync = false
+                            val weight = pendingCount.coerceAtLeast(1)
+                            QueueOp(null, weight)
+                        } else {
+                            val m = pendingQueue.removeFirstOrNull() ?: return@synchronized null
+                            QueueOp(m, 1)
+                        }
+                    } ?: break
+                    val ok = saveOpWithRetry(op)
+                    synchronized(queueLock) {
+                        if (ok) {
+                            pendingCount = (pendingCount - op.snapshotWeight).coerceAtLeast(0)
+                            if (pendingCount == 0 && pendingQueue.isEmpty() && !needsResync) {
+                                _state.update { it.copy(saveState = PersistenceUiState.SAVED, saveError = null) }
+                            }
+                        } else {
+                            needsResync = true
+                            _state.update { it.copy(saveState = PersistenceUiState.ERROR, saveError = "Could not save annotations. Tap the indicator to retry.") }
+                            break
+                        }
+                    }
+                    if (!ok) break
+                }
+            }
+        }
+    }
+
+    private suspend fun saveOpWithRetry(op: QueueOp): Boolean {
+        var lastError: Exception? = null
+        repeat(2) { attempt ->
+            try {
+                persistenceMutex.withLock {
+                    if (document == null) return false
+                    if (op.mutation == null) {
+                        val snapshot = latestSnapshot
+                        val diff = graph.annotationStore.diffSnapshot(documentId, snapshot)
+                        graph.annotationStore.saveMutation(documentId, diff)
+                    } else {
+                        graph.annotationStore.saveMutation(documentId, op.mutation)
+                    }
+                }
+                return true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt == 0) delay(350)
+            }
+        }
+        _state.update { it.copy(saveError = lastError?.message ?: "Storage error") }
+        return false
+    }
+
+    fun retrySave() {
+        synchronized(queueLock) {
+            needsResync = true
+            _state.update { it.copy(saveState = PersistenceUiState.SAVING, saveError = null) }
+        }
+        queueSignal.trySend(Unit)
+    }
+
+    private fun startDraftLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(1200)
+                if (draftDirty && document != null && session != null) {
+                    draftDirty = false
+                    val doc = document ?: continue
+                    val snapshot = doc.all()
+                    val preview = activePreview?.takeIf { it.id == PREVIEW_ID }
+                    val draft = AnnotationDraft(documentId, System.currentTimeMillis(), if (preview != null) snapshot + preview else snapshot)
+                    val ok = graph.draftStore.save(draft)
+                    if (!ok) draftDirty = true
+                }
+            }
+        }
+    }
+
+    private suspend fun awaitPending(maxMs: Long = 4000): Boolean {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < maxMs) {
+            val done = synchronized(queueLock) { pendingCount == 0 && !needsResync && pendingQueue.isEmpty() && !consumerStopped }
+            if (done) return true
+            delay(40)
+        }
+        return synchronized(queueLock) { pendingCount == 0 && !needsResync }
+    }
+
+    /** Flushes the pending annotation queue and writes a fresh draft checkpoint. Safe to call from onStop. */
+    suspend fun flushPending(timeoutMs: Long = 4000): Boolean {
+        val doc = document ?: return true
+        queueSignal.trySend(Unit)
+        draftDirty = true
+        val ok = withContext(Dispatchers.IO) { awaitPending(timeoutMs) }
+        if (ok) {
+            // Queue is on disk; delete the crash-recovery draft only on clean lifecycle flush.
+            runCatching { graph.draftStore.delete(documentId) }
+            draftDirty = false
+        } else {
+            val snapshot = doc.all()
+            val preview = activePreview
+            runCatching { graph.draftStore.save(AnnotationDraft(documentId, System.currentTimeMillis(), if (preview != null) snapshot + preview else snapshot)) }
+        }
+        return ok
+    }
+
+    fun dropCorruptAnnotations() {
+        val ids = corruptIds
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            graph.annotationStore.dropCorrupt(documentId, ids)
+            corruptIds = emptyList()
+            _state.update { it.copy(corruptAnnotationIds = emptyList()) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Study session tracking
+    // ---------------------------------------------------------------------------------------
+
+    private fun startStudySession() {
+        studySessionId?.let { old -> viewModelScope.launch { checkpointSession(old, active = false) } }
+        studyStartedAt = System.currentTimeMillis()
+        pagesVisited = hashSetOf(_state.value.currentPage)
+        viewModelScope.launch {
+            val id = graph.study.startStudySession(documentId, studyStartedAt)
+            studySessionId = id
+        }
+    }
+
+    private fun startStudyLoop() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(30_000)
+                val id = studySessionId ?: continue
+                checkpointSession(id, active = true)
+            }
+        }
+    }
+
+    private suspend fun checkpointSession(id: String, active: Boolean) {
+        withContext(Dispatchers.IO) {
+            runCatching { graph.study.checkpointStudySession(id, studyStartedAt, pagesVisited.size, active) }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Exports
+    // ---------------------------------------------------------------------------------------
+
+    fun exportFlattened(uri: Uri) {
+        runExport {
+            val doc = _state.value.document ?: error("Document not loaded")
+            val snapshot = latestSnapshot.groupBy { it.pageIndex }
+            graph.exports.exportFlattened(doc, snapshot, uri, sessionPassword)
+        }
+    }
+
+    fun exportText(uri: Uri) {
+        runExport {
+            val doc = _state.value.document ?: error("Document not loaded")
+            graph.exports.exportText(doc, uri, sessionPassword)
+        }
+    }
+
+    fun exportImagesZip(uri: Uri) {
+        runExport {
+            val doc = _state.value.document ?: error("Document not loaded")
+            graph.exports.exportImagesZip(doc, uri, sessionPassword)
+        }
+    }
+
+    fun exportSearchable(uri: Uri) {
+        runExport {
+            val doc = _state.value.document ?: error("Document not loaded")
+            val ocr = _state.value.ocrPages.associateBy { it.pageIndex }
+            if (ocr.isEmpty()) throw PdfEditException("OCR has not been run on this document yet")
+            graph.exports.exportSearchable(doc, ocr, uri, sessionPassword, latestSnapshot.groupBy { it.pageIndex })
+        }
+    }
+
+    fun exportProjectPackage(uri: Uri) {
+        runExport {
+            val history = graph.backup.writeManualBackupToUri(uri, null, false, note = "Project package exported from reader")
+            ExportOutcome(dev.pumpkinlabs.pulp.core.common.export.ExportKind.PULP_PROJECT, _state.value.pageCount, warnings = emptyList(), byteCount = history.sizeBytes)
+        }
+    }
+
+    private fun runExport(block: suspend () -> ExportOutcome) {
+        if (_state.value.exporting) return
+        viewModelScope.launch {
+            _state.update { it.copy(exporting = true) }
+            try {
+                withContext(Dispatchers.IO) { awaitPending(4000) }
+                val outcome = withContext(Dispatchers.IO) { block() }
+                _state.update { it.copy(exporting = false) }
+                _events.emit(ReaderEvent.ExportFinished(outcome))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(exporting = false) }
+                _events.emit(ReaderEvent.ExportFailed(e.message ?: "Export failed"))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------------------------------
+
+    override fun onCleared() {
+        super.onCleared()
+        searchJob?.cancel()
+        progressSaveJob?.cancel()
+        linkJobs.values.forEach { it.cancel() }
+        tts?.let { engine -> runCatching { engine.stop(); engine.shutdown() } }
+        tts = null
+        val docRef = document
+        val sess = session
+        val page = _state.value.currentPage
+        val fraction = _state.value.currentFraction
+        val progress = _state.value.progress
+        val draftWasDirty = draftDirty
+        runBlocking {
+            withTimeoutOrNull(4000) {
+                if (docRef != null) {
+                    if (draftWasDirty) {
+                        val snapshot = docRef.all()
+                        val preview = activePreview
+                        runCatching { graph.draftStore.save(AnnotationDraft(documentId, System.currentTimeMillis(), if (preview != null) snapshot + preview else snapshot)) }
+                    }
+                    queueSignal.trySend(Unit)
+                    val saved = withContext(Dispatchers.IO) { awaitPending(2500) }
+                    if (saved) {
+                        runCatching { graph.draftStore.delete(documentId) }
+                    }
+                    runCatching { graph.documents.saveProgress(documentId, page, fraction, progress) }
+                    studySessionId?.let { id -> runCatching { graph.study.checkpointStudySession(id, studyStartedAt, pagesVisited.size, active = false) } }
+                }
+            }
+        }
+        runCatching { sess?.close() }
+        persistenceScope.cancel()
+        session = null
+        _session.value = null
+        document = null
+    }
+
+    companion object {
+        private const val PREVIEW_ID = "__pulp_preview__"
+        private const val MAX_PENDING_QUEUE = 64
+        private const val MAX_SEARCH_RESULTS = 300
+
+        fun factory(application: Application, documentId: String): ViewModelProvider.Factory =
+            object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = ReaderViewModel(application, documentId) as T
+            }
+    }
+}
+
+/** Small factory helpers so the ViewModel does not need to repeat StrokePoint construction. */
+private object StrokePointFactory {
+    fun of(x: Float, y: Float) = dev.pumpkinlabs.pulp.core.common.model.StrokePoint(x, y)
+}

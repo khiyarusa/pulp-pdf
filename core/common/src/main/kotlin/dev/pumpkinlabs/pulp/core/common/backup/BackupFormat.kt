@@ -6,9 +6,13 @@ import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -210,6 +214,94 @@ object BackupCrypto {
             passphrase.fill('\u0000')
         }
     }
+
+    /**
+     * Streaming variant used for large backup packages. The output stream is closed and the GCM
+     * authentication tag is written when this function returns.
+     */
+    fun encryptStreaming(
+        plaintext: InputStream,
+        output: OutputStream,
+        passphrase: CharArray,
+        iterations: Int = DEFAULT_ITERATIONS,
+    ) {
+        if (passphrase.size < MIN_PASSPHRASE_LENGTH) {
+            passphrase.fill('\u0000')
+            throw BackupCryptoException("Passphrase must be at least $MIN_PASSPHRASE_LENGTH characters")
+        }
+        if (iterations !in 10_000..5_000_000) {
+            passphrase.fill('\u0000')
+            throw BackupCryptoException("Unreasonable KDF iteration count")
+        }
+        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val header = headerBytes(iterations, salt, iv)
+        try {
+            val key = deriveKey(passphrase, salt, iterations)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
+            cipher.updateAAD(header)
+            output.write(header)
+            CipherOutputStream(output, cipher).use { cipherOut ->
+                plaintext.copyTo(cipherOut, 64 * 1024)
+            }
+        } catch (e: Exception) {
+            throw BackupCryptoException("Unable to encrypt backup", e)
+        } finally {
+            passphrase.fill('\u0000')
+        }
+    }
+
+    /** Streaming decryption; writes unauthenticated bytes to [output] only for the caller to discard on failure. */
+    fun decryptStreaming(input: InputStream, output: OutputStream, passphrase: CharArray) {
+        try {
+            val data = DataInputStream(input)
+            val magic = data.readInt()
+            if (magic != MAGIC) throw BackupCryptoException("Not an encrypted Pulp backup")
+            val version = data.readInt()
+            if (version != VERSION) throw BackupCryptoException("Unsupported encrypted backup version $version")
+            val iterations = data.readInt()
+            if (iterations !in 10_000..5_000_000) throw BackupCryptoException("Unreasonable KDF iteration count")
+            val saltLen = data.readInt()
+            if (saltLen !in 8..64) throw BackupCryptoException("Invalid salt length")
+            val salt = ByteArray(saltLen).also { data.readFully(it) }
+            val ivLen = data.readInt()
+            if (ivLen != IV_BYTES) throw BackupCryptoException("Invalid IV length")
+            val iv = ByteArray(ivLen).also { data.readFully(it) }
+            val header = headerBytes(iterations, salt, iv)
+            val key = deriveKey(passphrase, salt, iterations)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, iv))
+            cipher.updateAAD(header)
+            val cipherInput = CipherInputStream(data, cipher)
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val n = cipherInput.read(buffer)
+                if (n < 0) break
+                output.write(buffer, 0, n)
+            }
+            output.flush()
+        } catch (e: BackupCryptoException) {
+            throw e
+        } catch (e: Exception) {
+            throw BackupCryptoException("Wrong passphrase or damaged backup", e)
+        } finally {
+            passphrase.fill('\u0000')
+        }
+    }
+
+    private fun headerBytes(iterations: Int, salt: ByteArray, iv: ByteArray): ByteArray =
+        ByteArrayOutputStream().also { bos ->
+            DataOutputStream(bos).use { out ->
+                out.writeInt(MAGIC)
+                out.writeInt(VERSION)
+                out.writeInt(iterations)
+                out.writeInt(salt.size)
+                out.write(salt)
+                out.writeInt(iv.size)
+                out.write(iv)
+            }
+        }.toByteArray()
 
     private fun deriveKey(passphrase: CharArray, salt: ByteArray, iterations: Int): ByteArray {
         val spec = PBEKeySpec(passphrase, salt, iterations, 256)

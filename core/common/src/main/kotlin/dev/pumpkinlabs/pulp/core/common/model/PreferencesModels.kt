@@ -42,6 +42,9 @@ data class AppPreferences(
     val dynamicColor: Boolean = false,
     val languageTag: String = "system", // system | en | fa
     val reader: ReaderPreferences = ReaderPreferences(),
+    val toolStyles: Map<String, AnnotationStyle> = emptyMap(),
+    val recentColors: List<Long> = emptyList(),
+    val favoriteColors: List<Long> = AnnotationPresets.favoriteColors,
     val backupFrequency: String = "off", // off | daily | weekly
     val backupFolderUri: String? = null,
     val backupEncrypt: Boolean = false,

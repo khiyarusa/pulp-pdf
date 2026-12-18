@@ -1,5 +1,8 @@
 package dev.pumpkinlabs.pulp.core.common.backup
 
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraft
+import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraftCodec
+import dev.pumpkinlabs.pulp.core.common.annotation.DraftCodecException
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +62,52 @@ class BackupFormatTest {
             fail("Expected failure")
         } catch (e: BackupCryptoException) {
             assertTrue(e.message!!.contains("too low"))
+        }
+    }
+
+    @Test
+    fun streamingEncryptionRoundTripsLargePayloadAndRejectsTampering() {
+        val data = ByteArray(300_000) { (it * 13 + 7).toByte() }
+        val pass = "streaming-passphrase".toCharArray()
+        val out = java.io.ByteArrayOutputStream()
+        BackupCrypto.encryptStreaming(data.inputStream(), out, pass.copyOf(), iterations = 10_000)
+        val encrypted = out.toByteArray()
+        assertTrue(BackupCrypto.isEncrypted(encrypted))
+        val decrypted = java.io.ByteArrayOutputStream()
+        BackupCrypto.decryptStreaming(encrypted.inputStream(), decrypted, pass.copyOf())
+        assertArrayEquals(data, decrypted.toByteArray())
+
+        val tampered = encrypted.copyOf()
+        tampered[tampered.lastIndex - 2] = (tampered[tampered.lastIndex - 2].toInt() xor 0x40).toByte()
+        try {
+            BackupCrypto.decryptStreaming(tampered.inputStream(), java.io.ByteArrayOutputStream(), pass.copyOf())
+            fail("Expected tamper detection")
+        } catch (expected: BackupCryptoException) {
+            assertNotNull(expected.message)
+        }
+    }
+
+    @Test
+    fun draftCodecRoundTripsAndDetectsCorruption() {
+        val a = dev.pumpkinlabs.pulp.core.common.model.Annotation(
+            id = "a1", documentId = "doc", pageIndex = 2, type = dev.pumpkinlabs.pulp.core.common.model.AnnotationType.INK,
+            points = listOf(
+                dev.pumpkinlabs.pulp.core.common.model.StrokePoint(1f, 2f, 0.5f),
+                dev.pumpkinlabs.pulp.core.common.model.StrokePoint(3f, 4f, 0.9f),
+            ),
+        )
+        val draft = AnnotationDraft("doc", 123456789L, listOf(a))
+        val bytes = AnnotationDraftCodec.encode(draft)
+        val decoded = AnnotationDraftCodec.decode(bytes)
+        assertEquals("doc", decoded.documentId)
+        assertEquals(123456789L, decoded.savedAt)
+        assertEquals(listOf(a), decoded.annotations)
+        val corrupt = bytes.copyOf().also { it[20] = (it[20].toInt() xor 1).toByte() }
+        try {
+            AnnotationDraftCodec.decode(corrupt)
+            fail("Expected checksum failure")
+        } catch (expected: DraftCodecException) {
+            assertTrue(expected.message!!.contains("checksum", ignoreCase = true) || expected.message!!.contains("Malformed"))
         }
     }
 

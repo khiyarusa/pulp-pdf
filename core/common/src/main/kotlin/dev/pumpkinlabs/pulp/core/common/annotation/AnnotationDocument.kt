@@ -98,6 +98,34 @@ class AnnotationDocument(
         return AnnotationMutation(emptySet(), after)
     }
 
+    /**
+     * Combined replace/remove operation (used by the geometric eraser, which can delete objects
+     * and replace or insert fragments in one undoable step).
+     */
+    fun applyChange(removedIds: Collection<String>, upserted: Collection<Annotation>): AnnotationMutation? {
+        val removedSet = removedIds.toSet()
+        val before = LinkedHashMap<String, Annotation>()
+        for (id in removedSet) items[id]?.let { before[id] = it }
+        val after = LinkedHashMap<String, Annotation>()
+        for (u in upserted) {
+            val existing = items[u.id]
+            if (u.id in removedSet) {
+                // Remove then insert (a replacement that keeps the same id, or a new insert).
+                after[u.id] = u
+            } else if (existing == null) {
+                after[u.id] = u
+            } else if (existing != u) {
+                before.putIfAbsent(u.id, existing)
+                after[u.id] = u
+            }
+        }
+        if (before.isEmpty() && after.isEmpty()) return null
+        val edit = Edit.Replace(before.values.toList(), after.values.toList())
+        execute(edit)
+        pushUndo(edit)
+        return mutationOf(edit)
+    }
+
     fun undo(): AnnotationMutation? {
         val edit = undoStack.removeLastOrNull() ?: return null
         undoBytes -= edit.cost

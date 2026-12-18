@@ -1,0 +1,1065 @@
+package dev.pumpkinlabs.pulp.feature.library
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
+import androidx.compose.material.icons.outlined.Bookmarks
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Label
+import androidx.compose.material.icons.outlined.LibraryBooks
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.pumpkinlabs.pulp.core.common.model.CollectionSummary
+import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
+import dev.pumpkinlabs.pulp.core.common.model.DocumentSort
+import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
+import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
+import dev.pumpkinlabs.pulp.core.ui.components.ColorDot
+import dev.pumpkinlabs.pulp.core.ui.components.ConfirmDialog
+import dev.pumpkinlabs.pulp.core.ui.components.EmptyState
+import dev.pumpkinlabs.pulp.core.ui.components.PasswordDialog
+import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
+import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
+import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
+import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
+import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
+import dev.pumpkinlabs.pulp.core.ui.i18n.str
+import dev.pumpkinlabs.pulp.core.ui.theme.PulpTokens
+import dev.pumpkinlabs.pulp.core.ui.util.Formats
+import dev.pumpkinlabs.pulp.core.data.PulpGraph
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+private val COLLECTION_COLORS = listOf(0xFFD96B1F, 0xFF2E7D32, 0xFF1565C0, 0xFF6A1B9A, 0xFFC62828, 0xFF00838F, 0xFF6F5B4B, 0xFFAD1457)
+
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun LibraryScreen(
+    tab: LibraryTab,
+    viewModel: LibraryViewModel,
+    onOpenDocument: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val graph = remember { PulpGraph.get(context) }
+    val snackbar = remember { SnackbarHostState() }
+
+    var showAddSheet by remember { mutableStateOf(false) }
+    var pendingPickerMode by remember { mutableStateOf(DocumentMode.REFERENCE) }
+    var showTrash by remember { mutableStateOf(false) }
+    var detailDocId by remember { mutableStateOf<String?>(null) }
+    var renameDocId by remember { mutableStateOf<String?>(null) }
+    var tagDocId by remember { mutableStateOf<String?>(null) }
+    var collectionEditor by remember { mutableStateOf<CollectionSummary?>(null) }
+    var showNewCollection by remember { mutableStateOf(false) }
+    var deleteCollection by remember { mutableStateOf<CollectionSummary?>(null) }
+    var deleteDoc by remember { mutableStateOf<DocumentSummary?>(null) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
+    var moveMenuOpen by remember { mutableStateOf(false) }
+
+    val openPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) viewModel.importUri(uri, pendingPickerMode)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is LibraryEvent.OpenDocument -> onOpenDocument(event.documentId)
+                is LibraryEvent.Notify -> snackbar.showSnackbar(event.message)
+            }
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (state.selectionMode) {
+                val selectedDocs = state.allDocuments.filter { it.id in state.selectedIds }
+                PulpTopBar(
+                    title = str("%1\$d selected", state.selectedIds.size),
+                    onBack = { viewModel.clearSelection() },
+                    actions = {
+                        IconButton(onClick = { viewModel.favoriteSelected(true) }) {
+                            Icon(Icons.Outlined.Star, contentDescription = str("Add to favorites"))
+                        }
+                        Box {
+                            IconButton(onClick = { moveMenuOpen = true }) {
+                                Icon(Icons.Outlined.FolderOpen, contentDescription = str("Move to collection"))
+                            }
+                            DropdownMenu(expanded = moveMenuOpen, onDismissRequest = { moveMenuOpen = false }) {
+                                DropdownMenuItem(text = { Text(str("No collection")) }, onClick = {
+                                    moveMenuOpen = false; viewModel.moveSelectedToCollection(null)
+                                })
+                                state.collections.forEach { c ->
+                                    DropdownMenuItem(text = { Text(c.name) }, onClick = {
+                                        moveMenuOpen = false; viewModel.moveSelectedToCollection(c.id)
+                                    })
+                                }
+                            }
+                        }
+                        IconButton(onClick = {
+                            val docs = selectedDocs
+                            if (docs.isNotEmpty()) viewModel.deleteSelected()
+                        }) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = str("Delete"), tint = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                )
+            } else {
+                val showingCollection = tab == LibraryTab.COLLECTIONS && state.activeCollection != null
+                val title = when {
+                    showingCollection -> state.activeCollection?.name ?: str("Collections")
+                    tab == LibraryTab.ALL -> str("Library")
+                    tab == LibraryTab.RECENT -> str("Recent")
+                    else -> str("Collections")
+                }
+                PulpTopBar(
+                    title = title,
+                    onBack = if (showingCollection) ({ viewModel.closeCollection() }) else null,
+                    titleContent = if (tab == LibraryTab.ALL) {
+                        {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PulpMark(size = 34.dp)
+                                Column {
+                                    Text(str("Pulp"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                                    Text(str("Library"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    } else null,
+                    actions = {
+                        if (showingCollection) {
+                            state.activeCollection?.let { c ->
+                                IconButton(onClick = { collectionEditor = c }) { Icon(Icons.Outlined.Edit, contentDescription = str("Edit")) }
+                                IconButton(onClick = { deleteCollection = c }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = str("Delete")) }
+                            }
+                        } else if (tab == LibraryTab.ALL || tab == LibraryTab.RECENT) {
+                            if (tab == LibraryTab.ALL) {
+                                Box {
+                                    IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = str("Sort")) }
+                                    SortMenu(expanded = sortMenuOpen, current = state.sort, onDismiss = { sortMenuOpen = false }, onSelect = { viewModel.setSort(it); sortMenuOpen = false })
+                                }
+                            }
+                            Box {
+                                IconButton(onClick = { overflowOpen = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
+                                DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(str("Recently deleted") + if (state.deleted.isNotEmpty()) " (${state.deleted.size})" else "") },
+                                        leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
+                                        onClick = { overflowOpen = false; showTrash = true },
+                                    )
+                                    if (state.allDocuments.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text(str("Select")) },
+                                            leadingIcon = { Icon(Icons.Outlined.CheckCircle, contentDescription = null) },
+                                            onClick = { overflowOpen = false; viewModel.startSelection(state.visible.firstOrNull()?.id ?: state.allDocuments.first().id) },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+
+            if (state.importing) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            when {
+                tab == LibraryTab.COLLECTIONS && state.activeCollection == null -> {
+                    CollectionsContent(
+                        collections = state.collections,
+                        onOpen = { viewModel.openCollection(it) },
+                        onNew = { showNewCollection = true },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                tab == LibraryTab.RECENT -> {
+                    RecentContent(
+                        recent = filterRecent(state.recent, state.query),
+                        query = state.query,
+                        onQuery = viewModel::setQuery,
+                        onOpen = onOpenDocument,
+                        onDetails = { detailDocId = it },
+                        onLongPress = { viewModel.startSelection(it) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                else -> {
+                    if (tab == LibraryTab.ALL || state.collectionFilter != null) {
+                        SearchField(query = state.query, onQuery = viewModel::setQuery)
+                    }
+                    if (tab == LibraryTab.ALL && state.allTags.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            state.allTags.forEach { tag ->
+                                PulpChip(text = "#$tag", selected = state.tagFilter == tag, onClick = {
+                                    viewModel.setTagFilter(if (state.tagFilter == tag) null else tag)
+                                })
+                            }
+                        }
+                    }
+                    DocumentGrid(
+                        docs = if ((tab == LibraryTab.ALL || state.collectionFilter != null) && state.query.isBlank() && state.tagFilter == null) {
+                            if (state.collectionFilter != null) state.visible else sortForDisplay(state.allDocuments, state.sort)
+                        } else state.visible,
+                        coverFile = { graph.documents.coverFile(it.coverFile) },
+                        selectionMode = state.selectionMode,
+                        selectedIds = state.selectedIds,
+                        emptyTitle = if (state.query.isNotBlank() || state.tagFilter != null) str("No results") else str("No documents yet"),
+                        emptyBody = if (state.query.isNotBlank() || state.tagFilter != null) str("Try a different title, author or tag.") else str("Add a PDF from your device to start reading and annotating — everything stays on this device."),
+                        emptyAction = if (state.query.isBlank() && state.tagFilter == null && state.collectionFilter == null) str("Add PDF") else null,
+                        onEmptyAction = { showAddSheet = true },
+                        onClick = { doc ->
+                            if (state.selectionMode) viewModel.toggleSelection(doc.id) else onOpenDocument(doc.id)
+                        },
+                        onLongClick = { doc -> viewModel.startSelection(doc.id) },
+                        onDetails = { detailDocId = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        if ((tab == LibraryTab.ALL || tab == LibraryTab.RECENT) && !state.selectionMode) {
+            ExtendedFloatingActionButton(
+                onClick = { showAddSheet = true },
+                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                text = { Text(str("Add PDF")) },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            )
+        }
+
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+
+    if (showAddSheet) {
+        AddDocumentSheet(
+            onDismiss = { showAddSheet = false },
+            onPick = { mode ->
+                pendingPickerMode = mode
+                showAddSheet = false
+                openPicker.launch(arrayOf("application/pdf"))
+            },
+        )
+    }
+
+    state.pendingImport?.let { pending ->
+        PasswordDialog(
+            title = str("This PDF is password protected"),
+            message = if (pending.wrongPassword) str("The password is incorrect") else str("Enter password"),
+            onUnlock = { viewModel.submitPassword(it) },
+            onDismiss = { viewModel.cancelPassword() },
+        )
+    }
+
+    if (showTrash) {
+        TrashSheet(
+            deleted = state.deleted,
+            onDismiss = { showTrash = false },
+            onRestore = { viewModel.restoreDocument(it) },
+            onDeleteForever = { deleteDoc = it },
+            onEmpty = {
+                if (state.deleted.isNotEmpty()) viewModel.emptyTrash()
+            },
+        )
+    }
+
+    detailDocId?.let { id ->
+        val doc = state.allDocuments.firstOrNull { it.id == id }
+        if (doc != null) {
+            val current = state.allDocuments.firstOrNull { it.id == id } ?: doc
+            DocumentDetailsSheet(
+                doc = current,
+                collections = state.collections,
+                onDismiss = { detailDocId = null },
+                onOpen = { detailDocId = null; onOpenDocument(current.id) },
+                onFavorite = { viewModel.toggleFavorite(current) },
+                onRename = { renameDocId = current.id },
+                onMove = { viewModel.moveToCollection(current, it) },
+                onAddTag = { tagDocId = current.id },
+                onRemoveTag = { viewModel.removeTag(current, it) },
+                onDelete = { detailDocId = null; viewModel.deleteDocument(current) },
+            )
+        } else {
+            detailDocId = null
+        }
+    }
+
+    renameDocId?.let { id ->
+        val doc = state.allDocuments.firstOrNull { it.id == id }
+        if (doc != null) {
+            TextInputDialog(
+                title = str("Rename"),
+                label = str("Title"),
+                initial = doc.title,
+                confirmLabel = str("Save"),
+                onConfirm = { renameDocId = null; viewModel.renameDocument(doc, it) },
+                onDismiss = { renameDocId = null },
+            )
+        } else renameDocId = null
+    }
+
+    tagDocId?.let { id ->
+        if (state.allDocuments.any { it.id == id }) {
+            TextInputDialog(
+                title = str("Add tag"),
+                label = str("Tags"),
+                initial = "",
+                confirmLabel = str("Add"),
+                onConfirm = { tag ->
+                    tagDocId = null
+                    state.allDocuments.firstOrNull { it.id == id }?.let { viewModel.addTag(it, tag) }
+                },
+                onDismiss = { tagDocId = null },
+            )
+        } else tagDocId = null
+    }
+
+    if (showNewCollection) {
+        CollectionEditorDialog(
+            existing = null,
+            onDismiss = { showNewCollection = false },
+            onSave = { name, color -> showNewCollection = false; viewModel.createCollection(name, color) },
+        )
+    }
+    collectionEditor?.let { existing ->
+        CollectionEditorDialog(
+            existing = existing,
+            onDismiss = { collectionEditor = null },
+            onSave = { name, color -> collectionEditor = null; viewModel.updateCollection(existing.id, name, color) },
+        )
+    }
+    deleteCollection?.let { c ->
+        ConfirmDialog(
+            title = str("Delete collection?"),
+            text = str("Documents in this collection will stay in your library."),
+            confirmLabel = str("Delete"),
+            destructive = true,
+            onConfirm = { viewModel.deleteCollection(c.id); deleteCollection = null },
+            onDismiss = { deleteCollection = null },
+        )
+    }
+    deleteDoc?.let { doc ->
+        ConfirmDialog(
+            title = str("Delete forever?"),
+            text = str("This permanently removes the document and Pulp's notes and annotations for it. Reference PDF files on your device are never modified."),
+            confirmLabel = str("Delete forever"),
+            destructive = true,
+            onConfirm = { viewModel.deleteForever(doc); deleteDoc = null },
+            onDismiss = { deleteDoc = null },
+        )
+    }
+}
+
+private fun filterRecent(recent: List<DocumentSummary>, query: String): List<DocumentSummary> {
+    val q = query.trim()
+    if (q.isEmpty()) return recent
+    return recent.filter { it.title.contains(q, true) || it.author.contains(q, true) || it.tags.any { t -> t.contains(q, true) } }
+}
+
+private fun sortForDisplay(docs: List<DocumentSummary>, sort: DocumentSort): List<DocumentSummary> = when (sort) {
+    DocumentSort.RECENT -> docs.sortedWith(compareByDescending<DocumentSummary> { it.lastOpenedAt ?: 0L }.thenByDescending { it.addedAt })
+    DocumentSort.ADDED -> docs.sortedByDescending { it.addedAt }
+    DocumentSort.TITLE -> docs.sortedBy { it.title.lowercase() }
+    DocumentSort.SIZE -> docs.sortedByDescending { it.sizeBytes }
+    DocumentSort.PAGE_COUNT -> docs.sortedByDescending { it.pageCount }
+}
+
+@Composable
+private fun SortMenu(expanded: Boolean, current: DocumentSort, onDismiss: () -> Unit, onSelect: (DocumentSort) -> Unit) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        val items = listOf(
+            DocumentSort.RECENT to str("Recently opened"),
+            DocumentSort.ADDED to str("Date added"),
+            DocumentSort.TITLE to str("Title"),
+            DocumentSort.SIZE to str("File size"),
+            DocumentSort.PAGE_COUNT to str("Page count"),
+        )
+        items.forEach { (sort, label) ->
+            DropdownMenuItem(
+                text = { Text(label, fontWeight = if (sort == current) FontWeight.SemiBold else FontWeight.Normal) },
+                trailingIcon = if (sort == current) ({ Icon(Icons.Outlined.Check, contentDescription = null) }) else null,
+                onClick = { onSelect(sort) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        placeholder = { Text(str("Search your library")) },
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+        trailingIcon = if (query.isNotEmpty()) ({
+            IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = str("Clear")) }
+        }) else null,
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+    )
+}
+
+@Composable
+private fun RecentContent(
+    recent: List<DocumentSummary>,
+    query: String,
+    onQuery: (String) -> Unit,
+    onOpen: (String) -> Unit,
+    onDetails: (String) -> Unit,
+    onLongPress: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        SearchField(query = query, onQuery = onQuery)
+        if (recent.isEmpty()) {
+            EmptyState(
+                icon = Icons.Outlined.LibraryBooks,
+                title = str("No recent documents"),
+                body = str("Documents you open will appear here."),
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(recent, key = { it.id }) { doc ->
+                    RecentRow(doc = doc, onClick = { onOpen(doc.id) }, onLongPress = { onLongPress(doc.id) }, onDetails = { onDetails(doc.id) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentRow(doc: DocumentSummary, onClick: () -> Unit, onLongPress: () -> Unit, onDetails: () -> Unit) {
+    val context = LocalContext.current
+    val graph = remember { PulpGraph.get(context) }
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongPress),
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(10.dp))) {
+                DocumentCover(doc = doc, coverFile = graph.documents.coverFile(doc.coverFile), compact = true, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(doc.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (doc.author.isNotBlank()) {
+                    Text(doc.author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        str("Page %1\$d of %2\$d", doc.lastPage + 1, doc.pageCount.coerceAtLeast(1)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (doc.lastOpenedAt != null) {
+                        Text("·", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Formats.date(doc.lastOpenedAt), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (doc.readingProgress > 0.005f) {
+                    LinearProgressIndicator(
+                        progress = { doc.readingProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                }
+            }
+            IconButton(onClick = onDetails) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
+        }
+    }
+}
+
+@Composable
+private fun CollectionsContent(
+    collections: List<CollectionSummary>,
+    onOpen: (String) -> Unit,
+    onNew: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (collections.isEmpty()) {
+        Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            EmptyState(
+                icon = Icons.Outlined.FolderOpen,
+                title = str("No collections yet"),
+                body = str("Group related documents into collections."),
+                actionLabel = str("New collection"),
+                onAction = onNew,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    } else {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(collections, key = { it.id }) { collection ->
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    tonalElevation = 1.dp,
+                    modifier = Modifier.fillMaxWidth().clickable { onOpen(collection.id) },
+                ) {
+                    Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(collection.colorArgb.toInt()).copy(alpha = 0.16f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.Folder, contentDescription = null, tint = Color(collection.colorArgb.toInt()))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(collection.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                str("%1\$d documents", collection.documentCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item {
+                TextButton(onClick = onNew, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(str("New collection"))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentGrid(
+    docs: List<DocumentSummary>,
+    coverFile: (DocumentSummary) -> File?,
+    selectionMode: Boolean,
+    selectedIds: Set<String>,
+    emptyTitle: String,
+    emptyBody: String,
+    emptyAction: String?,
+    onEmptyAction: () -> Unit,
+    onClick: (DocumentSummary) -> Unit,
+    onLongClick: (DocumentSummary) -> Unit,
+    onDetails: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (docs.isEmpty()) {
+        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            EmptyState(
+                icon = Icons.Outlined.LibraryBooks,
+                title = emptyTitle,
+                body = emptyBody,
+                actionLabel = emptyAction,
+                onAction = if (emptyAction != null) onEmptyAction else null,
+            )
+        }
+        return
+    }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 152.dp),
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        items(docs, key = { it.id }) { doc ->
+            DocumentCard(
+                doc = doc,
+                coverFile = coverFile(doc),
+                selectionMode = selectionMode,
+                selected = doc.id in selectedIds,
+                onClick = { onClick(doc) },
+                onLongClick = { onLongClick(doc) },
+                onDetails = { onDetails(doc.id) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DocumentCard(
+    doc: DocumentSummary,
+    coverFile: File?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDetails: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.76f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(14.dp)) else Modifier),
+        ) {
+            DocumentCover(doc = doc, coverFile = coverFile, modifier = Modifier.fillMaxSize())
+            if (doc.readingProgress > 0.005f) {
+                LinearProgressIndicator(
+                    progress = { doc.readingProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp),
+                )
+            }
+            if (doc.favorite) {
+                Box(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape).background(Color(0xCC1F1B16)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Outlined.Star, contentDescription = str("Favorite"), tint = Color(0xFFFFC857), modifier = Modifier.size(16.dp))
+                }
+            }
+            if (selectionMode) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(if (selected) MaterialTheme.colorScheme.primary else Color(0xAAFFFFFF))
+                        .border(1.5.dp, if (selected) MaterialTheme.colorScheme.primary else Color(0x881F1B16), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (selected) Icon(Icons.Outlined.Check, contentDescription = str("Select"), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(17.dp))
+                }
+            } else {
+                Box(modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
+                    Surface(shape = CircleShape, color = Color(0x991F1B16)) {
+                        IconButton(onClick = onDetails, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Outlined.MoreVert, contentDescription = str("More"), tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            doc.title,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+        Spacer(Modifier.height(2.dp))
+        val subtitle = buildString {
+            append(str("%1\$d pages", doc.pageCount))
+            if (doc.sizeBytes > 0) {
+                append(" · ")
+                append(Formats.bytes(doc.sizeBytes))
+            }
+        }
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun DocumentCover(doc: DocumentSummary, coverFile: File?, modifier: Modifier = Modifier, compact: Boolean = false) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = coverFile?.path, key2 = coverFile?.lastModified()) {
+        value = if (coverFile != null && coverFile.exists()) {
+            withContext(Dispatchers.IO) {
+                runCatching { BitmapFactory.decodeFile(coverFile.path)?.asImageBitmap() }.getOrNull()
+            }
+        } else null
+    }
+    val image = bitmap
+    if (image != null) {
+        Image(bitmap = image, contentDescription = doc.title, contentScale = ContentScale.Crop, modifier = modifier)
+    } else {
+        val colors = if (compact) {
+            listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer)
+        } else {
+            listOf(Color(0xFFF6DFCB), Color(0xFFEAD7C6))
+        }
+        Box(
+            modifier = modifier.background(Brush.linearGradient(colors)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(10.dp)) {
+                PulpMark(size = if (compact) 22.dp else 34.dp)
+                if (!compact) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        doc.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFF3E2A1B),
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddDocumentSheet(onDismiss: () -> Unit, onPick: (DocumentMode) -> Unit) {
+    PulpBottomSheet(onDismiss = onDismiss) {
+        Text(
+            str("Add a PDF"),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        AddOption(
+            icon = Icons.Outlined.Description,
+            title = str("Reference in place"),
+            body = str("Read the original file through Android's document picker without copying it into Pulp."),
+            onClick = { onPick(DocumentMode.REFERENCE) },
+        )
+        AddOption(
+            icon = Icons.Outlined.UploadFile,
+            title = str("Import a managed copy"),
+            body = str("Copy the PDF into Pulp's private library. The copy counts toward Pulp's storage."),
+            onClick = { onPick(DocumentMode.MANAGED) },
+        )
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun AddOption(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Box(
+            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(2.dp))
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun TrashSheet(
+    deleted: List<DocumentSummary>,
+    onDismiss: () -> Unit,
+    onRestore: (DocumentSummary) -> Unit,
+    onDeleteForever: (DocumentSummary) -> Unit,
+    onEmpty: () -> Unit,
+) {
+    PulpBottomSheet(onDismiss = onDismiss) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(str("Recently deleted"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            if (deleted.isNotEmpty()) {
+                TextButton(onClick = onEmpty) { Text(str("Empty trash"), color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        if (deleted.isEmpty()) {
+            Text(
+                str("Trash is empty"),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(20.dp),
+            )
+        } else {
+            LazyColumn(modifier = Modifier.height(360.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(deleted, key = { it.id }) { doc ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            Text(doc.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                str("%1\$d pages", doc.pageCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = { onRestore(doc) }) { Text(str("Restore")) }
+                        IconButton(onClick = { onDeleteForever(doc) }) {
+                            Icon(Icons.Outlined.DeleteForever, contentDescription = str("Delete forever"), tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentDetailsSheet(
+    doc: DocumentSummary,
+    collections: List<CollectionSummary>,
+    onDismiss: () -> Unit,
+    onOpen: () -> Unit,
+    onFavorite: () -> Unit,
+    onRename: () -> Unit,
+    onMove: (String?) -> Unit,
+    onAddTag: () -> Unit,
+    onRemoveTag: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    PulpBottomSheet(onDismiss = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PulpMark(size = 34.dp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(str("Document details"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(doc.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = onFavorite) {
+                    Icon(
+                        if (doc.favorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (doc.favorite) str("Remove from favorites") else str("Add to favorites"),
+                        tint = if (doc.favorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                androidx.compose.material3.Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                    Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(str("Open"))
+                }
+                androidx.compose.material3.OutlinedButton(onClick = onRename) {
+                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(str("Rename"))
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            InfoRow(str("Pages"), doc.pageCount.toString())
+            InfoRow(str("Size"), Formats.bytes(doc.sizeBytes))
+            if (doc.author.isNotBlank()) InfoRow(str("Author"), doc.author)
+            InfoRow(str("Reading progress"), "${(doc.readingProgress * 100).toInt()}% · " + when (doc.readingStatus) {
+                ReadingStatus.UNREAD -> str("Unread")
+                ReadingStatus.IN_PROGRESS -> str("In progress")
+                ReadingStatus.FINISHED -> str("Finished")
+            })
+            InfoRow(str("Added"), Formats.dateTime(doc.addedAt))
+            InfoRow(str("Opened"), doc.lastOpenedAt?.let { Formats.dateTime(it) } ?: str("Not opened yet"))
+            InfoRow(
+                if (doc.mode == DocumentMode.MANAGED) str("Managed copy") else str("Reference file"),
+                if (doc.mode == DocumentMode.MANAGED) str("Stored in Pulp's private library") else str("Stored as a link to the original file"),
+            )
+            Spacer(Modifier.height(14.dp))
+            Text(str("Collection"), style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PulpChip(text = str("No collection"), selected = doc.collectionId == null, onClick = { onMove(null) })
+                collections.forEach { c ->
+                    PulpChip(text = c.name, selected = doc.collectionId == c.id, onClick = { onMove(c.id) })
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(str("Tags"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = onAddTag) {
+                    Icon(Icons.Outlined.Label, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(str("Add tag"))
+                }
+            }
+            if (doc.tags.isEmpty()) {
+                Text(str("No tags yet"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    doc.tags.forEach { tag ->
+                        Surface(shape = RoundedCornerShape(50), color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("#$tag", style = MaterialTheme.typography.labelMedium)
+                                IconButton(onClick = { onRemoveTag(tag) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Outlined.Close, contentDescription = str("Remove"), modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            HorizontalDivider()
+            TextButton(onClick = onDelete, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                Spacer(Modifier.width(8.dp))
+                Text(str("Delete"), color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.Top) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(112.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun CollectionEditorDialog(existing: CollectionSummary?, onDismiss: () -> Unit, onSave: (String, Long) -> Unit) {
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var color by remember { mutableStateOf(existing?.colorArgb ?: COLLECTION_COLORS.first()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (existing == null) str("New collection") else str("Edit")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(str("Collection name")) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    COLLECTION_COLORS.forEach { argb ->
+                        ColorDot(Color(argb.toInt()), selected = color == argb, onClick = { color = argb }, size = 26.dp)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name, color) }, enabled = name.trim().isNotEmpty()) { Text(str("Save")) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(str("Cancel")) } },
+    )
+}
