@@ -110,7 +110,15 @@ Defects caught and fixed during development (examples):
 
 - `.github/workflows/ci.yml` runs JVM tests, Android Lint, debug/release builds, checksums and uploads artifacts/reports.
 - `.github/workflows/release.yml` runs verification on `v*` tags/manual dispatch and publishes a prerelease with artifacts and checksums; optional signing via repository secrets.
-- CI status for the release commit is recorded in the final report. A workflow definition is not evidence that it passed until the run is observed.
+- **Observed CI result for main commit `01a32e5`:** run [`50374390680`](https://github.com/khiyarusa/pulp-pdf/actions/runs/50374390680) completed with **success** — JVM unit tests, Android Lint, `assembleDebug`, `assembleRelease`, `bundleRelease`, checksum generation and artifact uploads all passed.
+- CI artifact `pulp-debug-and-unsigned-artifacts` was downloaded and inspected locally: `app-debug.apk` 87 MB (V2 debug-signed, 3 harmless normal permissions, four ABIs), `app-release-unsigned.apk` 78 MB (correctly unsigned, same merged permissions and ABIs), `app-release.aab` 54 MB. No `INTERNET`, `ACCESS_NETWORK_STATE`, or `FOREGROUND_SERVICE` permission appears in the merged APK badging.
+- The first CI run failed in the third-party `android-actions/setup-android@v3` step (incompatible with the runner's newer `sdkmanager`); it was replaced with a shell step that uses the runner's preinstalled Android command-line tools. A subsequent run was intentionally cancelled by the workflow's concurrency group when newer docs were pushed; the third run succeeded as above.
+- Workflow definitions are not evidence of a release until the Release run and published assets are observed; final release run status/URLs are recorded in the final report and `CHANGELOG.md`.
+- **Observed Release workflow result:** run [`50378136269`](https://github.com/khiyarusa/pulp-pdf/actions/runs/50378136269) completed with **success** on tag `v0.1.0-alpha.1` (commit `01a32e5`). Unit tests, Lint, unsigned release build, checksums and publishing passed; no signing secrets were configured, so release artifacts are unsigned and the debug APK is debug-signed.
+- Published prerelease: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1> with `pulp-0.1.0-alpha.1-debug.apk` (90,964,064 bytes), `pulp-0.1.0-alpha.1-release-unsigned.apk` (81,633,227 bytes), `pulp-0.1.0-alpha.1-release.aab` (56,455,328 bytes) and `SHA256SUMS.txt`.
+  - debug APK SHA-256: `260582d599c4c3d49f77942e35ccd00b3ea9a31255983d5aac5c973fbda8c6e6`
+  - release unsigned APK SHA-256: `87ca90997bf86764956202ccfc973d2755def5b382bffd20e224ae67a461287a`
+  - AAB SHA-256: `09c5f12606c5e9afa7c41f2541b2e0c9d1581e0156ded3fa0d0bd3fd5d96c4c9`
 
 ## 7. Exit criteria for leaving alpha
 

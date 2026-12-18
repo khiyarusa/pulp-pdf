@@ -8,7 +8,9 @@
 
 Pulp is a free, open-source, advertisement-free Android application for reading, annotating, studying, and editing PDF documents. It works fully offline: the app declares **no INTERNET permission**, contains no analytics or tracking SDKs, has no accounts, subscriptions, ads, or cloud dependencies.
 
-> **Release status — v0.1.0-alpha.1.** This is the first public alpha. The JVM test suite, documentation, and GitHub Actions build are the verification basis. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
+> **Release status — v0.1.0-alpha.1.** This is the first public alpha. The JVM test suite (99 tests, 0 failures), Android Lint (0 errors, 12 warnings), GitHub Actions CI, and the tagged Release workflow (APK/AAB/checksums) have passed. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
+>
+> **Download:** [GitHub Release v0.1.0-alpha.1](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1) — debug-signed APK, unsigned release APK, AAB, and `SHA256SUMS.txt`.
 
 ## Highlights
 

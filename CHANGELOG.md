@@ -6,6 +6,10 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 
 First public alpha by Pumpkin Labs. This build is feature-rich but **not yet device-verified**; see README and `FEATURE_MATRIX.md`.
 
+- Repository: <https://github.com/khiyarusa/pulp-pdf>
+- Release: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1>
+- Verification at release: 99 JVM tests passing; Android Lint 0 errors / 12 warnings; CI run [50374390680](https://github.com/khiyarusa/pulp-pdf/actions/runs/50374390680) success; Release run [50378136269](https://github.com/khiyarusa/pulp-pdf/actions/runs/50378136269) success (unsigned release + debug-signed APK).
+
 ### Added
 
 - **Foundation:** AGP 9.5.3 / Gradle 9.9.4 / Kotlin 2.4.21 / Compose BOM 2026.12.00 toolchain; minSdk 24, target/compile SDK 37.2; eight-module architecture (`app`, `core:common`, `core:pdf`, `core:data`, `core:ui`, `feature:library`, `feature:reader`, `feature:studio`).
