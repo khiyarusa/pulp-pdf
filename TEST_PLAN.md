@@ -130,6 +130,12 @@ Defects caught and fixed during development (examples):
   - `pulp-0.1.0-alpha.2-debug.apk` — 90,964,064 bytes; debug-signed (app ID `dev.pumpkinlabs.pulp.debug`); `apksigner`: Verifies, V2 scheme; SHA-256: `ae92f0ec1275d4f6e30fc0bb595c841c5416163417f6274900a77f982e6f2118`.
   - `SHA256SUMS.txt` — locally downloaded assets re-checked with `sha256sum -c`: all OK.
 - **Superseded alpha.1:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1> now has no assets and points to alpha.2.
+- **PULP 2.0 quality release `v0.2.0-alpha.1` (2026-12-18):** CI runs [50411090141](https://github.com/khiyarusa/pulp-pdf/actions/runs/50411090141) (code commit `fde180e`), [50412190426](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412190426) (docs commit `b585fe1`) and [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) (main release commit `3edd410`) all succeeded including tests, Android Lint and build artifacts. Release workflow [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) succeeded with signing secrets detected and published prerelease <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1> with detailed notes.
+  - `pulp-0.2.0-alpha.1.apk` — 81,743,819 bytes; `apksigner verify`: **Verifies**, V2 scheme, RSA-4096 signer DN `CN=Pumpkin Labs, OU=Pulp, O=Pumpkin Labs, L=, ST=, C=IR`, cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; `aapt2 dump badging`: package `dev.pumpkinlabs.pulp`, versionCode 3, versionName `0.2.0-alpha.1`, targetSdk 37, native-code arm64-v8a/armeabi-v7a/x86/x86_64, only `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, app-private dynamic-receiver (no INTERNET/ACCESS_NETWORK_STATE). SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`.
+  - `pulp-0.2.0-alpha.1.aab` — 56,599,832 bytes; `jarsigner -verify`: `jar verified.` (exit 0); SHA-256 `6badb48edb831f721a20f7aa06dab5f5f0bcae4dd9dcaf0473442de78b1704be`. Not directly installable.
+  - `pulp-0.2.0-alpha.1-debug.apk` — 91,111,520 bytes; `apksigner verify`: Verifies, V2 scheme; app ID `dev.pumpkinlabs.pulp.debug`; SHA-256 `1f713c5fb996d09ea253ae27a48b2b0821c66b88c335b529e6a914623142a682`.
+  - `SHA256SUMS.txt` — 273 bytes; local `sha256sum -c`: all OK.
+  - **Still not executed on device:** install/touch/stylus/PDFium visual rendering/OCR/SAF/export/backup flows; no emulator or KVM in environment. Static verification is not a substitute for hardware testing.
 
 ## 7. Exit criteria for leaving alpha
 

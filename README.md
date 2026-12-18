@@ -57,6 +57,8 @@ adb install -r pulp-0.2.0-alpha.1.apk
 
 Verify downloads against the `SHA256SUMS.txt` attached to each release.
 
+**Verified release `v0.2.0-alpha.1`:** Release workflow run [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) and CI run [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) succeeded. `pulp-0.2.0-alpha.1.apk` (81,743,819 bytes) verifies with APK Signature Scheme v2, passes `zipalign -c 4`, has package `dev.pumpkinlabs.pulp` versionCode 3 / versionName `0.2.0-alpha.1`, four ABIs and only harmless permissions (no INTERNET). SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; release certificate SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`. AAB `jarsigner -verify`: `jar verified.`; downloaded `SHA256SUMS.txt`: all OK. No physical-device install was run in this environment (no device/emulator/KVM); see [docs/PULP_2_ENGINEERING_REPORT.md](docs/PULP_2_ENGINEERING_REPORT.md).
+
 ## Build from source
 
 Requirements: JDK 17, Android SDK Platform 37.2, Build-Tools 37.0.0, and network access for the first dependency download. Tesseract4Android 4.9.0 is resolved from JitPack.

@@ -1,8 +1,8 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `quality/pulp-2-reconstruction` (merged to `main` via PR)
-- **Version:** `0.2.0-alpha.1` (`versionCode 3`)
+- **Branch:** `quality/pulp-2-reconstruction` (PR #1 merged into `main` as commit `3edd410`)
+- **Version:** `0.2.0-alpha.1` (`versionCode 3`), tagged `v0.2.0-alpha.1` at release commit `3edd410545a2ac6d673ff936492cb0b4f9c47e9f`
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
@@ -204,8 +204,12 @@ Fixes:
 - **Host microbenchmarks:** see `BENCHMARKS.md` (13 scenarios, all within budgets; e.g. LOD plan/
   resolve 10,000 frames ≈ 19.8 ms; visible-page lookup 2,000× on 1,000 pages ≈ 4.1 ms; anchor zoom
   60× on 1,000 pages ≈ 44.9 ms on host JVM). Not Android device benchmarks.
-- **GitHub Actions CI:** `PENDING_CI_RESULT`
-- **Release workflow / published assets:** `PENDING_RELEASE_RESULT`
+- **GitHub Actions CI:** PR run [50411090141](https://github.com/khiyarusa/pulp-pdf/actions/runs/50411090141) (commit `fde180e`) and main run [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) (release commit `3edd410`) both completed with **success** — JVM tests, Android Lint, `assembleDebug`, `assembleRelease`, `bundleRelease`, checksums and artifact uploads passed. Docs-only PR run [50412190426](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412190426) also passed.
+- **Release workflow / published assets:** run [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) (tag `v0.2.0-alpha.1`) completed with **success**; signing secrets detected; signed release APK + debug APK + AAB built, verified and published. Downloaded assets were re-verified locally:
+  - `pulp-0.2.0-alpha.1.apk` — 81,743,819 bytes; `apksigner verify`: **Verifies**, V2 scheme, RSA-4096 signer DN `CN=Pumpkin Labs, OU=Pulp, O=Pumpkin Labs, L=, ST=, C=IR`, cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4`: successful; package `dev.pumpkinlabs.pulp` versionCode 3 versionName `0.2.0-alpha.1`; ABIs `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`; permissions only `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, app-private dynamic-receiver; SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`.
+  - `pulp-0.2.0-alpha.1.aab` — 56,599,832 bytes; `jarsigner -verify`: `jar verified.` (exit 0); SHA-256 `6badb48edb831f721a20f7aa06dab5f5f0bcae4dd9dcaf0473442de78b1704be`. Not directly installable on a phone.
+  - `pulp-0.2.0-alpha.1-debug.apk` — 91,111,520 bytes; `apksigner verify`: **Verifies**, V2 scheme; app ID `dev.pumpkinlabs.pulp.debug`; SHA-256 `1f713c5fb996d09ea253ae27a48b2b0821c66b88c335b529e6a914623142a682`.
+  - `SHA256SUMS.txt` — 273 bytes; local `sha256sum -c SHA256SUMS.txt`: all **OK**.
 
 ## 5. Known limitations and remaining uncertainty
 
@@ -234,9 +238,9 @@ Fixes:
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
 - **Backlog:** [docs/QUALITY_BACKLOG.md](QUALITY_BACKLOG.md)
-- **Install link (release APK):** `PENDING_APK_LINK`
-- **AAB link:** `PENDING_AAB_LINK`
-- **Release page:** `PENDING_RELEASE_PAGE`
-- **APK SHA-256 / certificate fingerprint:** `PENDING_CHECKSUMS`
-- **CI run:** `PENDING_CI_LINK`
-- **Release workflow run:** `PENDING_RELEASE_RUN_LINK`
+- **Install link (release APK):** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.1/pulp-0.2.0-alpha.1.apk>
+- **AAB link:** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.1/pulp-0.2.0-alpha.1.aab> (stores/bundletool only; not directly installable)
+- **Release page:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1> (prerelease, detailed notes applied)
+- **APK SHA-256 / certificate fingerprint:** APK `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade` (same stable key as `0.1.0-alpha.2`)
+- **CI run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342> (main; code PR run: <https://github.com/khiyarusa/pulp-pdf/actions/runs/50411090141>)
+- **Release workflow run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816>

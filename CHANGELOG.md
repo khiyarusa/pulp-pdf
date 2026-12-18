@@ -97,6 +97,7 @@ and UI. Full engineering report: `docs/PULP_2_ENGINEERING_REPORT.md`; backlog:
 - JVM tests expanded from 99 to **134 passing** (new rendering policy/LOD, viewport math,
   coordinate transform, tool/session policy, annotation regressions, large-document layout,
   recovery/codec tests) and host microbenchmarks expanded to 13 scenarios.
+- **Verified release `v0.2.0-alpha.1`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1>; Release workflow [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) and CI [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) succeeded. Published `pulp-0.2.0-alpha.1.apk` (81,743,819 bytes; V2 signed, zipalign OK, SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`), `pulp-0.2.0-alpha.1.aab` (56,599,832 bytes; `jar verified.`), `pulp-0.2.0-alpha.1-debug.apk` (91,111,520 bytes; V2 signed) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). Same release certificate SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade` as alpha.2. No physical-device install was performed.
 
 ## [0.1.0-alpha.2] — 2026-12-18
 
