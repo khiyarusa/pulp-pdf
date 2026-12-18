@@ -39,7 +39,7 @@ class PulpGraph private constructor(context: Context) {
     val exports: ExportRepository = ExportRepository(appContext, this)
 
     companion object {
-        const val APP_VERSION = "0.1.0-alpha.1"
+        const val APP_VERSION = "0.1.0-alpha.2"
         @Volatile
         private var instance: PulpGraph? = null
 

@@ -1,6 +1,6 @@
 # Pulp Project Plan
 
-This plan follows the six development phases requested for Pulp. It is a living document; actual status at `v0.1.0-alpha.1` is stated per phase and in `FEATURE_MATRIX.md`. Nothing is marked complete merely because it compiles.
+This plan follows the six development phases requested for Pulp. It is a living document; actual status at `v0.1.0-alpha.2` is stated per phase and in `FEATURE_MATRIX.md`. Nothing is marked complete merely because it compiles.
 
 ## Phase 0 — Research, planning and technical proof of concept
 
@@ -87,7 +87,7 @@ This plan follows the six development phases requested for Pulp. It is a living 
 - Full test suite, regression testing, compatibility testing, performance benchmarking, security/license/dependency/UI review.
 - CI verification, APK/AAB verification, final docs, release publication.
 
-### Acceptance criteria for `v0.1.0-alpha.1` (this release)
+### Acceptance criteria for `v0.1.0-alpha.2` (current release)
 - Public repository created, main buildable locally, JVM tests pass, GitHub Actions CI and Release workflows added — **met** (CI run status recorded in release report).
 - Debug APK and unsigned release artifacts generated and checksummed — **verified locally where artifacts exist; see final report**.
 - Public GitHub Release with honest prerelease label and limitations — **prepared via workflow**.

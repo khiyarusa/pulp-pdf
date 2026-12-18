@@ -2,9 +2,20 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.1.0-alpha.2] — 2026-12-18
+
+### Fixed
+
+- **Release artifacts were not installable in alpha.1.** The alpha.1 release attached `pulp-0.1.0-alpha.1-release-unsigned.apk` and an `.aab`; Android rejects unsigned APKs with “App not installed — package appears to be invalid”, and AAB files cannot be installed directly on a phone.
+- Added a stable project release signing key stored only in GitHub Actions repository secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); the keystore is never committed. Release builds are signed with it and verified with `apksigner verify`, `zipalign -c 4` and `jarsigner -verify` before publishing.
+- Release workflow now publishes only installable artifacts: `pulp-<version>.apk` (signed release, install this on Android), `pulp-<version>-debug.apk` (debug-signed, app ID `.debug`), `pulp-<version>.aab` (signed, store/`bundletool` only) and `SHA256SUMS.txt`. If signing secrets are absent, only the debug-signed APK is attached; unsigned release APK/AAB files are no longer published.
+- Added checks in CI to reject unsigned release outputs, wrong package ID/version, and `INTERNET`/`ACCESS_NETWORK_STATE` permissions; release notes now include explicit install instructions and an AAB-not-directly-installable warning.
+- Removed the invalid unsigned APK/AAB assets from the superseded `v0.1.0-alpha.1` release and replaced its notes with a link to alpha.2.
+- Version bumped to `0.1.0-alpha.2` (`versionCode 2`). Same installable key means future alpha/beta/stable releases can upgrade in place.
+
 ## [0.1.0-alpha.1] — 2026-12-18
 
-First public alpha by Pumpkin Labs. This build is feature-rich but **not yet device-verified**; see README and `FEATURE_MATRIX.md`.
+First public alpha by Pumpkin Labs. This build is feature-rich but **not yet device-verified**; see README and `FEATURE_MATRIX.md`. **Superseded by alpha.2** because its attached release APK was unsigned and therefore not installable; the invalid assets were removed.
 
 - Repository: <https://github.com/khiyarusa/pulp-pdf>
 - Release: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1>

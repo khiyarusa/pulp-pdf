@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: Pulp version and build
-      placeholder: 0.1.0-alpha.1 debug APK
+      placeholder: 0.1.0-alpha.2 APK (release or debug)
     validations:
       required: true
   - type: input

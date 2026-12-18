@@ -73,14 +73,16 @@ Never weaken an assertion or delete a failing test to make CI green. Fix the def
 
 Release signing is optional and CI-driven.
 
-- Local builds and PRs never need signing secrets. Without secrets, CI produces a debug-signed APK and clearly labeled unsigned release APK/AAB.
+- Local builds and PRs never need signing secrets. The CI workflow only validates debug + unsigned release builds as workflow artifacts; the **Release workflow** publishes signed release APK/AAB + debug APK when all four secrets exist.
+- If the signing secrets are missing, the Release workflow publishes **only the debug-signed APK** (plus checksums). Unsigned release APK/AAB files are intentionally not attached because Android rejects unsigned APKs as an invalid package (`INSTALL_PARSE_FAILED_NO_CERTIFICATES`).
 - To sign releases, configure these repository secrets in a protected GitHub environment:
   - `ANDROID_KEYSTORE_BASE64` — base64 of a PKCS12/JKS release keystore.
   - `ANDROID_KEYSTORE_PASSWORD`
   - `ANDROID_KEY_ALIAS`
   - `ANDROID_KEY_PASSWORD`
-- The release workflow decodes the keystore only into `$RUNNER_TEMP`, passes its path via `PULP_KEYSTORE_FILE` and exports the other values only to the build step. `app/build.gradle.kts` creates the `release` signing config only when that file exists.
+- The release workflow decodes the keystore only into `$RUNNER_TEMP`, passes its path via `PULP_KEYSTORE_FILE` only to the build step, and verifies the signed outputs (`apksigner verify`, `zipalign -c 4`, `jarsigner -verify`) before publishing. Keep the original keystore somewhere safe outside the repo: losing it prevents in-place updates for existing installs.
 - Never commit a keystore, `keystore.properties`, passwords, or machine-specific paths.
+- Never upload an unsigned APK or an `.aab` as a "phone install" asset. Label the `.aab` clearly as store/`bundletool`-only.
 
 ## Pull requests
 

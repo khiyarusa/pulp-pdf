@@ -1,6 +1,6 @@
 # Pulp Threat Model
 
-Scope: Pulp Android app `0.1.0-alpha.1`, its local data stores, imported PDFs, exported files, and backup packages. Out of scope: OS compromise/root, malicious keyboard or TTS apps, hardware attacks, supply-chain compromise of Gradle/Maven/JitPack beyond normal verification.
+Scope: Pulp Android app `0.1.0-alpha.2`, its local data stores, imported PDFs, exported files, and backup packages. Out of scope: OS compromise/root, malicious keyboard or TTS apps, hardware attacks, supply-chain compromise of Gradle/Maven/JitPack beyond normal verification.
 
 ## Assets
 

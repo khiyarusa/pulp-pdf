@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing tag to release (for example v0.1.0-alpha.1)'
+        description: 'Existing tag to release (for example v0.1.0-alpha.2)'
         required: true
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   release:
-    name: Verify, build and publish
+    name: Verify, sign, build and publish
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -42,18 +42,26 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Decode optional release keystore
+      - name: Detect release signing secrets
         id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pulp-release.keystore"
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/pulp-release.keystore"
+            if [ ! -s "$RUNNER_TEMP/pulp-release.keystore" ]; then
+              echo "Failed to decode ANDROID_KEYSTORE_BASE64" >&2
+              exit 1
+            fi
             echo "configured=true" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets are configured."
+            echo "Release signing secrets are configured. Signed release APK/AAB will be built and verified."
           else
             echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "No release signing secrets configured; publishing unsigned release artifacts plus a debug-signed APK."
+            echo "No complete release signing secret set found. Only the debug-signed installable APK will be published; unsigned release APK/AAB will NOT be attached."
           fi
 
       - name: Unit tests
@@ -62,7 +70,7 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
 
-      - name: Build artifacts (signed when secrets exist)
+      - name: Build signed release + debug artifacts
         if: steps.signing.outputs.configured == 'true'
         env:
           PULP_KEYSTORE_FILE: ${{ runner.temp }}/pulp-release.keystore
@@ -71,23 +79,61 @@ jobs:
           PULP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
 
-      - name: Build artifacts (unsigned release)
+      - name: Build debug-only artifacts (no signing secrets)
         if: steps.signing.outputs.configured != 'true'
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
+        run: ./gradlew :app:assembleDebug --console=plain
 
-      - name: Collect artifacts and checksums
+      - name: Collect, verify signatures and generate checksums
+        env:
+          SIGNED: ${{ steps.signing.outputs.configured }}
         run: |
+          set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then VERSION="${{ inputs.tag }}"; VERSION="${VERSION#v}"; fi
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          rm -rf release-assets
           mkdir -p release-assets
           cp app/build/outputs/apk/debug/*.apk "release-assets/pulp-${VERSION}-debug.apk"
-          RELEASE_APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          case "$RELEASE_APK" in
-            *unsigned*) cp "$RELEASE_APK" "release-assets/pulp-${VERSION}-release-unsigned.apk" ;;
-            *) cp "$RELEASE_APK" "release-assets/pulp-${VERSION}-release.apk" ;;
-          esac
-          cp app/build/outputs/bundle/release/*.aab "release-assets/pulp-${VERSION}-release.aab"
-          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+
+          echo "Verifying debug APK..."
+          "$BUILD_TOOLS/apksigner" verify --verbose "release-assets/pulp-${VERSION}-debug.apk"
+          "$BUILD_TOOLS/zipalign" -c 4 "release-assets/pulp-${VERSION}-debug.apk"
+
+          if [ "$SIGNED" = "true" ]; then
+            RELEASE_APK="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+            case "$RELEASE_APK" in
+              *unsigned*) echo "ERROR: Gradle produced an unsigned release APK despite signing secrets." >&2; exit 1 ;;
+            esac
+            AAB="$(ls app/build/outputs/bundle/release/*.aab | head -1)"
+            cp "$RELEASE_APK" "release-assets/pulp-${VERSION}.apk"
+            cp "$AAB" "release-assets/pulp-${VERSION}.aab"
+
+            echo "Verifying signed release APK..."
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "release-assets/pulp-${VERSION}.apk"
+            "$BUILD_TOOLS/zipalign" -c 4 "release-assets/pulp-${VERSION}.apk"
+
+            echo "Verifying signed AAB..."
+            jarsigner -verify "release-assets/pulp-${VERSION}.aab" > /dev/null
+
+            echo "Verifying release package identity and permissions..."
+            BADGING="$("$BUILD_TOOLS/aapt2" dump badging "release-assets/pulp-${VERSION}.apk")"
+            echo "$BADGING" | grep -q "package: name='dev.pumpkinlabs.pulp'"
+            echo "$BADGING" | grep -q "versionName='${VERSION}'"
+            if echo "$BADGING" | grep -q "uses-permission: name='android.permission.INTERNET'"; then
+              echo "ERROR: INTERNET permission found in release APK." >&2; exit 1
+            fi
+            if echo "$BADGING" | grep -q "uses-permission: name='android.permission.ACCESS_NETWORK_STATE'"; then
+              echo "ERROR: ACCESS_NETWORK_STATE permission found in release APK." >&2; exit 1
+            fi
+          else
+            cat > release-assets/NO_SIGNED_RELEASE.txt <<'EOF'
+          Release-signing secrets are not configured for this run.
+          Only the debug-signed APK is attached. Unsigned release APK/AAB files are intentionally
+          not published because Android rejects unsigned APKs as an invalid package.
+          EOF
+          fi
+
+          (cd release-assets && sha256sum *.apk *.aab > SHA256SUMS.txt 2>/dev/null || sha256sum *.apk > SHA256SUMS.txt)
           ls -lh release-assets
           cat release-assets/SHA256SUMS.txt
 
@@ -97,29 +143,44 @@ jobs:
           TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           SIGNED: ${{ steps.signing.outputs.configured }}
         run: |
+          set -euo pipefail
           export VERSION="${TAG_NAME#v}"
           export SIGNED
           python3 - <<'PY'
           import os
           version = os.environ["VERSION"]
           signed = os.environ.get("SIGNED") == "true"
-          signing_text = (
-              "Release artifacts were signed with repository release secrets."
-              if signed
-              else "No release signing secrets were configured. Release artifacts are **unsigned**; use the debug APK or sign the release artifact yourself."
-          )
+          if signed:
+              artifacts = f"""## Download & install
+
+          **On Android, download and install `pulp-{version}.apk` (signed release build).**
+
+          1. Tap `pulp-{version}.apk` to download it.
+          2. Open the downloaded file. If Android asks, allow installing unknown apps for your browser/file manager.
+          3. If an older Pulp release with the same signing key is installed, it updates normally.
+
+          Other files:
+          - `pulp-{version}.aab` — signed Android App Bundle for Google Play / `bundletool`. **It cannot be installed directly on a phone** and will be rejected if you try.
+          - `pulp-{version}-debug.apk` — optional debug-signed test build. Its application ID is `dev.pumpkinlabs.pulp.debug`, so it installs alongside the release app.
+          - `SHA256SUMS.txt` — SHA-256 checksums for the artifacts.
+          """
+              signing_text = "The release APK and AAB are signed with the project's stable release key stored in GitHub Actions repository secrets and verified in CI with `apksigner`, `zipalign` and `jarsigner`."
+          else:
+              artifacts = f"""## Download & install
+
+          **Download and install `pulp-{version}-debug.apk`.**
+
+          No complete release-signing secret set was configured for this run, so the signed release APK/AAB were **not built or attached**. Unsigned APKs are intentionally not published because Android rejects them as an invalid package.
+          """
+              signing_text = "Only the debug-signed APK is provided; release signing is disabled until repository signing secrets are configured."
           notes = f"""# Pulp {version}
 
           **Pumpkin Labs — offline-first Android PDF reader, annotation studio, study workspace and document editor.**
 
-          ## Artifacts
-          - pulp-{version}-debug.apk — debug-signed, installable for testing.
-          - pulp-{version}-release-unsigned.apk or pulp-{version}-release.apk — release build. Signed only when repository signing secrets are configured.
-          - pulp-{version}-release.aab — Android App Bundle.
-          - SHA256SUMS.txt — verify downloads before installing.
+          {artifacts}
 
           ## Supported ABIs
-          Universal APK and AAB include arm64-v8a, armeabi-v7a, x86 and x86_64 native libraries (PDFium, Tesseract/Leptonica).
+          Universal APK and AAB include `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64` native libraries (PDFium, Tesseract/Leptonica).
 
           ## Compatibility
           - Minimum Android 7.0 (API 24); target/compile SDK 37.2.
@@ -127,6 +188,7 @@ jobs:
 
           ## Verification status
           - JVM unit tests, Android Lint and builds were executed by this workflow.
+          - APK signatures and zip alignment are verified before publishing.
           - **No on-device or emulator test run has been performed for this alpha.** Rendering, drawing, OCR, backup/restore, exports and UI flows are compiled and statically verified but not yet hardware-verified. Read the Known limitations section in README.md and FEATURE_MATRIX.md before relying on the app for critical documents.
           - Keep your original PDFs. Pulp never modifies source documents; test exports and backups on copies first.
 
@@ -136,9 +198,13 @@ jobs:
           with open("release-notes.md", "w", encoding="utf-8") as f:
               f.write(notes)
           PY
+
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" release-assets/* --clobber
-            gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}"
+            for asset in $(gh release view "$TAG_NAME" --json assets --jq '.assets[].name'); do
+              gh release delete-asset "$TAG_NAME" "$asset" -y >/dev/null
+            done
+            gh release upload "$TAG_NAME" release-assets/*
+            gh release edit "$TAG_NAME" --notes-file release-notes.md --title "Pulp ${VERSION}" --prerelease --latest=true
           else
-            gh release create "$TAG_NAME" release-assets/* --title "Pulp ${VERSION}" --notes-file release-notes.md --prerelease --latest=false
+            gh release create "$TAG_NAME" release-assets/* --title "Pulp ${VERSION}" --notes-file release-notes.md --prerelease --latest=true
           fi

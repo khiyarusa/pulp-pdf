@@ -1,6 +1,6 @@
 # Pulp Feature Completion Matrix
 
-Release under evaluation: `0.1.0-alpha.1` (December 2026)
+Release under evaluation: `0.1.0-alpha.2` (December 2026). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; see `CHANGELOG.md`.
 
 ## How to read this matrix
 

@@ -8,9 +8,9 @@
 
 Pulp is a free, open-source, advertisement-free Android application for reading, annotating, studying, and editing PDF documents. It works fully offline: the app declares **no INTERNET permission**, contains no analytics or tracking SDKs, has no accounts, subscriptions, ads, or cloud dependencies.
 
-> **Release status — v0.1.0-alpha.1.** This is the first public alpha. The JVM test suite (99 tests, 0 failures), Android Lint (0 errors, 12 warnings), GitHub Actions CI, and the tagged Release workflow (APK/AAB/checksums) have passed. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
+> **Release status — v0.1.0-alpha.2.** This release fixes the alpha.1 installer problem: the previous release attached an **unsigned** release APK (and an AAB) which Android correctly rejects with “package appears to be invalid”. Starting with alpha.2, the release APK and AAB are signed with the project's stable release key (kept in GitHub Actions secrets), verified with `apksigner`/`zipalign`/`jarsigner`, and only installable artifacts are published. JVM tests (99 tests, 0 failures), Android Lint (0 errors, 12 warnings), CI and the Release workflow have passed. Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status of every capability.
 >
-> **Download:** [GitHub Release v0.1.0-alpha.1](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.1) — debug-signed APK, unsigned release APK, AAB, and `SHA256SUMS.txt`.
+> **Download:** [GitHub Release v0.1.0-alpha.2](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.1.0-alpha.2) — install `pulp-0.1.0-alpha.2.apk` (signed release). The `.aab` is for stores/`bundletool` and is **not** directly installable on a phone. A debug-signed `-debug.apk` is also available for testing.
 
 ## Highlights
 
@@ -39,16 +39,22 @@ Pulp is a free, open-source, advertisement-free Android application for reading,
 
 ## Install
 
-Release artifacts are published on the [GitHub Releases](../../releases) page:
+Download the **APK** from the [latest GitHub Release](../../releases/latest):
 
-- `pulp-<version>-debug.apk` — debug-signed, installable directly for testing.
-- `pulp-<version>-release-unsigned.apk` — optimized release build, **unsigned** unless repository signing secrets are configured.
-- `pulp-<version>-release.aab` — Android App Bundle for store-style distribution.
+- **`pulp-<version>.apk`** — **signed release APK. Install this on your Android phone.**
+- `pulp-<version>-debug.apk` — debug-signed test build with application ID `dev.pumpkinlabs.pulp.debug`; it installs alongside the release app.
+- `pulp-<version>.aab` — signed Android App Bundle for Google Play or `bundletool`. **An AAB is not an APK and cannot be installed directly on a phone**; Android's package installer will reject it.
+
+1. Download `pulp-0.1.0-alpha.2.apk` on the device (or copy it to the device).
+2. Tap the file. If Android asks, allow “Install unknown apps” for the browser or file manager you used.
+3. If an older Pulp release signed with the same release key is installed, it upgrades in place.
 
 ```bash
-# Example: install the debug APK with adb
-adb install -r pulp-0.1.0-alpha.1-debug.apk
+# Or install with adb
+adb install -r pulp-0.1.0-alpha.2.apk
 ```
+
+> **Why did alpha.1 fail to install?** `v0.1.0-alpha.1` accidentally attached an **unsigned** `release-unsigned.apk` as a release asset; Android rejects unsigned APKs with “App not installed / package appears to be invalid”. AAB files are also not directly installable. Those invalid assets have been removed from alpha.1 and the release pipeline was fixed in alpha.2 to sign and verify release artifacts before publishing. If you previously installed the old debug APK (`dev.pumpkinlabs.pulp.debug`), it can coexist with the new release-signed app.
 
 Verify downloads against the `SHA256SUMS.txt` attached to each release.
 
@@ -64,12 +70,13 @@ echo "sdk.dir=/path/to/Android/sdk" > local.properties
 ./gradlew :core:common:test          # pure JVM test suite
 ./gradlew :app:assembleDebug         # debug APK -> app/build/outputs/apk/debug/
 ./gradlew lintDebug                  # Android Lint
-./gradlew :app:assembleRelease :app:bundleRelease   # unsigned release APK + AAB
+# Release builds are signed by CI when signing secrets are configured:
+./gradlew :app:assembleRelease :app:bundleRelease
 ```
 
 ### Release signing
 
-No keystore or password is committed. CI signs release builds only when the following repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Without them, CI publishes clearly marked unsigned release artifacts and a working debug APK. See [CONTRIBUTING.md](CONTRIBUTING.md#release-signing).
+No keystore or password is committed. The release workflow signs `assembleRelease`/`bundleRelease` only when all four repository secrets exist: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. With those secrets it verifies the signed APK/AAB (`apksigner verify`, `zipalign -c 4`, `jarsigner -verify`) and publishes `pulp-<version>.apk`, `pulp-<version>.aab`, `pulp-<version>-debug.apk` and `SHA256SUMS.txt`. Without complete signing secrets it publishes **only the debug-signed installable APK** — unsigned release APK/AAB files are never attached to a release because Android rejects them as invalid packages. See [CONTRIBUTING.md](CONTRIBUTING.md#release-signing).
 
 ## Screenshots
 
@@ -99,7 +106,7 @@ Full details and decision records are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Pulp uses five honest status categories: **Implemented and verified**, **Implemented, partially verified**, **In progress**, **Not implemented**, **Unsupported by design**. The complete per-capability table with locations, tests, and limitations is [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
-Summary for `v0.1.0-alpha.1`:
+Summary for `v0.1.0-alpha.2`:
 
 - **Verified by passing JVM tests:** annotation geometry/codec/history, draft codec, layout engine, page-coordinate/tile mapping, page-transform overlay/crop math, backup manifest/verification, PBKDF2/AES-256-GCM streaming crypto, PDF image writer (opened and validated with Apache PDFBox on the JVM), Persian/Arabic search normalization, flashcard scheduler, page-plan operations.
 - **Compiled and built, not yet exercised on a device:** PDFium rendering/tiling, PDFBox editing/forms/encryption, Canvas drawing, OCR, autosave queue, backup/restore, and Compose UI flows.

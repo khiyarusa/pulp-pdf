@@ -160,7 +160,7 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onOpenBackup) { Text(str("Backup & Restore")) }
             }
             SettingsCard(str("Privacy"), Icons.Outlined.PrivacyTip) {
-                Text("Pulp 0.1.0-alpha.1 · Pumpkin Labs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Pulp 0.1.0-alpha.2 · Pumpkin Labs", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
                     str("Pulp is free, open source (Apache-2.0), ad-free, account-free and fully offline. There are no analytics, trackers, telemetry or cloud services. Documents are processed only on this device."),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
