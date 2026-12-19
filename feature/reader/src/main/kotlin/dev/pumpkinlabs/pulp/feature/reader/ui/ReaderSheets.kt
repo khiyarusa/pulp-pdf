@@ -149,11 +149,16 @@ fun SearchSheet(
     search: SearchUiState,
     hasOcrPages: Boolean,
     onQueryChange: (String) -> Unit,
-    onSubmit: () -> Unit,
+    onSubmit: (String) -> Unit,
     onSelectResult: (PdfSearchHit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val focusRequester = remember { FocusRequester() }
+    // Keep keystrokes local so the search field never waits on ReaderScreen recomposition or a
+    // document scan; the ViewModel receives text immediately and debounces page scanning itself.
+    var query by remember { mutableStateOf(search.query) }
+    val normalized = query.trim()
+    val isCurrentQuery = normalized == search.query.trim()
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
     }
@@ -162,20 +167,26 @@ fun SearchSheet(
             Text(str("Search in document"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
-                value = search.query,
-                onValueChange = onQueryChange,
+                value = query,
+                onValueChange = { value ->
+                    query = value.take(120)
+                    onQueryChange(query)
+                },
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                 placeholder = { Text(str("Search text")) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = if (search.query.isNotEmpty()) ({
-                    IconButton(onClick = { onQueryChange("") }) { Icon(Icons.Outlined.Close, contentDescription = str("Clear")) }
+                trailingIcon = if (query.isNotEmpty()) ({
+                    IconButton(onClick = {
+                        query = ""
+                        onQueryChange("")
+                    }) { Icon(Icons.Outlined.Close, contentDescription = str("Clear")) }
                 }) else null,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+                keyboardActions = KeyboardActions(onSearch = { onSubmit(query) }),
                 shape = RoundedCornerShape(16.dp),
             )
-            if (search.searching) {
+            if (search.searching && isCurrentQuery) {
                 Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -190,7 +201,7 @@ fun SearchSheet(
                     progress = { if (search.totalPages > 0) search.progressPages.toFloat() / search.totalPages else 0f },
                     modifier = Modifier.fillMaxWidth(),
                 )
-            } else if (search.searched) {
+            } else if (search.searched && isCurrentQuery) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (search.results.isEmpty()) str("No matches found") else str("%1\$d results", search.results.size),
@@ -207,7 +218,7 @@ fun SearchSheet(
                 )
             }
             Spacer(Modifier.height(8.dp))
-            if (search.results.isNotEmpty()) {
+            if (search.results.isNotEmpty() && isCurrentQuery && !search.searching) {
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
                     itemsIndexed(
                         search.results,

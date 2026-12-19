@@ -112,7 +112,6 @@ data class ReaderUiState(
     val currentPage: Int = 0,
     val currentFraction: Float = 0f,
     val progress: Float = 0f,
-    val zoomPercent: Int = 100,
     val mode: AnnotationMode = AnnotationMode.READING,
     val activeTool: Tool? = null,
     val activeStyle: AnnotationStyle = AnnotationPresets.defaultStyle(Tool.BALLPOINT),
@@ -148,6 +147,9 @@ class ReaderViewModel(
     private val graph = PulpGraph.get(application)
     private val _state = MutableStateFlow(ReaderUiState())
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
+    private val _zoomPercent = MutableStateFlow(100)
+    /** Isolated so pinch/double-tap zoom updates only the tiny zoom pill, never the whole reader. */
+    val zoomPercent: StateFlow<Int> = _zoomPercent.asStateFlow()
 
     private val _events = Channel<ReaderEvent>(Channel.BUFFERED)
     val events: Flow<ReaderEvent> = _events.receiveAsFlow()
@@ -235,6 +237,7 @@ class ReaderViewModel(
 
     fun loadDocument(password: String?) {
         loadJob?.cancel()
+        _zoomPercent.value = 100
         loadJob = viewModelScope.launch {
             _state.update { it.copy(loadState = ReaderLoadState.LOADING, errorMessage = null) }
             try {
@@ -1336,13 +1339,13 @@ class ReaderViewModel(
 
     fun onZoomChanged(zoom: Float) {
         pendingZoomPercent = (zoom * 100f).roundToInt()
+        if (_zoomPercent.value == pendingZoomPercent) return
         if (zoomReportJob?.isActive == true) return
         zoomReportJob = viewModelScope.launch {
-            // Coalesce pinch-zoom frames so the percentage pill updates smoothly without forcing a
-            // full reader recomposition on every scale event.
-            delay(80)
+            // Coalesce pinch-zoom frames; only the isolated zoom pill collects this StateFlow.
+            delay(40)
             val percent = pendingZoomPercent
-            _state.update { if (it.zoomPercent == percent) it else it.copy(zoomPercent = percent) }
+            if (_zoomPercent.value != percent) _zoomPercent.value = percent
         }
     }
 
@@ -1413,21 +1416,22 @@ class ReaderViewModel(
     }
 
     fun onSearchQueryChanged(query: String) {
-        _state.update { it.copy(search = it.search.copy(query = query)) }
         searchJob?.cancel()
         val q = query.trim()
         if (q.isEmpty()) {
-            _state.update { it.copy(search = SearchUiState(query = query)) }
+            _state.update { it.copy(search = SearchUiState()) }
             return
         }
+        // Do not touch ReaderUiState here: doing so recomposed the entire reader screen on every
+        // keystroke. The search sheet owns local text and only publishes state once scanning starts.
         searchJob = viewModelScope.launch {
-            delay(420)
+            delay(260)
             runSearch(q)
         }
     }
 
-    fun submitSearch() {
-        val q = _state.value.search.query.trim()
+    fun submitSearch(query: String? = null) {
+        val q = (query ?: _state.value.search.query).trim()
         if (q.isEmpty()) return
         searchJob?.cancel()
         searchJob = viewModelScope.launch { runSearch(q) }
@@ -1577,6 +1581,9 @@ class ReaderViewModel(
         viewModelScope.launch {
             while (isActive) {
                 delay(1200)
+                // While a stroke is actively being written, keep recovery snapshots but avoid
+                // encoding/fsyncing the whole document every second in the background.
+                if (activePreview != null) delay(1800)
                 draftMutex.withLock {
                     if (draftDirty && document != null && session != null) {
                         val doc = document ?: return@withLock

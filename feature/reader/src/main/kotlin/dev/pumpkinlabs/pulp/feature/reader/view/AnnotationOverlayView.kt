@@ -125,6 +125,20 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var laserPoints = ArrayList<Pair<Float, Float>>()
     private var lastEraseCursor: Triple<Float, Float, Float>? = null
 
+    // Incremental live-stroke path: O(1) per new point with zero per-frame smoothing allocations.
+    private val liveStrokePath = Path()
+    private val liveStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private var livePathPoints: List<StrokePoint>? = null
+    private var livePathCount: Int = 0
+    private var livePathPage: Int = -1
+    private var livePathStyle: AnnotationStyle? = null
+    private var livePathBrush: BrushKind? = null
+    private var liveHasPressure: Boolean = false
+
     // Multi-pointer arbitration: two-finger gestures in annotate modes navigate the reader while
     // one-finger gestures draw/select. Rejected palms/fingers are consumed until lifted.
     private var navActive: Boolean = false
@@ -292,6 +306,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     fun clearTransientState() {
+        resetLiveStrokePath()
         activeStroke = null
         previewOverrides.clear()
         hiddenIds = emptySet()
@@ -377,6 +392,10 @@ class AnnotationOverlayView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val r = reader ?: return false
         if (r.layoutOrNull == null) return true
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // Ask Android to deliver this touch/stylus stream immediately instead of batching.
+            requestUnbufferedDispatch(event)
+        }
         return when (mode) {
             AnnotationMode.PRESENTATION -> {
                 handleLaserGesture(event)
@@ -853,6 +872,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
             }
             currentTool.isDrawingStroke -> {
                 gesture = Gesture.STROKE
+                liveHasPressure = false
                 currentPoints = ArrayList()
                 val p = StrokePoint(pp.first, pp.second, pressureFor(event, 0), tiltFor(event, 0), 0L)
                 currentPoints.add(p)
@@ -991,6 +1011,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
         val minDist = 0.65f / slot.scale.coerceAtLeast(0.05f)
         if (last != null && hypot(pp.first - last.x, pp.second - last.y) < minDist) return
         currentPoints.add(StrokePoint(pp.first, pp.second, pressure, tilt, SystemClock.uptimeMillis()))
+        if (pressure != 0.5f) liveHasPressure = true
     }
 
     private fun moveShape(x: Float, y: Float) {
@@ -1308,7 +1329,10 @@ class AnnotationOverlayView @JvmOverloads constructor(
             // Ensure no stale preview survives an unexpected cancellation.
             activeStroke = null
         }
-        if (finished == Gesture.STROKE) activeStroke = null
+        if (finished == Gesture.STROKE) {
+            activeStroke = null
+            resetLiveStrokePath()
+        }
         invalidate()
     }
 
@@ -1329,7 +1353,11 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     private fun notifyPreviewSnapshot(force: Boolean) {
         val now = SystemClock.uptimeMillis()
-        val minInterval = if (currentPoints.size > 4000) 420L else 180L
+        val minInterval = when {
+            currentPoints.size > 4000 -> 650L
+            currentPoints.size > 1500 -> 400L
+            else -> 240L
+        }
         if (!force && now - lastPreviewSnapshotAt < minInterval) return
         lastPreviewSnapshotAt = now
         val preview = activeStroke ?: return
@@ -1337,7 +1365,65 @@ class AnnotationOverlayView @JvmOverloads constructor(
         listener?.onActiveStrokeChanged(preview.copy(points = preview.points.toList()))
     }
 
+    private fun resetLiveStrokePath() {
+        liveStrokePath.rewind()
+        livePathPoints = null
+        livePathCount = 0
+        livePathPage = -1
+        livePathStyle = null
+        livePathBrush = null
+        liveHasPressure = false
+    }
+
+    /**
+     * Draws the in-progress freehand stroke from an incrementally appended Path. The committed
+     * renderer applies full smoothing/pressure/grain/spray styles when the stroke is lifted; during
+     * writing this path adds one line segment per new sampled point instead of re-smoothing and
+     * re-allocating the entire stroke every frame.
+     */
+    private fun drawLiveStroke(canvas: Canvas, slot: PageSlot, a: Annotation) {
+        val points = a.points
+        if (points.isEmpty()) return
+        if (livePathPoints !== points || livePathCount > points.size || livePathPage != slot.pageIndex ||
+            livePathStyle != a.style || livePathBrush != a.style.brush
+        ) {
+            liveStrokePath.rewind()
+            liveStrokePath.moveTo(points[0].x, points[0].y)
+            livePathPoints = points
+            livePathCount = 1
+            livePathPage = slot.pageIndex
+            livePathStyle = a.style
+            livePathBrush = a.style.brush
+        }
+        while (livePathCount < points.size) {
+            val p = points[livePathCount]
+            liveStrokePath.lineTo(p.x, p.y)
+            livePathCount++
+        }
+        val save = canvas.save()
+        canvas.translate(slot.rect.centerX, slot.rect.centerY)
+        canvas.rotate(slot.rotationSteps * 90f)
+        canvas.translate(-slot.baseWidthPx / 2f, -slot.baseHeightPx / 2f)
+        canvas.scale(slot.scale, slot.scale)
+        val base = a.style.colorArgb.toInt()
+        val baseAlpha = Color.alpha(base) / 255f
+        val alpha = (baseAlpha * a.style.alpha.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
+        liveStrokePaint.color = (base and 0x00FFFFFF) or (alpha shl 24)
+        val brush = a.style.brush
+        liveStrokePaint.strokeWidth = a.style.widthPt.coerceAtLeast(0.2f) * if (liveHasPressure) 0.72f else 1f
+        liveStrokePaint.strokeCap = if (brush == BrushKind.MARKER) Paint.Cap.BUTT else Paint.Cap.ROUND
+        if (livePathCount == 1) {
+            liveStrokePaint.style = Paint.Style.FILL
+            canvas.drawCircle(points[0].x, points[0].y, liveStrokePaint.strokeWidth * 0.5f, liveStrokePaint)
+            liveStrokePaint.style = Paint.Style.STROKE
+        } else {
+            canvas.drawPath(liveStrokePath, liveStrokePaint)
+        }
+        canvas.restoreToCount(save)
+    }
+
     private fun cancelGesture() {
+        resetLiveStrokePath()
         val had = gesture != Gesture.NONE || activeStroke != null || previewOverrides.isNotEmpty() ||
             gestureOriginals.isNotEmpty() || navActive
         gesture = Gesture.NONE
@@ -1476,10 +1562,16 @@ class AnnotationOverlayView @JvmOverloads constructor(
             val pageAnns = annotationsByPage[slot.pageIndex].orEmpty()
             val normal = if (hiddenIds.isEmpty()) pageAnns else pageAnns.filter { it.id !in hiddenIds }
             if (normal.isNotEmpty()) renderer.drawForView(canvas, slot, normal, viewport)
-            val overrides = previewOverrides.values.filter { it.pageIndex == slot.pageIndex }
-            if (overrides.isNotEmpty()) renderer.drawForView(canvas, slot, overrides, viewport)
+            if (previewOverrides.isNotEmpty()) {
+                val overrides = previewOverrides.values.filter { it.pageIndex == slot.pageIndex }
+                if (overrides.isNotEmpty()) renderer.drawForView(canvas, slot, overrides, viewport, fastPreview = true)
+            }
             activeStroke?.takeIf { it.pageIndex == slot.pageIndex }?.let { preview ->
-                renderer.drawForView(canvas, slot, listOf(preview), viewport)
+                if (gesture == Gesture.STROKE) {
+                    drawLiveStroke(canvas, slot, preview)
+                } else {
+                    renderer.drawForView(canvas, slot, listOf(preview), viewport, fastPreview = true)
+                }
             }
         }
         canvas.restoreToCount(save)

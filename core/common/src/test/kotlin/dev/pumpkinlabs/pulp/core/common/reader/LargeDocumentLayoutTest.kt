@@ -63,7 +63,7 @@ class LargeDocumentLayoutTest {
         val config = PageRenderConfig()
         val page = PageSizePt(595f, 842f)
         for (rotation in 0..3) {
-            for (zoom in listOf(1f, 2.5f, 5f, 8f)) {
+            for (zoom in listOf(1f, 2.5f, 5f, 8f, 16f, 24f)) {
                 val layout = ReaderLayoutEngine.layout(
                     listOf(page), 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, zoom,
                     rotationSteps = rotation, padding = 0f, gap = 0f,
@@ -88,6 +88,8 @@ class LargeDocumentLayoutTest {
                     assertTrue(tile.pageClipRight > tile.pageClipLeft)
                     assertTrue(tile.pageClipBottom > tile.pageClipTop)
                     assertTrue(tile.pixelWidth in grid.pixelLadder)
+                    // Sharpness: the rendered tile bucket must be at least its displayed pixel width.
+                    assertTrue("blurry bucket rot=$rotation zoom=$zoom px=${tile.pixelWidth} shown=${tile.baseRect.width}", tile.pixelWidth >= tile.baseRect.width - 0.51f)
                     val clipped = tile.baseRect.intersect(visibleBase)
                     if (clipped != null) covered += clipped.width.toDouble() * clipped.height.toDouble()
                 }
@@ -101,6 +103,32 @@ class LargeDocumentLayoutTest {
     }
 
     @Test
+    fun tileRenderingOrderPrioritizesViewportFocus() {
+        val config = PageRenderConfig()
+        val layout = ReaderLayoutEngine.layout(
+            listOf(PageSizePt(595f, 842f)), 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 16f,
+            padding = 0f, gap = 0f,
+        )
+        val slot = layout.slots[0]
+        val scrollX = (layout.contentWidth - 1080f) * 0.3f
+        val scrollY = (layout.contentHeight - 1920f) * 0.6f
+        val grid = PageRenderPlanner.tileGrid(slot.baseWidthPt, slot.baseHeightPt, slot.scale, config)
+        val tiles = PageCoordinateMapper.visibleQualityTiles(slot, scrollX, scrollY, 1080f, 1920f, grid, overscanPx = 0f)
+        assertTrue(tiles.size > 1)
+        val focusX = scrollX + 540f
+        val focusY = scrollY + 960f
+        val ordered = PageCoordinateMapper.orderQualityTilesByFocus(tiles, focusX, focusY)
+        assertEquals(tiles.toSet(), ordered.toSet())
+        fun dist(t: TileSpec): Float {
+            val dx = t.baseRect.left + t.baseRect.width / 2f - focusX
+            val dy = t.baseRect.top + t.baseRect.height / 2f - focusY
+            return dx * dx + dy * dy
+        }
+        for (i in 1 until ordered.size) assertTrue(dist(ordered[i - 1]) <= dist(ordered[i]) + 0.001f)
+        assertEquals(ordered, PageCoordinateMapper.orderQualityTilesByFocus(tiles.reversed(), focusX, focusY))
+    }
+
+    @Test
     fun tileGridCoversWholePageAtExtremeZoom() {
         val config = PageRenderConfig()
         val grid = PageRenderPlanner.tileGrid(595f, 842f, 15f, config)
@@ -108,5 +136,9 @@ class LargeDocumentLayoutTest {
         assertTrue(grid.rows * grid.tileSizePt >= 842f - 0.01f)
         assertEquals(ceil(595f / grid.tileSizePt).toInt(), grid.columns)
         assertNotNull(grid.pixelLadder)
+        // Extreme zoom keeps shrinking to the floor and remains sharp.
+        val extreme = PageRenderPlanner.tileGrid(595f, 842f, 1000f, config)
+        assertEquals(PageRenderPlanner.MIN_TILE_SIZE_PT, extreme.tileSizePt, 0.001f)
+        assertTrue(extreme.columns * extreme.tileSizePt >= 595f - 0.01f)
     }
 }

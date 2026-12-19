@@ -14,7 +14,7 @@ class ViewportMathTest {
 
     @Test
     fun zoomAnchorKeepsPagePointUnderFingersForAllModesRotationsAndLevels() {
-        val zooms = listOf(0.5f, 1f, 1.75f, 3.2f, 8f)
+        val zooms = listOf(0.5f, 1f, 1.75f, 3.2f, 8f, 24f)
         val focusPoints = listOf(40f to 120f, 180f to 420f, 310f to 80f)
         for (mode in ReaderLayoutMode.values()) {
             for (rotation in 0..3) {
@@ -88,6 +88,28 @@ class ViewportMathTest {
                     val _unused = scrollX to scrollY
                 }
             }
+        }
+    }
+
+    @Test
+    fun superZoomIsNotSilentlyClampedAndRemainsSharp() {
+        val layout24 = ReaderLayoutEngine.layout(
+            pages, 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 24f, padding = 0f, gap = 0f,
+        )
+        assertEquals(24f, layout24.zoom, 0.001f)
+        assertEquals(layout24.fitScale * 24f, layout24.slots[0].scale, 0.001f)
+        val clamped = ReaderLayoutEngine.layout(
+            pages, 1080f, 1920f, ReaderLayoutMode.CONTINUOUS, FitMode.WIDTH, 100f,
+        )
+        assertEquals(32f, clamped.zoom, 0.001f)
+        assertTrue(ViewportMath.maxScrollX(layout24) > 0f || ViewportMath.maxScrollY(layout24) > 0f)
+
+        // At 24x the tile grid must still pick buckets at least as large as the displayed tile
+        // rect for common viewport densities (no blurry upscaled tiles).
+        for (pxPerPt in listOf(12f, 24f, 38f, 50f)) {
+            val grid = PageRenderPlanner.tileGrid(595f, 842f, pxPerPt)
+            assertTrue("tile floor", grid.tileSizePt >= PageRenderPlanner.MIN_TILE_SIZE_PT)
+            assertTrue("bucket covers tile pxPerPt=$pxPerPt tile=${grid.tileSizePt}", grid.tileSizePt * pxPerPt <= grid.pixelLadder.last() + 0.01f)
         }
     }
 

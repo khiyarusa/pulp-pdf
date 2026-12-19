@@ -39,8 +39,19 @@ class AnnotationCanvasRenderer(
 ) {
     private data class CachedImage(val key: Int, val bitmap: Bitmap)
 
+    private data class TextLayoutKey(
+        val text: String,
+        val width: Int,
+        val maxLines: Int,
+        val textSizeBits: Int,
+        val typefaceHash: Int,
+        val color: Int,
+        val align: Int,
+    )
+
     private val imageCache = object : LinkedHashMap<String, CachedImage>(8, 0.75f, true) {}
     private var imageCacheBytes = 0
+    private val textLayoutCache = object : LinkedHashMap<TextLayoutKey, StaticLayout>(16, 0.75f, true) {}
 
     private class StrokeGeometry(
         val pointsRef: List<StrokePoint>,
@@ -48,7 +59,12 @@ class AnnotationCanvasRenderer(
         val smoothed: List<StrokePoint>,
     ) {
         var path: Path? = null
+        var pressurePath: Path? = null
+        var pencilPaths: Pair<Path, Path>? = null
     }
+
+    /** Reused scratch path for transient preview/move/resize rendering to avoid per-frame allocation. */
+    private val transientPath = Path()
 
     /**
      * Committed annotations keep the same immutable points list across frames. Cache their
@@ -69,7 +85,13 @@ class AnnotationCanvasRenderer(
     }
 
     /** Renders annotations into a view-space canvas, applying the slot's zoom, rotation and position. */
-    fun drawForView(canvas: Canvas, slot: PageSlot, annotations: List<Annotation>, clip: PixelRect? = null) {
+    fun drawForView(
+        canvas: Canvas,
+        slot: PageSlot,
+        annotations: List<Annotation>,
+        clip: PixelRect? = null,
+        fastPreview: Boolean = false,
+    ) {
         if (annotations.isEmpty()) return
         val save = canvas.save()
         if (clip != null) canvas.clipRect(clip.left, clip.top, clip.right, clip.bottom)
@@ -77,16 +99,20 @@ class AnnotationCanvasRenderer(
         canvas.rotate(slot.rotationSteps * 90f)
         canvas.translate(-slot.baseWidthPx / 2f, -slot.baseHeightPx / 2f)
         canvas.scale(slot.scale, slot.scale)
-        drawAnnotations(canvas, annotations)
+        drawAnnotations(canvas, annotations, fastPreview)
         canvas.restoreToCount(save)
     }
 
-    /** Draws annotations with the canvas currently mapped to page points (1 unit = 1 PDF point). */
-    fun drawAnnotations(canvas: Canvas, annotations: List<Annotation>) {
+    /**
+     * Draws annotations with the canvas currently mapped to page points (1 unit = 1 PDF point).
+     * [fastPreview] renders move/resize/eraser previews with lightweight paths instead of full
+     * pressure/grain/spray geometry, keeping interactive drags smooth for very long strokes.
+     */
+    fun drawAnnotations(canvas: Canvas, annotations: List<Annotation>, fastPreview: Boolean = false) {
         val ordered = if (isDrawOrdered(annotations)) annotations else annotations.sortedWith(DRAW_ORDER)
         for (annotation in ordered) {
             try {
-                drawAnnotation(canvas, annotation)
+                drawAnnotation(canvas, annotation, fastPreview)
             } catch (_: RuntimeException) {
                 // A single malformed annotation must never prevent the rest of the page from drawing.
             }
@@ -103,12 +129,23 @@ class AnnotationCanvasRenderer(
         return true
     }
 
-    private fun geometryFor(id: String, points: List<StrokePoint>, smoothing: Float, closed: Boolean): StrokeGeometry {
-        if (id == PREVIEW_ID || points.size < 3 || smoothing <= 0.01f) {
-            return StrokeGeometry(points, points.size, smoothPoints(points, smoothing, closed))
+    private fun geometryFor(
+        a: Annotation,
+        closed: Boolean,
+        fastPreview: Boolean = false,
+    ): StrokeGeometry {
+        val points = a.points
+        val smoothing = a.style.smoothing
+        if (fastPreview || a.id == PREVIEW_ID) {
+            return StrokeGeometry(points, points.size, points)
         }
-        val key = buildString(24) {
-            append(id).append('|').append(closed).append('|').append((smoothing * 10000f).roundToInt())
+        if (points.size < 3 || smoothing <= 0.01f) {
+            return StrokeGeometry(points, points.size, points)
+        }
+        // Include the style hash so changing width/taper/seed/color invalidates cached ribbon and
+        // pencil paths, while unchanged committed strokes keep hitting the cache.
+        val key = buildString(56) {
+            append(a.id).append('|').append(closed).append('|').append(a.style.hashCode())
         }
         val cached = strokeGeometryCache[key]
         if (cached != null && cached.pointsRef === points && cached.pointCount == points.size) {
@@ -127,8 +164,14 @@ class AnnotationCanvasRenderer(
         return geometry
     }
 
-    private fun pathFor(geometry: StrokeGeometry): Path =
-        geometry.path ?: buildSmoothPath(geometry.smoothed).also { geometry.path = it }
+    private fun pathFor(geometry: StrokeGeometry, close: Boolean = false): Path =
+        geometry.path ?: run {
+            val path = Path()
+            buildSmoothPathInto(path, geometry.smoothed)
+            if (close) path.close()
+            geometry.path = path
+            path
+        }
 
     fun renderPageBitmap(
         annotations: List<Annotation>,
@@ -157,19 +200,20 @@ class AnnotationCanvasRenderer(
         imageCache.clear()
         imageCacheBytes = 0
         strokeGeometryCache.clear()
+        textLayoutCache.clear()
     }
 
-    private fun drawAnnotation(canvas: Canvas, a: Annotation) {
+    private fun drawAnnotation(canvas: Canvas, a: Annotation, fastPreview: Boolean = false) {
         val save = canvas.save()
         if (a.rotationDeg != 0f) {
             val b = a.bounds
             canvas.rotate(a.rotationDeg, b.centerX, b.centerY)
         }
         when (a.type) {
-            AnnotationType.INK -> drawInk(canvas, a)
-            AnnotationType.HIGHLIGHT_FREEFORM -> drawHighlighter(canvas, a)
+            AnnotationType.INK -> drawInk(canvas, a, fastPreview)
+            AnnotationType.HIGHLIGHT_FREEFORM -> drawHighlighter(canvas, a, fastPreview)
             AnnotationType.HIGHLIGHT_TEXT -> drawTextHighlight(canvas, a)
-            AnnotationType.SPRAY -> drawSpray(canvas, a)
+            AnnotationType.SPRAY -> drawSpray(canvas, a, fastPreview)
             AnnotationType.LINE -> drawLine(canvas, a, arrow = false)
             AnnotationType.ARROW -> drawLine(canvas, a, arrow = true)
             AnnotationType.RECTANGLE -> drawRect(canvas, a, rounded = false)
@@ -202,10 +246,10 @@ class AnnotationCanvasRenderer(
 
     private fun isClosedShape(a: Annotation): Boolean = a.style.brush == BrushKind.SHAPE && a.type == AnnotationType.INK
 
-    private fun drawInk(canvas: Canvas, a: Annotation) {
+    private fun drawInk(canvas: Canvas, a: Annotation, fastPreview: Boolean = false) {
         if (a.points.isEmpty()) return
         if (isClosedShape(a)) {
-            drawClosedShape(canvas, a)
+            if (fastPreview) drawTransientClosedShape(canvas, a) else drawClosedShape(canvas, a)
             return
         }
         val paint = Paint(strokePaint)
@@ -213,14 +257,21 @@ class AnnotationCanvasRenderer(
         paint.color = color
         paint.strokeWidth = a.style.widthPt.coerceAtLeast(0.2f)
         val brush = a.style.brush
-        val geometry = geometryFor(a.id, a.points, a.style.smoothing, closed = false)
+        if (fastPreview) {
+            // One lightweight path for transient previews: no smoothing copies, pressure ribbons,
+            // pencil jitter or spray dots while the user is still dragging.
+            if (brush == BrushKind.MARKER) paint.strokeCap = Paint.Cap.SQUARE
+            drawTransientPath(canvas, a.points, paint)
+            return
+        }
+        val geometry = geometryFor(a, closed = false)
         val smoothed = geometry.smoothed
         when (brush) {
-            BrushKind.PENCIL -> drawPencil(canvas, a, smoothed, paint)
+            BrushKind.PENCIL -> drawPencil(canvas, a, geometry, paint)
             BrushKind.SPRAY -> drawSpray(canvas, a)
             BrushKind.BRUSH, BrushKind.INK_PEN, BrushKind.MARKER, BrushKind.HIGHLIGHTER -> {
-                if (brush == BrushKind.BRUSH || (brush == BrushKind.INK_PEN)) {
-                    drawPressureStroke(canvas, a, smoothed, paint)
+                if (brush == BrushKind.BRUSH || brush == BrushKind.INK_PEN) {
+                    drawPressureStroke(canvas, a, geometry, paint)
                 } else {
                     val path = pathFor(geometry)
                     if (brush == BrushKind.MARKER) {
@@ -238,7 +289,7 @@ class AnnotationCanvasRenderer(
             }
             else -> {
                 if (a.style.pressureEnabled && a.points.any { it.pressure != 0.5f }) {
-                    drawPressureStroke(canvas, a, smoothed, paint)
+                    drawPressureStroke(canvas, a, geometry, paint)
                 } else {
                     canvas.drawPath(pathFor(geometry), paint)
                 }
@@ -246,71 +297,138 @@ class AnnotationCanvasRenderer(
         }
     }
 
-    private fun drawPressureStroke(canvas: Canvas, a: Annotation, points: List<StrokePoint>, paint: Paint) {
+    private fun drawTransientClosedShape(canvas: Canvas, a: Annotation) {
+        if (a.points.size < 2) return
+        transientPath.rewind()
+        transientPath.moveTo(a.points[0].x, a.points[0].y)
+        for (i in 1 until a.points.size) transientPath.lineTo(a.points[i].x, a.points[i].y)
+        transientPath.close()
+        val fill = fillArgb(a.style)
+        if (fill != Color.TRANSPARENT) {
+            val fp = Paint(fillPaint).apply { color = fill }
+            canvas.drawPath(transientPath, fp)
+        }
+        val paint = Paint(strokePaint).apply {
+            color = argb(a.style)
+            strokeWidth = a.style.widthPt.coerceAtLeast(0.2f)
+        }
+        canvas.drawPath(transientPath, paint)
+    }
+
+    private fun drawTransientPath(canvas: Canvas, points: List<StrokePoint>, paint: Paint) {
+        if (points.isEmpty()) return
+        if (points.size == 1) {
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(points[0].x, points[0].y, paint.strokeWidth * 0.5f, paint)
+            return
+        }
+        buildSmoothPathInto(transientPath, points)
+        canvas.drawPath(transientPath, paint)
+    }
+
+    private fun drawPressureStroke(canvas: Canvas, a: Annotation, geometry: StrokeGeometry, paint: Paint) {
+        val points = geometry.smoothed
         if (points.size < 2) {
             if (points.size == 1) {
                 paint.style = Paint.Style.FILL
-                canvas.drawCircle(points[0].x, points[0].y, a.style.widthPt * 0.5f * pressureFactor(a, 0, points.size, points[0].pressure), paint)
+                canvas.drawCircle(points[0].x, points[0].y, a.style.widthPt * 0.5f * pressureFactor(a.style, 0, points.size, points[0].pressure), paint)
             }
             return
         }
-        val base = a.style.widthPt.coerceAtLeast(0.2f)
+        val ribbon = geometry.pressurePath ?: buildPressureRibbon(points, a.style).also { geometry.pressurePath = it }
+        paint.style = Paint.Style.FILL
+        canvas.drawPath(ribbon, paint)
+        // Rounded end caps keep pressure strokes natural at start/finish.
+        val first = points.first()
+        val last = points.last()
         val usePressure = a.style.pressureEnabled && points.any { it.pressure != 0.5f }
-        for (i in 0 until points.size - 1) {
-            val p0 = points[i]
-            val p1 = points[i + 1]
-            // Subdivide each segment into two so width changes look organic rather than stepped.
-            val w0 = base * widthFactor(a, i, points.size, p0.pressure, usePressure)
-            val w1 = base * widthFactor(a, i + 1, points.size, p1.pressure, usePressure)
-            val wm = (w0 + w1) * 0.5f
-            val mx = (p0.x + p1.x) * 0.5f
-            val my = (p0.y + p1.y) * 0.5f
-            paint.strokeWidth = w0
-            canvas.drawLine(p0.x, p0.y, mx, my, paint)
-            paint.strokeWidth = wm.coerceAtLeast(0.25f)
-            canvas.drawLine(mx, my, p1.x, p1.y, paint)
-        }
+        val startRadius = a.style.widthPt * 0.5f * widthFactor(a.style, 0, points.size, first.pressure, usePressure)
+        val endRadius = a.style.widthPt * 0.5f * widthFactor(a.style, points.size - 1, points.size, last.pressure, usePressure)
+        canvas.drawCircle(first.x, first.y, startRadius.coerceAtLeast(0.1f), paint)
+        canvas.drawCircle(last.x, last.y, endRadius.coerceAtLeast(0.1f), paint)
     }
 
-    private fun widthFactor(a: Annotation, index: Int, count: Int, pressure: Float, usePressure: Boolean): Float {
+    /**
+     * Builds a filled variable-width ribbon around the centerline. Built once per committed
+     * pressure stroke and cached, replacing two drawLine calls per segment per frame.
+     */
+    private fun buildPressureRibbon(points: List<StrokePoint>, style: AnnotationStyle): Path {
+        val n = points.size
+        val path = Path()
+        if (n == 0) return path
+        val base = style.widthPt.coerceAtLeast(0.2f)
+        val usePressure = style.pressureEnabled && points.any { it.pressure != 0.5f }
+        val left = FloatArray(n * 2)
+        val right = FloatArray(n * 2)
+        for (i in 0 until n) {
+            val p = points[i]
+            val prev = points[if (i == 0) 0 else i - 1]
+            val next = points[if (i == n - 1) n - 1 else i + 1]
+            val tx = next.x - prev.x
+            val ty = next.y - prev.y
+            val len = hypot(tx, ty)
+            val nx = if (len > 1e-4f) -ty / len else 0f
+            val ny = if (len > 1e-4f) tx / len else 1f
+            val half = base * 0.5f * widthFactor(style, i, n, p.pressure, usePressure)
+            left[i * 2] = p.x + nx * half
+            left[i * 2 + 1] = p.y + ny * half
+            right[i * 2] = p.x - nx * half
+            right[i * 2 + 1] = p.y - ny * half
+        }
+        path.moveTo(left[0], left[1])
+        for (i in 1 until n) path.lineTo(left[i * 2], left[i * 2 + 1])
+        for (i in n - 1 downTo 0) path.lineTo(right[i * 2], right[i * 2 + 1])
+        path.close()
+        path.fillType = Path.FillType.WINDING
+        return path
+    }
+
+    private fun widthFactor(style: AnnotationStyle, index: Int, count: Int, pressure: Float, usePressure: Boolean): Float {
         var factor = 1f
         if (usePressure) factor *= 0.32f + 0.68f * pressure.coerceIn(0f, 1f)
-        if (a.style.taper && count > 4) {
+        if (style.taper && count > 4) {
             val edge = minOf(index, count - 1 - index)
             if (edge < 2) factor *= 0.55f + 0.225f * edge
         }
         return factor.coerceIn(0.2f, 1.2f)
     }
 
-    private fun pressureFactor(a: Annotation, index: Int, count: Int, pressure: Float): Float =
-        0.5f * widthFactor(a, index, count, pressure, a.style.pressureEnabled && pressure != 0.5f)
+    private fun pressureFactor(style: AnnotationStyle, index: Int, count: Int, pressure: Float): Float =
+        0.5f * widthFactor(style, index, count, pressure, style.pressureEnabled && pressure != 0.5f)
 
-    private fun drawPencil(canvas: Canvas, a: Annotation, points: List<StrokePoint>, paint: Paint) {
-        // Grainy double pass with deterministic jitter.
-        val random = Random(a.style.seed xor 0x50454E43L)
-        val jitter = max(0.25f, a.style.widthPt * 0.22f)
-        val first = ArrayList<StrokePoint>(points.size)
-        val second = ArrayList<StrokePoint>(points.size)
-        for (p in points) {
-            first.add(p.copy(x = p.x + (random.nextFloat() - 0.5f) * jitter, y = p.y + (random.nextFloat() - 0.5f) * jitter))
-            second.add(p.copy(x = p.x + (random.nextFloat() - 0.5f) * jitter * 1.6f, y = p.y + (random.nextFloat() - 0.5f) * jitter * 1.6f))
+    private fun drawPencil(canvas: Canvas, a: Annotation, geometry: StrokeGeometry, paint: Paint) {
+        val points = geometry.smoothed
+        val paths = geometry.pencilPaths ?: run {
+            val random = Random(a.style.seed xor 0x50454E43L)
+            val jitter = max(0.25f, a.style.widthPt * 0.22f)
+            val first = ArrayList<StrokePoint>(points.size)
+            val second = ArrayList<StrokePoint>(points.size)
+            for (p in points) {
+                first.add(p.copy(x = p.x + (random.nextFloat() - 0.5f) * jitter, y = p.y + (random.nextFloat() - 0.5f) * jitter))
+                second.add(p.copy(x = p.x + (random.nextFloat() - 0.5f) * jitter * 1.6f, y = p.y + (random.nextFloat() - 0.5f) * jitter * 1.6f))
+            }
+            (buildSmoothPath(first) to buildSmoothPath(second)).also { geometry.pencilPaths = it }
         }
         paint.strokeWidth = a.style.widthPt
         paint.alpha = (Color.alpha(paint.color) * 0.72f).roundToInt()
-        canvas.drawPath(buildSmoothPath(first), paint)
+        canvas.drawPath(paths.first, paint)
         paint.strokeWidth = max(0.35f, a.style.widthPt * 0.55f)
         paint.alpha = (Color.alpha(paint.color) * 0.55f).roundToInt()
-        canvas.drawPath(buildSmoothPath(second), paint)
+        canvas.drawPath(paths.second, paint)
     }
 
-    private fun drawHighlighter(canvas: Canvas, a: Annotation) {
+    private fun drawHighlighter(canvas: Canvas, a: Annotation, fastPreview: Boolean = false) {
         if (a.points.isEmpty()) return
         val paint = Paint(strokePaint)
         paint.color = argb(a.style)
         paint.strokeWidth = a.style.widthPt.coerceAtLeast(1f)
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        val geometry = geometryFor(a.id, a.points, max(a.style.smoothing, 0.25f), closed = false)
+        if (fastPreview) {
+            drawTransientPath(canvas, a.points, paint)
+            return
+        }
+        val geometry = geometryFor(a, closed = false)
         val path = pathFor(geometry)
         canvas.drawPath(path, paint)
         // Soft inner pass to give the marker a slightly translucent, layered edge.
@@ -336,25 +454,16 @@ class AnnotationCanvasRenderer(
         paint.color = argb(a.style)
         paint.strokeWidth = a.style.widthPt.coerceAtLeast(0.2f)
         val fill = fillArgb(a.style)
-        val path = Path()
-        if (a.style.texture == BrushTexture.TEXTURED) {
-            val pts = smoothPoints(a.points, max(a.style.smoothing, 0.4f), closed = true)
-            if (pts.isNotEmpty()) {
-                path.moveTo(pts[0].x, pts[0].y)
-                var i = 1
-                while (i + 1 < pts.size) {
-                    val midX = (pts[i].x + pts[i + 1].x) / 2f
-                    val midY = (pts[i].y + pts[i + 1].y) / 2f
-                    path.quadTo(pts[i].x, pts[i].y, midX, midY)
-                    i++
-                }
-                path.lineTo(pts.last().x, pts.last().y)
-            }
+        val path = if (a.style.texture == BrushTexture.TEXTURED) {
+            // Cache the smoothed closed path for committed textured shapes.
+            pathFor(geometryFor(a, closed = true), close = true)
         } else {
-            path.moveTo(a.points[0].x, a.points[0].y)
-            for (i in 1 until a.points.size) path.lineTo(a.points[i].x, a.points[i].y)
+            Path().apply {
+                moveTo(a.points[0].x, a.points[0].y)
+                for (i in 1 until a.points.size) lineTo(a.points[i].x, a.points[i].y)
+                close()
+            }
         }
-        path.close()
         if (fill != Color.TRANSPARENT) {
             val fillPaint = Paint(fillPaint).apply { color = fill }
             canvas.drawPath(path, fillPaint)
@@ -362,8 +471,18 @@ class AnnotationCanvasRenderer(
         canvas.drawPath(path, paint)
     }
 
-    private fun drawSpray(canvas: Canvas, a: Annotation) {
+    private fun drawSpray(canvas: Canvas, a: Annotation, fastPreview: Boolean = false) {
         if (a.points.isEmpty()) return
+        if (fastPreview) {
+            val paint = Paint(strokePaint).apply {
+                color = argb(a.style)
+                strokeWidth = a.style.widthPt.coerceAtLeast(1f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+            drawTransientPath(canvas, a.points, paint)
+            return
+        }
         val random = Random(a.style.seed xor 0x53505241L)
         val radius = a.style.widthPt * 0.5f
         val paint = Paint(fillPaint)
@@ -475,8 +594,11 @@ class AnnotationCanvasRenderer(
         val rect = RectF(b.left, b.top, b.right, b.bottom)
         val base = a.style.colorArgb.toInt()
         val fill = (base and 0x00FFFFFF) or ((a.style.alpha.coerceIn(0.2f, 1f) * 255f).roundToInt() shl 24)
-        val shadow = Paint(fillPaint).apply { color = 0x22000000; setShadowLayer(3f, 1f, 2f, 0x55000000) }
-        canvas.drawRect(rect, shadow)
+        // Cheap offset shadow instead of setShadowLayer (blur-layer shadows are expensive to
+        // redraw every frame while the overlay is being annotated).
+        val shadowOffset = max(1f, min(rect.width(), rect.height()) * 0.025f)
+        val shadow = Paint(fillPaint).apply { color = 0x26000000 }
+        canvas.drawRect(rect.left + shadowOffset, rect.top + shadowOffset, rect.right + shadowOffset, rect.bottom + shadowOffset, shadow)
         canvas.drawRect(rect, Paint(fillPaint).apply { color = fill })
         // Folded corner
         val fold = min(rect.width(), rect.height()) * 0.18f
@@ -562,13 +684,33 @@ class AnnotationCanvasRenderer(
     }
 
     private fun buildTextLayout(text: String, paint: TextPaint, width: Float, maxLines: Int, align: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL): StaticLayout {
-        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width.toInt().coerceAtLeast(1))
+        val safeLines = maxLines.coerceAtLeast(1)
+        val key = TextLayoutKey(
+            text = text,
+            width = width.toInt().coerceAtLeast(1),
+            maxLines = safeLines,
+            textSizeBits = paint.textSize.toRawBits(),
+            typefaceHash = paint.typeface?.hashCode() ?: 0,
+            color = paint.color,
+            align = align.ordinal,
+        )
+        textLayoutCache[key]?.let { return it }
+        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, key.width)
             .setAlignment(align)
             .setIncludePad(false)
             .setLineSpacing(paint.textSize * 0.28f, 1f)
-            .setMaxLines(maxLines.coerceAtLeast(1))
+            .setMaxLines(safeLines)
             .setEllipsize(android.text.TextUtils.TruncateAt.END)
-        return builder.build()
+        val layout = builder.build()
+        textLayoutCache[key] = layout
+        if (textLayoutCache.size > MAX_CACHED_TEXT_LAYOUTS) {
+            val iterator = textLayoutCache.entries.iterator()
+            if (iterator.hasNext()) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        return layout
     }
 
     private fun drawImage(canvas: Canvas, a: Annotation) {
@@ -626,15 +768,21 @@ class AnnotationCanvasRenderer(
 
     private fun buildSmoothPath(points: List<StrokePoint>): Path {
         val path = Path()
-        if (points.isEmpty()) return path
+        buildSmoothPathInto(path, points)
+        return path
+    }
+
+    private fun buildSmoothPathInto(path: Path, points: List<StrokePoint>) {
+        path.rewind()
+        if (points.isEmpty()) return
         path.moveTo(points[0].x, points[0].y)
         if (points.size == 1) {
             path.lineTo(points[0].x + 0.01f, points[0].y)
-            return path
+            return
         }
         if (points.size == 2) {
             path.lineTo(points[1].x, points[1].y)
-            return path
+            return
         }
         var i = 1
         while (i < points.size - 1) {
@@ -645,7 +793,6 @@ class AnnotationCanvasRenderer(
         }
         val last = points.last()
         path.lineTo(last.x, last.y)
-        return path
     }
 
     private fun smoothPoints(points: List<StrokePoint>, smoothing: Float, closed: Boolean = false): List<StrokePoint> {
@@ -718,6 +865,7 @@ class AnnotationCanvasRenderer(
     companion object {
         private const val MAX_OVERLAY_PIXELS = 24_000_000L
         private const val MAX_CACHED_STROKES = 192
+        private const val MAX_CACHED_TEXT_LAYOUTS = 64
         private const val PREVIEW_ID = "__pulp_preview__"
         private val DRAW_ORDER: Comparator<Annotation> = compareBy<Annotation> { it.zIndex }.thenBy { it.createdAt }
     }

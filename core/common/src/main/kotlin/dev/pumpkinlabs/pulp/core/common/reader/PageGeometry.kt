@@ -218,6 +218,29 @@ object PageCoordinateMapper {
         return result
     }
 
+    /**
+     * Orders tiles for rendering by distance from [focusX]/[focusY] (normally the viewport center)
+     * so the area the reader is looking at sharpens first while the rest of the visible tiles
+     * render. Intended for unrotated (base-orientation) tile requests.
+     */
+    fun orderQualityTilesByFocus(tiles: List<TileSpec>, focusX: Float, focusY: Float): List<TileSpec> {
+        if (tiles.size <= 1) return tiles
+        fun distanceSq(tile: TileSpec): Float {
+            val cx = tile.baseRect.left + tile.baseRect.width * 0.5f
+            val cy = tile.baseRect.top + tile.baseRect.height * 0.5f
+            val dx = cx - focusX
+            val dy = cy - focusY
+            return dx * dx + dy * dy
+        }
+        // Deterministic tie-breaks make the order independent of the input list order.
+        return tiles.sortedWith(
+            compareBy<TileSpec> { distanceSq(it) }
+                .thenBy { it.pageIndex }
+                .thenBy { it.column }
+                .thenBy { it.row },
+        )
+    }
+
     private fun rotatedRectIntersects(slot: PageSlot, rect: PixelRect, viewport: PixelRect): Boolean {
         if (slot.rotationSteps % 4 == 0) return rect.intersects(viewport)
         val deg = slot.rotationSteps * 90f

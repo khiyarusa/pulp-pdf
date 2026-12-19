@@ -41,7 +41,7 @@ object ViewportMath {
         padding: Float,
         gap: Float,
         minZoom: Float = 0.5f,
-        maxZoom: Float = 8f,
+        maxZoom: Float = 32f,
     ): ZoomResult? {
         if (currentLayout.pageCount == 0) return null
         val safeZoom = targetZoom.coerceIn(minZoom, maxZoom)

@@ -116,6 +116,7 @@ import dev.pumpkinlabs.pulp.core.ui.components.PasswordDialog
 import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
+import dev.pumpkinlabs.pulp.core.ui.components.PulpSearchField
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
 import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
@@ -603,17 +604,12 @@ private fun SortMenu(expanded: Boolean, current: DocumentSort, onDismiss: () -> 
 
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    OutlinedTextField(
+    PulpSearchField(
         value = query,
         onValueChange = onQuery,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        placeholder = { Text(str("Search your library")) },
-        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-        trailingIcon = if (query.isNotEmpty()) ({
-            IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = str("Clear")) }
-        }) else null,
-        singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        placeholder = str("Search your library"),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        debounceMs = 110L,
     )
 }
 

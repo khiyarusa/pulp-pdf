@@ -1,14 +1,38 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `feature/pulp-3.0-personal-workspace` (based on `main` after `v0.2.0-alpha.3`; previous release merged as `a6bcd75`)
-- **Version:** `0.3.0-alpha.1` (`versionCode 6`), tag `v0.3.0-alpha.1` (supersedes `0.2.0-alpha.3`; earlier releases `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
+- **Branch:** `feature/pulp-4.0-ultra-performance` (based on `main` after `v0.3.0-alpha.1`; previous release merged as `34266ac`)
+- **Version:** `0.4.0-alpha.1` (`versionCode 7`), tag `v0.4.0-alpha.1` (supersedes `0.3.0-alpha.1`; earlier releases `0.2.0-alpha.3`, `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.4.0-alpha.1 update — lag-free writing, 24× super-zoom, sharp tiles and instant input
+
+Reported on hardware: writing lagged noticeably ("I write and it appears seconds later"), large/small zoom felt stiff, max zoom was too low and quality degraded when zooming. Investigation found distinct, concrete root causes in all three areas; this release removes them at the architecture level and adds stress/regression tests around the pure math.
+
+### 0.1 Writing latency (BUG-32)
+
+- **Root cause:** `AnnotationOverlayView` redrew the live stroke through `AnnotationCanvasRenderer` on every touch move. For every frame the renderer ran full iterative `smoothPoints` (allocating copies of all points, two passes below 600 points), rebuilt the entire Path, and for pressure brushes (stylus) issued two `drawLine` calls per segment; pencil allocated two jittered point lists + paths and spray drew 9 circles per point — all O(n) per frame as the stroke grew. Move/resize preview overrides took the same slow path. Touch events were also delivered buffered by the system.
+- **Fix:** `drawLiveStroke` maintains an incremental Path (one `lineTo` per new sampled point) drawn with one reused Paint in O(1) per move; full styling is applied on lift. Both reader and overlay call `requestUnbufferedDispatch(event)` on ACTION_DOWN. `AnnotationCanvasRenderer` gained `fastPreview` lightweight paths for transient previews, cached pressure-ribbon paths (one filled path vs. 2·n drawLine calls), cached pencil paths, cached textured closed-shape paths, and a bounded StaticLayout cache for sticky/text/stamp text; sticky-note blur shadows were replaced by cheap offset shadows. Draft snapshots are throttled to ~3 s while a stroke is active and scaled for long strokes.
+
+### 0.2 Maximum zoom, stiffness and quality (BUG-33)
+
+- **Root causes:** (a) `ReaderPageView.MAX_ZOOM` was 8f, and `ReaderLayoutEngine.layout` independently clamped zoom to 12f — raising only one would leave a hidden ceiling. (b) `PageRenderPlanner.tileGrid` stopped shrinking tiles at 32 pt; on dense screens at high zoom the demanded tile pixel width exceeded the ladder maximum, so tiles were upscaled and blurry. (c) Tile cache was ~42% of a 22% memory cache; at high zoom many visible tiles of 512–1024 px easily exceeded it, causing LRU thrash (tiles evicted before all visible tiles could render), especially with overscan. (d) Sparse ladder buckets over-rendered memory (e.g., 619 px displayed → 768 px bucket). (e) Tile mode resolved fallback at preview size only, ignoring sharper cached full-page buckets. (f) Zoom percentage updates lived in the monolithic ReaderUiState, recomposing the whole reader tree and AndroidView update closures during pinch; `invalidateViews(forceReport=true)` on each scale frame also flooded viewport reporting.
+- **Fixes:** max zoom 24× (layout clamp 32×), 1.4× buttons, staged double-tap (fit→2.5×→6×→fit), 190 ms decelerated zoom animations respecting system animation scale. Tile-grid floor 4 pt; cache 30% memory class (24–96 MB) with 68% tile share; dense 15-bucket ladder; 16 dp overscan; deterministic center-first tile scheduling; best cached full-page/preview fallback at target size; zoom percentage moved to isolated `StateFlow` collected only by `ReaderZoomPill`; gesture zoom reports throttled and non-forcing. Tests assert 24× anchor/clamp and sharp bucket/coverage/ordering math.
+
+### 0.3 Input latency for search/typing (BUG-34)
+
+- **Root causes:** Reader SearchSheet bound its text field directly to `ReaderUiState.search.query`; each character recomposed the full reader screen/Android views and queued page scanning. Library and Study search fields likewise updated whole-screen state on each keystroke, filtering/sorting/recomposing large lists/grids.
+- **Fixes:** SearchSheet owns local query state; ViewModel debounces scanning 260 ms without updating ReaderUiState on every character; IME Search submits the local query; stale results are hidden while the local query differs. New `PulpSearchField` keeps local text, syncs external resets and debounces commits (Library 110 ms, Study 140 ms). New Robolectric/Compose `SearchSheetInputTest` passes static `SearchUiState` and verifies typed text appears/emits immediately.
+
+### 0.4 Verification and limits
+
+- Local: **163 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed release results recorded after workflows.
+- **Not hardware-verified:** actual stylus latency, 24× native PDFium tile rendering, memory pressure with the larger bitmap budgets, and animation smoothness cannot be measured in this environment (no device/emulator/display). Pure math/coverage/ordering/sharpness-bucket tests and compile are green; hardware confirmation remains required.
 
 ## 0. v0.3.0-alpha.1 update — personal workspace, flexibility and heavier UI optimization
 

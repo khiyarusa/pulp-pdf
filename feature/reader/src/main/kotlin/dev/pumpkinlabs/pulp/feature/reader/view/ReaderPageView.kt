@@ -1,5 +1,8 @@
 package dev.pumpkinlabs.pulp.feature.reader.view
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -13,6 +16,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.OverScroller
 import dev.pumpkinlabs.pulp.core.common.model.FitMode
 import dev.pumpkinlabs.pulp.core.common.model.PageBox
@@ -48,6 +52,7 @@ class ReaderPageView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private val renderManager = PageRenderManager(context)
     private val scroller = OverScroller(context)
+    private var zoomAnimator: ValueAnimator? = null
     private val gestureDetector: GestureDetector
     private val scaleDetector: ScaleGestureDetector
 
@@ -128,9 +133,14 @@ class ReaderPageView @JvmOverloads constructor(
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                val target = if (zoom > 1.08f) 1f else 2.5f
+                // Staged double-tap zoom: fit -> 2.5x -> 6x -> fit, anchored at the tap point.
+                val target = when {
+                    zoom <= 1.08f -> 2.5f
+                    zoom < 5.5f -> 6f
+                    else -> 1f
+                }
                 suppressSnapOnce = true
-                setZoomAnchored(target, e.x, e.y)
+                animateZoomTo(target, e.x, e.y)
                 return true
             }
 
@@ -172,6 +182,7 @@ class ReaderPageView @JvmOverloads constructor(
 
             override fun onScaleEnd(detector: ScaleGestureDetector) {
                 scaleGestureActive = false
+                reportViewport(force = true)
             }
         })
     }
@@ -281,11 +292,43 @@ class ReaderPageView @JvmOverloads constructor(
         return ((currentPage() + currentFraction()) / l.pageCount).coerceIn(0f, 1f)
     }
 
-    fun setZoom(value: Float) = setZoomAnchored(value.coerceIn(MIN_ZOOM, MAX_ZOOM), width / 2f, height / 2f)
-    fun zoomIn() = setZoomAnchored((zoom * 1.25f).coerceAtMost(MAX_ZOOM), width / 2f, height / 2f)
-    fun zoomOut() = setZoomAnchored((zoom / 1.25f).coerceAtLeast(MIN_ZOOM), width / 2f, height / 2f)
-    fun resetZoom() = setZoomAnchored(1f, width / 2f, height / 2f)
+    fun setZoom(value: Float) = animateZoomTo(value.coerceIn(MIN_ZOOM, MAX_ZOOM), width / 2f, height / 2f)
+    fun zoomIn() = animateZoomTo((zoom * ZOOM_STEP).coerceAtMost(MAX_ZOOM), width / 2f, height / 2f)
+    fun zoomOut() = animateZoomTo((zoom / ZOOM_STEP).coerceAtLeast(MIN_ZOOM), width / 2f, height / 2f)
+    fun resetZoom() = animateZoomTo(1f, width / 2f, height / 2f)
     fun currentZoom(): Float = zoom
+
+    /**
+     * Eases programmatic zoom changes (buttons, double-tap, presets) while keeping the same page
+     * point anchored under [focusX]/[focusY]. Disabled automatically when system animations are off.
+     */
+    private fun animateZoomTo(targetZoom: Float, focusX: Float, focusY: Float, durationMs: Long = 190L) {
+        val safe = targetZoom.coerceIn(MIN_ZOOM, MAX_ZOOM)
+        if (abs(safe - zoom) < 0.0005f) return
+        zoomAnimator?.cancel()
+        if (!animationsEnabled() || width <= 0 || height <= 0) {
+            setZoomAnchored(safe, focusX, focusY)
+            return
+        }
+        val animator = ValueAnimator.ofFloat(zoom, safe).apply {
+            duration = durationMs
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { anim ->
+                val value = (anim.animatedValue as? Float) ?: return@addUpdateListener
+                setZoomAnchored(value, focusX, focusY, fromGesture = true)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (zoomAnimator === animation) zoomAnimator = null
+                }
+                override fun onAnimationCancel(animation: Animator) {
+                    if (zoomAnimator === animation) zoomAnimator = null
+                }
+            })
+        }
+        zoomAnimator = animator
+        animator.start()
+    }
 
     fun setSearchHighlight(pageIndex: Int, rects: List<PageBox>) {
         searchHighlightPage = pageIndex
@@ -312,6 +355,8 @@ class ReaderPageView @JvmOverloads constructor(
     }
 
     fun stopAnimations() {
+        zoomAnimator?.cancel()
+        zoomAnimator = null
         if (!scroller.isFinished) scroller.forceFinished(true)
         flingActive = false
     }
@@ -586,11 +631,10 @@ class ReaderPageView @JvmOverloads constructor(
         contentX = result.scrollX
         contentY = result.scrollY
         clampScroll()
-        invalidateViews(forceReport = true)
+        // Page changes are still reported immediately; fractional updates are throttled so pinch
+        // frames don't trigger viewport/Compose churn on every scale event.
+        invalidateViews(forceReport = false)
         onZoomChanged?.invoke(zoom)
-        if (!fromGesture && readerLayout?.mode != ReaderLayoutMode.CONTINUOUS) {
-            // Programmatic zoom keeps the user's current page and viewport anchoring.
-        }
     }
 
     private fun handleTap(x: Float, y: Float) {
@@ -642,6 +686,10 @@ class ReaderPageView @JvmOverloads constructor(
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!acceptInput) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            // Deliver stylus/finger events immediately instead of batching until the next vsync.
+            requestUnbufferedDispatch(event)
+        }
         scaleDetector.onTouchEvent(event)
         gestureDetector.onTouchEvent(event)
         when (event.actionMasked) {
@@ -740,11 +788,10 @@ class ReaderPageView @JvmOverloads constructor(
         val base = PageCoordinateMapper.baseRectPx(slot)
         baseRect.set(base.left, base.top, base.right, base.bottom)
 
-        val resolved = if (wantsTiles) {
-            renderManager.resolve(slot.pageIndex, preview.width, preview.height)
-        } else {
-            renderManager.resolve(slot.pageIndex, target.size.width, target.size.height)
-        }
+        // Always resolve the best cached full/preview bucket at the current desired size. Even
+        // while tiles refine the viewport, a previously rendered sharper full page is a much
+        // better fallback than the tiny preview bitmap.
+        val resolved = renderManager.resolve(slot.pageIndex, target.size.width, target.size.height)
         val fallbackBitmap = resolved.bitmap
         if (fallbackBitmap != null) {
             canvas.drawBitmap(fallbackBitmap, null, baseRect, bitmapPaint)
@@ -759,9 +806,16 @@ class ReaderPageView @JvmOverloads constructor(
                 viewportWidth = width.toFloat(),
                 viewportHeight = height.toFloat(),
                 grid = grid,
-                overscanPx = 48f * density,
+                overscanPx = 16f * density,
             )
-            for (tile in tiles) {
+            // Request the middle of the viewport first so the text under the user's focus becomes
+            // crisp before peripheral/prefetch tiles finish.
+            val orderedTiles = PageCoordinateMapper.orderQualityTilesByFocus(
+                tiles,
+                contentX + width * 0.5f,
+                contentY + height * 0.5f,
+            )
+            for (tile in orderedTiles) {
                 val key = renderManager.tileKey(slot.pageIndex, tile)
                 activeKeys.add(key)
                 renderManager.ensureTile(slot.pageIndex, tile)
@@ -808,7 +862,9 @@ class ReaderPageView @JvmOverloads constructor(
 
     companion object {
         const val MIN_ZOOM = 0.5f
-        const val MAX_ZOOM = 8f
+        /** Super-zoom up to 2400% with tiled PDF rendering keeping pixels sharp. */
+        const val MAX_ZOOM = 24f
+        private const val ZOOM_STEP = 1.4f
         private const val FRACTION_ANCHOR = 0.30f
         private const val REPORT_INTERVAL_MS = 90L
     }
