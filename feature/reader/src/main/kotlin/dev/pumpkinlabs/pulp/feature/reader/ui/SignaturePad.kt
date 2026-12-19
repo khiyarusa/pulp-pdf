@@ -107,13 +107,15 @@ fun SignaturePad(
                     detectDragGestures(
                         onDragStart = { start ->
                             strokes.add(mutableListOf(start))
-                            onStrokesChanged(true)
+                            onStrokesChanged(strokes.any { it.size >= 2 })
                         },
                         onDrag = { change, _ ->
                             change.consume()
                             strokes.lastOrNull()?.add(change.position)
+                            onStrokesChanged(strokes.any { it.size >= 2 })
                         },
                         onDragEnd = { onStrokesChanged(strokes.any { it.size >= 2 }) },
+                        onDragCancel = { onStrokesChanged(strokes.any { it.size >= 2 }) },
                     )
                 },
         ) {

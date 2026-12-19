@@ -45,7 +45,7 @@ jobs:
           cache-read-only: false
 
       - name: JVM unit tests
-        run: ./gradlew :core:common:test --console=plain
+        run: ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 
       - name: Android Lint
         run: ./gradlew :app:lintDebug --console=plain
@@ -69,6 +69,7 @@ jobs:
           name: test-and-lint-reports
           path: |
             core/common/build/reports/tests/
+            feature/reader/build/reports/tests/
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.txt
 

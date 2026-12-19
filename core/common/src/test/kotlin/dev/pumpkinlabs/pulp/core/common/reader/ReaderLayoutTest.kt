@@ -217,4 +217,63 @@ class ReaderLayoutTest {
         // Avoid an empty maxOf crash; engine must return a safe layout.
         assertNotNull(layout)
     }
+    @Test
+    fun slotsForGroupMatchesLayoutForEveryModeDirectionAndRotation() {
+        val sample = listOf(a4, wide, a4, a4, wide)
+        for (mode in ReaderLayoutMode.values()) {
+            for (rtl in listOf(false, true)) {
+                for (rot in 0..3) {
+                    val layout = ReaderLayoutEngine.layout(
+                        sample, 1000f, 800f, mode, FitMode.PAGE, 1.35f,
+                        rotationSteps = rot, rtl = rtl, padding = 20f, gap = 12f,
+                    )
+                    val expected = layout.slots.groupBy { it.groupIndex }
+                    assertEquals("groupCount $mode rtl=$rtl rot=$rot", expected.size, layout.groupCount)
+                    assertEquals(emptyList<PageSlot>(), ReaderLayoutEngine.slotsForGroup(layout, -1))
+                    assertEquals(emptyList<PageSlot>(), ReaderLayoutEngine.slotsForGroup(layout, layout.groupCount))
+                    for (g in 0 until layout.groupCount) {
+                        val actual = ReaderLayoutEngine.slotsForGroup(layout, g)
+                        val direct = expected[g].orEmpty()
+                        assertEquals(
+                            "pages $mode rtl=$rtl rot=$rot g=$g",
+                            direct.map { it.pageIndex }.sorted(),
+                            actual.map { it.pageIndex }.sorted(),
+                        )
+                        assertTrue(actual.all { it.groupIndex == g })
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pagedVisiblePagesMatchesBruteForceAcrossRtlAndZoom() {
+        val sample = listOf(a4, wide, a4, a4, wide, a4)
+        for (mode in listOf(ReaderLayoutMode.SINGLE_PAGE, ReaderLayoutMode.TWO_PAGE)) {
+            for (rtl in listOf(false, true)) {
+                for (zoom in listOf(0.8f, 1f, 2.4f)) {
+                    val layout = ReaderLayoutEngine.layout(
+                        sample, 900f, 700f, mode, FitMode.PAGE, zoom,
+                        rtl = rtl, padding = 24f, gap = 14f,
+                    )
+                    val scrollSamples = listOf(0f, layout.contentWidth / 3f, layout.contentWidth / 2f, layout.contentWidth)
+                    for (sx in scrollSamples) {
+                        val expected = layout.slots
+                            .filter { slot ->
+                                val viewport = PixelRect(sx, 0f, 900f, 700f)
+                                slot.rect.intersects(viewport)
+                            }
+                            .sortedBy { it.rect.top }
+                        val actual = ReaderLayoutEngine.visiblePages(layout, sx, 0f, 0f)
+                        assertEquals(
+                            "visible $mode rtl=$rtl z=$zoom sx=$sx",
+                            expected.map { it.pageIndex }.sorted(),
+                            actual.map { it.pageIndex }.sorted(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
 }

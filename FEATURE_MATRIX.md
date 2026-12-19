@@ -1,6 +1,6 @@
 # Pulp Feature Completion Matrix
 
-Release under evaluation: `0.2.0-alpha.1` (December 2026, PULP 2.0 quality reconstruction). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; `0.1.0-alpha.2` fixed signing/installability and is superseded by this quality release. See `CHANGELOG.md` and `docs/PULP_2_ENGINEERING_REPORT.md`.
+Release under evaluation: `0.2.0-alpha.2` (December 2026, reader-control regression fix and low-end hardening; supersedes `0.2.0-alpha.1`, which fixed PULP 2.0 brush/render/persistence issues but introduced the dead-reader-controls touch regression). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; `0.1.0-alpha.2` fixed signing/installability. See `CHANGELOG.md`, `docs/QUALITY_BACKLOG.md` and `docs/PULP_2_ENGINEERING_REPORT.md`.
 
 ## How to read this matrix
 
@@ -12,7 +12,7 @@ Allowed statuses (only these are used):
 - **Not implemented** — no working implementation exists; the UI does not claim it works (unless explicitly listed as a limitation).
 - **Unsupported by design** — deliberately excluded.
 
-Verification environment for this alpha: JDK 17 JVM unit tests (`:core:common:test`) and Gradle builds run in this repository's Linux environment. **No Android device or emulator was available.** UI/instrumentation tests under `app/src/androidTest` are compile-time preparation only and were not executed. See [TEST_PLAN.md](TEST_PLAN.md) for exact commands/results.
+Verification environment for this alpha: JDK 17 JVM unit tests (`:core:common:test`, 136 tests) and Robolectric/Compose tests (`:feature:reader:testDebugUnitTest`, 4 tests) plus Gradle builds run in this repository's Linux environment and GitHub Actions. **No Android device or emulator was available.** Full device UI/instrumentation tests were not executed. See [TEST_PLAN.md](TEST_PLAN.md) for exact commands/results.
 
 ## Summary counts
 
@@ -89,8 +89,8 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | 24. Text box | Implemented, partially verified | Drag/default box + text dialog, wrapping renderer | Compile | Persian/Arabic shaping relies on Android Canvas text; rendering unverified |
 | 25. Handwritten text (recognition/conversion) | Not implemented | — | — | No handwriting recognition engine; not shown in toolbar |
 | 26. Image insertion | Implemented, partially verified | `GetContent` picker → sampled bytes → movable/resizable IMAGE | Compile | Oversized images sampled to ≤1600 px |
-| 27. Signature tool | Implemented, partially verified | `SignaturePad` vector capture → PNG → SIGNATURE annotation; saved locally | Compile | A handwritten signature is not a cryptographic digital signature |
-| 28. Stamp tool | Implemented, partially verified | Tap → text dialog → bordered double-line stamp | Compile | Flattened on export |
+| 27. Signature tool | Implemented, partially verified | `SignaturePad` vector capture → PNG → SIGNATURE annotation; saved locally; confirm enabled only after a multi-point stroke, cancel-safe | Compile | A handwritten signature is not a cryptographic digital signature |
+| 28. Stamp tool | Implemented, partially verified | Tap → text dialog → bordered double-line stamp; font-size primary control with presets honored on creation | `ToolStylePolicyTest`; compile | Flattened on export |
 | 29. Temporary laser pointer | Implemented, partially verified | `PRESENTATION` mode; fades after 650 ms; never persisted | Compile | — |
 | Custom colors, hex picker, opacity, thickness | Implemented, partially verified | `StyleSheet`, `Formats.parseHex` | Hex parser not directly unit-tested; `parseHex` simple | — |
 | Presets / favorite / recent colors | Implemented, partially verified | `AnnotationPresets`, `AppPreferences.favoriteColors/recentColors` | Compile | — |
@@ -137,7 +137,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Flashcards from selected text | Implemented, partially verified | TextSelectionBar → FlashcardDialog → repository | Scheduler tested on JVM | — |
 | Manual flashcards | Implemented, partially verified | Study dashboard add/edit dialog | Scheduler tested; UI compile | — |
 | Flashcard review | Implemented and verified (scheduler), partially verified (UI) | SM-2-lite `FlashcardScheduler`, `ReviewCard` | `FlashcardSchedulerTest` | No deck-level filtering |
-| Text-to-speech + reading speed | Implemented, partially verified | Android `TextToSpeech`, `ttsRate` slider, Read aloud/stop | Compile | Depends on device TTS engine/language availability |
+| Text-to-speech + reading speed | Implemented, partially verified | Android `TextToSpeech`, `ttsRate` slider, Read aloud/stop; early taps queued until engine init; failures surfaced | Compile | Depends on device TTS engine/language availability |
 | Dictionary via Android intents | Implemented, partially verified | `ACTION_PROCESS_TEXT` chooser | Compile | Requires installed text-action/dictionary app |
 | Dedicated Study Dashboard | Implemented, partially verified | `StudyDashboardScreen` | Compile | — |
 | No gamification/accounts/online services | Implemented and verified by inspection | No accounts, points, streaks; no INTERNET permission | Manifest/code inspection | — |
@@ -211,7 +211,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | File size/page count/last opened/modified/status | Implemented, partially verified | Cards, recent rows, details | Compile | — |
 | Cover/thumbnail generation | Implemented, partially verified | Page-1 PDFium render → PNG | Compile | Orphaned cover cleanup only on purge |
 | Document properties | Implemented, partially verified | Details sheet | Compile | — |
-| Batch selection and operations | Implemented, partially verified | Long-press selection; favorite, move, delete | Compile | No batch tag/export |
+| Batch selection and operations | Implemented, partially verified | Long-press selection (Library + Recent), toggles in selection mode, cleared on tab switch; favorite, move, delete | Compile | No batch tag/export |
 | Rename | Implemented, partially verified | Renames Pulp's title metadata only | Compile | Original filename unchanged |
 | Safe deletion / recently deleted recovery | Implemented, partially verified | Soft delete → trash sheet → restore or purge | Compile | Purge deletes Pulp-owned payloads; external reference never touched |
 | Recovery of recently deleted Pulp data | Implemented, partially verified | Trash restore; internal snapshots cover accidental purge after snapshot | Compile | No automatic snapshot before every purge; manual/trash restore is main path |
@@ -232,7 +232,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Atomic file operations | Implemented, partially verified | `FileUtils.atomicWrite/Stream`, fsync + rename | Code inspection | Filesystem-level crash injection not run |
 | Database schema versioning/migrations | In progress | Room v1, schema export configured | Build; no migration yet | No migration exists until v2; policy documented |
 | Bounded background autosave queue | Implemented, partially verified | `ReaderViewModel` queue + snapshot resync | Code inspection | Not stress-tested with storage-full device |
-| Completed stroke/text/note/bookmark/tool settings autosave | Implemented, partially verified | Mutation queue; DataStore debounced tool styles; bookmark/note DB writes | Compile | Bookmarks/notes synchronous IO coroutines |
+| Completed stroke/text/note/bookmark/tool settings autosave | Implemented, partially verified | Mutation queue; DataStore debounced tool styles; bookmark/note DB writes | Compile | Bookmarks/notes IO coroutines |
 | In-progress stroke draft | Implemented, partially verified | 1.2s dirty-checkpoint loop with preview snapshot | Draft codec tests | Up to 1.2 s of stroke may be lost on sudden kill |
 | Page position/study progress autosave | Implemented, partially verified | 650ms debounce + flush on dispose/ON_STOP | Compile | Last sub-second move may be lost on kill |
 | Save indicator (Saving/Saved/Recovered/Error) | Implemented, partially verified | `SaveIndicatorBadge`, VM state | Code inspection | — |
@@ -260,7 +260,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 |---|---|---|---|---|
 | Professional visual design system | Implemented, partially verified | `PulpTheme`, tokens, components, icon family, launcher/splash | Compile | Not visually reviewed on a display |
 | Compose navigation + custom PDF surface | Implemented, partially verified | `PulpNavigation`, two custom Views | Compile | Not UI-tested |
-| Calm reader chrome / contextual docks | Implemented, partially verified | `ReaderTopBar`, `ReaderDock`, `DrawingDock`, `SelectionDock`, bars | Compile | Visual polish unverified |
+| Calm reader chrome / contextual docks | Implemented, partially verified | `ReaderTopBar`, `ReaderDock`, `DrawingDock`, `SelectionDock`, bars; non-consuming `blockCanvasTouchThrough()` hit-test blocker restores all chrome controls | Robolectric/Compose `ReaderTouchOwnershipTest` (4 tests) covers button clicks, blank-chrome hit blocking and view fall-through; compile | Full reader UI still needs a physical-device pass (alpha.1 regression was user-reported on hardware) |
 | RTL layout, Persian UI | Implemented, partially verified | `LocalLayoutDirection`, `LocaleSupport`, `PersianStrings` | 75+ missing literal keys, tool picker/category copy and common messages translated; LTR isolation for hex; auto-mirrored directional icons; locale-aware dates | Some ViewModel/error/dynamic strings still English; no RTL device screenshot pass |
 | English interface | Implemented, partially verified | Source strings | Compile | — |
 | Persian text shaping | Implemented, partially verified | Android Canvas/Compose text stacks; Noto Sans Arabic PDF text layer | Compile | Not visually verified |
@@ -282,13 +282,14 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Rendering blank-page protection | Implemented and verified (policy) | LOD fallback resolution, preview/full/tile caching, failure backoff | `PageRenderPolicyTest`, `LargeDocumentLayoutTest`; compile | Device rapid-pinch visual test still required |
 | Crash-recovery draft merge + backup restore safety | Implemented and verified (pure merge policy), partially verified Android paths | `AnnotationRecovery`, `DraftStore` mutex/unique temp/cap/quarantine, queue rewrite, `BackupManager` staging+safety snapshot+manifest-only restore | `AnnotationRecoveryTest`, codec/crypto/backup format tests; app compile | Room/SAF restore fault-injection on device not run yet |
 | Event-driven architecture, no polling loops | Implemented by design | Flow/state + delayed loops only for draft/study checkpoints | Code inspection | 1.2s draft check exits immediately unless dirty |
-| JVM unit tests | Implemented and verified | `core/common/src/test` | **134 tests, 0 failures** (see TEST_PLAN) | Does not cover Android classes directly |
-| Instrumented/UI tests | In progress | Android test dependencies declared; no device-executed suite yet | — | CI has no emulator in this alpha |
+| JVM unit tests | Implemented and verified | `core/common/src/test` | **136 tests, 0 failures** (see TEST_PLAN) | Does not cover Android classes directly |
+| Robolectric/Compose UI tests | Implemented and verified (partial) | `feature/reader/src/test/.../ReaderTouchOwnershipTest.kt` | **4 tests, 0 failures**; old consuming parent cancels Button/clickable; new blocker allows clicks/blocks pass-through; top non-consuming AndroidView falls through | Runs on JVM; no device frame/gesture latency coverage |
+| Instrumented/UI tests on device | In progress | Android test dependencies declared; no device-executed suite yet | — | CI has no emulator in this alpha |
 | Stress/resilience tests | In progress | Designs exist (queue bounds, caps, atomic writes); no automated fault-injection suite | — | Process-kill, storage-full, OOM on device not run |
 | Test corpus | Implemented, partially verified | `testing/corpus` synthetic generator & fixtures | See TEST_PLAN | Not run through Android engines yet |
 | Host benchmarks | Implemented and verified | `BENCHMARKS.md` host harness | Actual results recorded | Not device benchmarks |
 | Macrobenchmark / Baseline Profiles | Not implemented | — | — | Planned after device CI exists |
-| GitHub Actions CI (test/lint/build/artifacts) | Implemented and verified | `.github/workflows/ci.yml` | All runs on alpha.2 passed; PULP 2.0 PR CI tracked in `docs/PULP_2_ENGINEERING_REPORT.md` | No emulator instrumentation in CI |
+| GitHub Actions CI (test/lint/build/artifacts) | Implemented and verified | `.github/workflows/ci.yml` now runs core JVM tests **and** feature reader Robolectric/Compose tests, Lint and builds | Alpha.1/2 historical runs and alpha.2 run IDs tracked in `docs/PULP_2_ENGINEERING_REPORT.md` | No emulator instrumentation in CI |
 | Tagged GitHub Releases (APK/AAB/checksums) | Implemented and verified | `.github/workflows/release.yml`, release `v0.2.0-alpha.1` | Run `50412227816` success; published `pulp-0.2.0-alpha.1.apk` (81,743,819 B; V2 signed, zipalign OK), `.aab` 56,599,832 B (`jar verified.`), `-debug.apk` 91,111,520 B, `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK) | Release not hardware-tested |
 | PULP 2.0 release assets (`v0.2.0-alpha.1`) | Implemented and verified | Tag `v0.2.0-alpha.1` at `3edd410`; Release workflow + CI | CI `50412196342` success; Release `50412227816` success; APK package `dev.pumpkinlabs.pulp` versionCode 3 versionName `0.2.0-alpha.1`; cert SHA-256 `b9302554…a0ade`; SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; no INTERNET | No physical-device install/run performed |
 | Installable signed release artifacts | Implemented and verified | Release workflow signing + verification steps; stable signing key in repository secrets | `apksigner verify` on released APK: Verifies (V2); signer cert SHA-256 `b9302554…a0ade`; `zipalign -c 4` OK; `jarsigner -verify` on AAB OK; unsigned release APK/AAB are never published | Release keystore/passwords are intentionally not in git; they exist only in GitHub Actions secrets, so a repository owner must preserve access to them for future updates |

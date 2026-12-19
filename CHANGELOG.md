@@ -2,6 +2,78 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.2.0-alpha.2] — 2026-12-19 (Reader controls regression fix & low-end hardening)
+
+### Fixed — critical: almost all reader controls were dead
+
+- **Root cause:** v0.2.0-alpha.1 added `Modifier.consumeCanvasTouches()` to the Compose surfaces
+  over the reader canvas (top bar, corrupt/recovery banners, reader dock, drawing dock, selection
+  dock, presentation bar, text-selection bar, zoom pill). That parent `pointerInput` consumed every
+  unconsumed pointer change on the Main pass after child gestures had begun; Compose `clickable` /
+  tap detection checks cancellation when a change is consumed during the Final pass and silently
+  cancels the gesture. Pinch/double-tap zoom on `ReaderPageView` still worked because it did not go
+  through Compose `clickable`, but every button, chips row, slider/toggle under those surfaces
+  cancelled its own tap.
+- **Fix:** replaced it with `blockCanvasTouchThrough()`, a non-consuming hit-testable `pointerInput`
+  node. Claiming the hit in Compose still prevents touches on chrome from falling through to the
+  full-screen Android views beneath, while child buttons/sliders receive and consume their own
+  events normally.
+- **Regression tests:** `feature/reader/src/test/.../ReaderTouchOwnershipTest.kt` (Robolectric +
+  Compose, now executed in CI and Release workflows) proves that the old consuming parent cancels
+  both a Material `Button` and a `clickable` row (0 clicks), that the new modifier lets the button
+  click while keeping the underlying canvas view untouched, that blank chrome blocks pass-through,
+  and that a non-consuming top `AndroidView` touches fall through to the view below.
+
+### Fixed — controls and state found in the full app audit
+
+- Switching language back to **System** now resets the process `Locale` default (previously the old
+  Persian/English locale could stick until the process was killed).
+- **Signature dialog:** “Use signature” is enabled only after a real stroke; cancelled drags update
+  stroke state, so the button can no longer appear enabled while capture does nothing.
+- **Stamp tool:** font size is now its primary size control (with 10/14/18/24 pt presets) and the
+  chosen size is honored when creating a stamp instead of being forced to 14 pt.
+- **Reader top bar:** the entire title + page-number block is a 48 dp Go-to-page target (the old
+  page label was a small text-only hit target); `GoToPageSheet` no longer creates a degenerate slider
+  range for single-page documents.
+- **Project package export:** added the missing “Include managed PDF copies” toggle; the reader
+  export now passes the choice to `BackupManager` instead of always excluding PDFs.
+- **TTS:** an early “Read aloud” tap while the engine is still initializing is queued and spoken when
+  ready instead of falsely reporting TTS unavailable; engine failures are surfaced.
+- **Library:** selection mode is cleared on tab changes, works in Recent rows, and long-press during
+  selection toggles instead of resetting the selection to one document; detail/rename/tag dialogs
+  close safely via effects rather than mutating state during composition; compact covers decode at
+  half resolution; the collection colour row scrolls instead of clipping on narrow phones.
+- **OCR:** language/page-range inputs and both export buttons are disabled while recognition is
+  running to prevent mid-job confusion.
+- **Backup:** retention slider now commits the full advertised 1–20 range (previously it clamped at
+  10 while the model/settings allowed 20).
+- **Metadata:** existing PDF keywords are loaded and preserved when exporting updated metadata.
+- **Forms:** read-only choice chips are disabled and dimmed instead of silently ignoring taps.
+- **Images to PDF:** duplicate image limit checks deduplicated input; Remove is disabled while busy.
+- **Reader overlay state:** image/signature insertion clears polygon/text-selection transient state;
+  changing text-selection mode cancels any stale gesture; annotation lists are pre-sorted once.
+
+### Performance and low-end device improvements
+
+- **Large-document layout:** eliminated per-layout `groupBy` maps and intermediate rotated/`Pair`
+  lists; paged group lookup is now arithmetic (`slotsForGroup`) with `groupCount` stored on the
+  layout, removing repeated O(pages) scans on every scroll/zoom/snap. Host two-page RTL layout and
+  anchored-zoom benchmarks dropped from 27.5→12.2 ms and 44.9→18.5 ms in this run (host JVM only).
+- **Reader recomposition churn:** sub-page scroll fractions no longer update the whole reader UI
+  state (saved progress uses throttled private latest values and flushes on stop/clear); pinch zoom
+  percentage updates are coalesced at 80 ms; link loading refreshes only on page transitions.
+- **Annotation rendering:** committed strokes cache smoothed points and `Path` objects keyed by
+  immutable annotation identity (bounded LRU), already-sorted lists skip re-sorting, and live
+  stroke sampling is sub-pixel scaled by zoom with throttled preview snapshots.
+- **Startup/memory:** heavy PDFium/PDFBox/Tesseract graph components are lazy and `PdfiumCore`
+  loads its native library on the first IO-thread `open()` rather than during library/startup;
+  Room flow mappings run on `Dispatchers.Default`; overlay image cache is cleared, exports create
+  per-export annotation renderers (concurrency-safe), and compact library covers use half-size
+  bitmaps.
+- **Tests:** `:core:common:test` is now **136 tests, 0 failures** (new `slotsForGroup` / paged
+  visible-page equivalence tests) and `:feature:reader:testDebugUnitTest` adds **4 passing**
+  Robolectric/Compose touch-ownership tests. Host microbenchmarks: 13 scenarios, all within budget.
+
 ## [0.2.0-alpha.1] — 2026-12-18 (Pulp 2.0 quality reconstruction)
 
 Release-blocking defects (reported brush configuration, drawing after zoom, white pages after zoom)

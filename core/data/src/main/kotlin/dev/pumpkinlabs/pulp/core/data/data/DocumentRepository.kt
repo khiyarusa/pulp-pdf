@@ -24,6 +24,7 @@ import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,7 +51,7 @@ class DocumentRepository(
     private val drafts = DraftStore(appContext)
 
     fun observeActive(): Flow<List<DocumentSummary>> =
-        database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }
+        database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
 
     fun observeRecent(): Flow<List<DocumentSummary>> =
         database.documentDao().observeActive().map { list ->
@@ -58,19 +59,19 @@ class DocumentRepository(
                 .filter { it.lastOpenedAt != null }
                 .sortedByDescending { it.lastOpenedAt ?: 0L }
                 .take(100)
-        }
+        }.flowOn(Dispatchers.Default)
 
     fun observeDeleted(): Flow<List<DocumentSummary>> =
-        database.documentDao().observeDeleted().map { list -> list.map { it.toSummary() } }
+        database.documentDao().observeDeleted().map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
 
     fun observeDocument(id: String): Flow<DocumentSummary?> =
-        database.documentDao().observe(id).map { it?.toSummary() }
+        database.documentDao().observe(id).map { it?.toSummary() }.flowOn(Dispatchers.Default)
 
     fun observeCollections(): Flow<List<CollectionSummary>> =
         combine(database.collectionDao().observeAll(), database.documentDao().observeActive()) { collections, docs ->
             val counts = docs.filter { it.collectionId != null }.groupingBy { it.collectionId!! }.eachCount()
             collections.map { it.toSummary(counts[it.id] ?: 0) }
-        }
+        }.flowOn(Dispatchers.Default)
 
     suspend fun getDocument(id: String): DocumentSummary? =
         withContext(Dispatchers.IO) { database.documentDao().get(id)?.toSummary() }

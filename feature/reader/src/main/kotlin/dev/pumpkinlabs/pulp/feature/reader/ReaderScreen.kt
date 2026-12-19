@@ -45,6 +45,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.RotateRight
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ArrowDownward
@@ -58,7 +63,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.List
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -70,16 +74,12 @@ import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.RotateRight
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.Redo
-import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.AlertDialog
@@ -116,7 +116,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -134,6 +133,7 @@ import dev.pumpkinlabs.pulp.core.common.model.AnnotationPresets
 import dev.pumpkinlabs.pulp.core.common.model.BrushKind
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
@@ -202,6 +202,7 @@ fun ReaderScreen(
     var externalLinkUri by remember { mutableStateOf<String?>(null) }
     var lastOutcome by remember { mutableStateOf<ExportOutcome?>(null) }
     var pendingPdfExport by remember { mutableStateOf(ExportTarget.FLATTENED) }
+    var pendingProjectIncludeDocuments by remember { mutableStateOf(false) }
     var noteDialog by remember { mutableStateOf<NoteDialogState?>(null) }
     var flashcardDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showSignatureDialog by remember { mutableStateOf(false) }
@@ -301,7 +302,8 @@ fun ReaderScreen(
         if (uri != null) vm.exportImagesZip(uri)
     }
     val projectExportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-        if (uri != null) vm.exportProjectPackage(uri)
+        if (uri != null) vm.exportProjectPackage(uri, pendingProjectIncludeDocuments)
+        pendingProjectIncludeDocuments = false
     }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) vm.addImageFromUri(uri)
@@ -443,7 +445,7 @@ fun ReaderScreen(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(top = 62.dp, start = 12.dp, end = 12.dp)
-                        .consumeCanvasTouches(),
+                        .blockCanvasTouchThrough(),
                 ) {
                     Row(modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -467,7 +469,7 @@ fun ReaderScreen(
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(top = 62.dp, start = 12.dp, end = 12.dp)
-                        .consumeCanvasTouches(),
+                        .blockCanvasTouchThrough(),
                 ) {
                     Text(
                         str("Recovered unsaved edits from a previous session"),
@@ -494,7 +496,12 @@ fun ReaderScreen(
                             onNote = {
                                 val sel = state.textSelection
                                 if (sel != null) {
-                                    noteDialog = NoteDialogState("Note - Page ${sel.pageIndex + 1}", sel.text + "\n\n", sel.pageIndex, fromSelection = true)
+                                    noteDialog = NoteDialogState(
+                                        strings.format("Note") + " · " + strings.format("Page %1\$d", sel.pageIndex + 1),
+                                        sel.text + "\n\n",
+                                        sel.pageIndex,
+                                        fromSelection = true,
+                                    )
                                 }
                             },
                             onFlashcard = {
@@ -578,7 +585,7 @@ fun ReaderScreen(
                                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
                                         tonalElevation = 3.dp,
                                         shadowElevation = 4.dp,
-                                        modifier = Modifier.consumeCanvasTouches(),
+                                        modifier = Modifier.blockCanvasTouchThrough(),
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                                             IconButton(onClick = { readerView?.zoomOut() }) { Icon(Icons.Outlined.ZoomOut, contentDescription = str("Zoom out")) }
@@ -624,9 +631,16 @@ fun ReaderScreen(
             )
         }
 
+        val snackbarBottom = when {
+            state.mode == AnnotationMode.PRESENTATION -> 84.dp
+            state.textSelection != null -> 148.dp
+            state.mode == AnnotationMode.DRAWING || state.mode == AnnotationMode.SELECTION || state.mode == AnnotationMode.EDIT -> 176.dp
+            state.mode == AnnotationMode.READING && !chromeVisible -> 16.dp
+            else -> 96.dp
+        }
         SnackbarHost(
             hostState = snackbar,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = if (state.mode == AnnotationMode.READING) 96.dp else 8.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = snackbarBottom),
         )
     }
 
@@ -683,7 +697,10 @@ fun ReaderScreen(
             onSearchable = { pendingPdfExport = ExportTarget.SEARCHABLE; pdfExportLauncher.launch("$baseName-searchable.pdf") },
             onText = { textExportLauncher.launch("$baseName.txt") },
             onImages = { zipExportLauncher.launch("$baseName-images.zip") },
-            onProject = { projectExportLauncher.launch("$baseName-pulp-project.pulpbackup") },
+            onProject = { includeDocs ->
+                pendingProjectIncludeDocuments = includeDocs
+                projectExportLauncher.launch("$baseName-pulp-project.pulpbackup")
+            },
             onDismiss = { sheet = null },
         )
         ReaderSheet.STUDY -> StudySheet(
@@ -867,7 +884,7 @@ private fun ReaderTopBar(
     Surface(
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
         tonalElevation = 2.dp,
-        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
+        modifier = Modifier.fillMaxWidth().blockCanvasTouchThrough(),
     ) {
         Row(
             modifier = Modifier
@@ -878,7 +895,14 @@ private fun ReaderTopBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = str("Back")) }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onGoToPage)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+            ) {
                 Text(
                     state.document?.title ?: str("Pulp"),
                     style = MaterialTheme.typography.titleSmall,
@@ -890,7 +914,6 @@ private fun ReaderTopBar(
                     str("Page %1\$d of %2\$d", state.currentPage + 1, state.pageCount.coerceAtLeast(1)),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onGoToPage).padding(horizontal = 2.dp, vertical = 2.dp),
                 )
             }
             SaveIndicatorBadge(
@@ -904,7 +927,7 @@ private fun ReaderTopBar(
             Box {
                 IconButton(onClick = { onMoreMenuChange(true) }) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
                 DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { onMoreMenuChange(false) }) {
-                    DropdownMenuItem(text = { Text(str("Outline")) }, leadingIcon = { Icon(Icons.Outlined.List, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.OUTLINE) })
+                    DropdownMenuItem(text = { Text(str("Outline")) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.List, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.OUTLINE) })
                     DropdownMenuItem(text = { Text(str("Study")) }, leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.STUDY) })
                     DropdownMenuItem(text = { Text(str("Page editor & forms")) }, leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.STUDIO) })
                     DropdownMenuItem(text = { Text(str("Export document")) }, leadingIcon = { Icon(Icons.Outlined.AddBox, contentDescription = null) }, onClick = { onMenu(ReaderMenuItem.EXPORT) })
@@ -1020,7 +1043,7 @@ private fun DockButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(22.dp))
+        Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(22.dp))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
@@ -1043,7 +1066,7 @@ private fun ReaderDock(state: ReaderUiState, onDisplay: () -> Unit, onTextSelect
             .navigationBarsPadding()
             .padding(horizontal = 10.dp, vertical = 8.dp)
             .fillMaxWidth()
-            .consumeCanvasTouches(),
+            .blockCanvasTouchThrough(),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -1190,7 +1213,7 @@ private fun DrawingDock(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
+        modifier = Modifier.fillMaxWidth().blockCanvasTouchThrough(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             if (state.polygonActive) {
@@ -1281,10 +1304,10 @@ private fun DrawingDock(
                     }
                 }
                 IconButton(onClick = onUndo, enabled = state.canUndo, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Undo, contentDescription = str("Undo"))
+                    Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = str("Undo"))
                 }
                 IconButton(onClick = onRedo, enabled = state.canRedo, modifier = Modifier.size(44.dp)) {
-                    Icon(Icons.Outlined.Redo, contentDescription = str("Redo"))
+                    Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = str("Redo"))
                 }
                 IconButton(onClick = onDone, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.Check, contentDescription = str("Done"), tint = MaterialTheme.colorScheme.primary)
@@ -1348,7 +1371,7 @@ private fun SelectionDock(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
+        modifier = Modifier.fillMaxWidth().blockCanvasTouchThrough(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1408,7 +1431,7 @@ private fun SelectionDock(
                         )
                         DropdownMenuItem(
                             text = { Text(str("Rotate 90°")) },
-                            leadingIcon = { Icon(Icons.Outlined.RotateRight, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Outlined.RotateRight, contentDescription = null) },
                             enabled = hasSelection,
                             onClick = { moreOpen = false; onRotate() },
                         )
@@ -1426,7 +1449,7 @@ private fun PresentationBar(onExit: () -> Unit) {
         color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.94f),
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
         shadowElevation = 6.dp,
-        modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp).consumeCanvasTouches(),
+        modifier = Modifier.navigationBarsPadding().padding(bottom = 16.dp, start = 16.dp, end = 16.dp).blockCanvasTouchThrough(),
     ) {
         Row(modifier = Modifier.padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.NearMe, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1453,7 +1476,7 @@ private fun TextSelectionBar(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         shadowElevation = 10.dp,
-        modifier = Modifier.fillMaxWidth().consumeCanvasTouches(),
+        modifier = Modifier.fillMaxWidth().blockCanvasTouchThrough(),
     ) {
         Column(modifier = Modifier.navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp)) {
             Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1476,17 +1499,26 @@ private fun TextSelectionBar(
                 DockButton(Icons.Outlined.Add, str("Add note"), onNote)
                 DockButton(Icons.Outlined.AddBox, str("Create flashcard"), onFlashcard)
                 DockButton(Icons.Outlined.Search, str("Define"), onDefine)
-                DockButton(if (state.ttsSpeaking) Icons.Outlined.Stop else Icons.Outlined.VolumeUp, if (state.ttsSpeaking) str("Stop reading") else str("Read aloud"), onSpeak)
+                DockButton(if (state.ttsSpeaking) Icons.Outlined.Stop else Icons.AutoMirrored.Outlined.VolumeUp, if (state.ttsSpeaking) str("Stop reading") else str("Read aloud"), onSpeak)
             }
         }
     }
 }
 
-private fun Modifier.consumeCanvasTouches(): Modifier = pointerInput(Unit) {
+/**
+ * Claims pointer hit-testing for a Compose chrome surface so touches on its non-interactive
+ * areas cannot fall through to full-screen AndroidViews beneath it.
+ *
+ * Deliberately does NOT consume events. A parent that consumes at the Main pass runs after a
+ * child button's Main pass but before the child's Final-pass cancellation check, which cancels
+ * tap/drag gestures. Merely being a hit-testable PointerInput node on the topmost Compose sibling
+ * is sufficient to exclude the AndroidView sibling from the hit path while letting child buttons
+ * and sliders consume their own events normally.
+ */
+internal fun Modifier.blockCanvasTouchThrough(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            val event = awaitPointerEvent()
-            event.changes.forEach { change -> if (!change.isConsumed) change.consume() }
+            awaitPointerEvent()
         }
     }
 }

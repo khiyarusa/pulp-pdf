@@ -143,6 +143,7 @@ object PersianStrings {
         "Remove from favorites" to "حذف از محبوب‌ها",
         "Add to favorites" to "افزودن به محبوب‌ها",
         "Select" to "انتخاب",
+        "Selected" to "انتخاب‌شده",
         "%1\$d selected" to "%1\$d مورد انتخاب شد",
         "Document removed" to "سند حذف شد",
         "Restored" to "بازیابی شد",

@@ -160,6 +160,7 @@ data class MetadataUiState(
     val busyLabel: String = "",
     val lastOutcome: ExportOutcome? = null,
     val exportError: String? = null,
+    val keywords: String = "",
 )
 
 class MetadataViewModel(application: Application, private val documentId: String) : AndroidViewModel(application) {
@@ -189,9 +190,16 @@ class MetadataViewModel(application: Application, private val documentId: String
     private fun verify(doc: DocumentSummary, pwd: String?) {
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { graph.pdfEngine.open(graph.documents.resolveSource(doc), pwd).use { } }
+                val metadata = withContext(Dispatchers.IO) {
+                    graph.pdfEngine.open(graph.documents.resolveSource(doc), pwd).use { it.metadata }
+                }
                 password = pwd
-                _state.update { it.copy(loading = false, ready = true, passwordRequired = false, wrongPassword = false) }
+                _state.update {
+                    it.copy(
+                        loading = false, ready = true, passwordRequired = false, wrongPassword = false,
+                        keywords = metadata.keywords,
+                    )
+                }
             } catch (e: PdfOpenException) {
                 if (e.kind == OpenErrorKind.INVALID_PASSWORD) _state.update { it.copy(loading = false, passwordRequired = true, wrongPassword = true) }
                 else _state.update { it.copy(loading = false, error = e.message) }
@@ -238,7 +246,7 @@ fun MetadataSecurityScreen(documentId: String, onBack: () -> Unit, modifier: Mod
     var title by remember(doc?.id) { mutableStateOf(doc?.title.orEmpty()) }
     var author by remember(doc?.id) { mutableStateOf(doc?.author.orEmpty()) }
     var subject by remember(doc?.id) { mutableStateOf(doc?.subject.orEmpty()) }
-    var keywords by remember { mutableStateOf("") }
+    var keywords by remember(doc?.id, state.keywords) { mutableStateOf(state.keywords) }
     var userPassword by remember { mutableStateOf("") }
     var ownerPassword by remember { mutableStateOf("") }
     var allowPrinting by remember { mutableStateOf(true) }
@@ -510,7 +518,8 @@ class ImagesToPdfViewModel(application: Application) : AndroidViewModel(applicat
     fun addImages(uris: List<Uri>) {
         if (uris.isEmpty()) return
         _state.update { s ->
-            if (s.images.size + uris.size > 2000) s.copy(message = "Limit is 2000 images") else s.copy(images = (s.images + uris).distinct())
+            val next = (s.images + uris).distinct()
+            if (next.size > 2000) s.copy(message = "Limit is 2000 images") else s.copy(images = next)
         }
     }
 
@@ -576,7 +585,7 @@ fun ImagesToPdfScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                                     uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString(),
                                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                                 )
-                                IconButton(onClick = { vm.removeImage(uri) }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = str("Remove"), modifier = Modifier.size(18.dp)) }
+                                IconButton(onClick = { vm.removeImage(uri) }, enabled = !state.busy) { Icon(Icons.Outlined.DeleteOutline, contentDescription = str("Remove"), modifier = Modifier.size(18.dp)) }
                             }
                         }
                     }

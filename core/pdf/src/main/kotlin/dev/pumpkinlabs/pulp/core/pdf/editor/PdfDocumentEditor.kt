@@ -642,7 +642,7 @@ class PdfDocumentEditor(private val appContext: Context) {
     private fun normalizeRotation(deg: Int): Int = (((deg % 360) + 360) % 360) / 90 * 90
 
     companion object {
-        const val PULP_VERSION = "0.2.0-alpha.1"
+        const val PULP_VERSION = "0.2.0-alpha.2"
         const val MAX_OUTPUT_PAGES = 20_000
         const val MAX_IMAGE_DIMENSION = 4096
         const val MAX_EXTRACTED_IMAGES = 500

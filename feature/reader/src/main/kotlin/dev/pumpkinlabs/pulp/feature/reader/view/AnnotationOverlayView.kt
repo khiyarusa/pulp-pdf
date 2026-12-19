@@ -68,6 +68,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private var documentId: String = ""
     private var annotationsByPage: Map<Int, List<Annotation>> = emptyMap()
     private var annotationById: Map<String, Annotation> = emptyMap()
+    private var lastAnnotationsList: List<Annotation>? = null
     private var selectedIds: Set<String> = emptySet()
 
     private var mode: AnnotationMode = AnnotationMode.READING
@@ -220,12 +221,17 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     fun setAnnotations(list: List<Annotation>) {
+        if (list === lastAnnotationsList) return
+        lastAnnotationsList = list
         if (list.isEmpty()) {
             annotationsByPage = emptyMap()
             annotationById = emptyMap()
         } else {
-            annotationsByPage = list.groupBy { it.pageIndex }
-            annotationById = list.associateBy { it.id }
+            // Store each page's annotations in draw order so the renderer does not re-sort every
+            // frame while scrolling or drawing on low-end devices.
+            val ordered = list.sortedWith(compareBy<Annotation> { it.zIndex }.thenBy { it.createdAt })
+            annotationsByPage = ordered.groupBy { it.pageIndex }
+            annotationById = ordered.associateBy { it.id }
         }
         invalidate()
     }
@@ -238,7 +244,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     fun setMode(newMode: AnnotationMode, newTool: Tool?, newStyle: AnnotationStyle, newTextSelectEnabled: Boolean) {
-        val changed = mode != newMode || tool != newTool
+        if (mode == newMode && tool == newTool && style == newStyle && textSelectEnabled == newTextSelectEnabled) return
+        val changed = mode != newMode || tool != newTool || textSelectEnabled != newTextSelectEnabled
         if (polygonActive && (newMode != AnnotationMode.DRAWING || newTool != Tool.POLYGON)) {
             // ViewModel resets polygonActive in the same state transition; discard local preview
             // without mutating Compose state from inside the AndroidView update callback.
@@ -263,11 +270,13 @@ class AnnotationOverlayView @JvmOverloads constructor(
     }
 
     fun setInputOptions(stylusOnlyDrawing: Boolean, palmRejectionEnabled: Boolean) {
+        if (stylusOnly == stylusOnlyDrawing && palmRejection == palmRejectionEnabled) return
         stylusOnly = stylusOnlyDrawing
         palmRejection = palmRejectionEnabled
     }
 
     fun setTextSelection(selection: TextSelection?) {
+        if (textSelection === selection) return
         textSelection = selection
         textSelectionRects = selection?.rects?.mapNotNull { r ->
             if (r.size == 4) PageBox(r[0], r[1], r[2], r[3]) else null
@@ -977,7 +986,9 @@ class AnnotationOverlayView @JvmOverloads constructor(
     private fun appendStrokePoint(slot: PageSlot, viewX: Float, viewY: Float, pressure: Float, tilt: Float) {
         val pp = pagePoint(slot, viewX, viewY)
         val last = currentPoints.lastOrNull()
-        val minDist = 0.35f
+        // Keep roughly sub-pixel spacing in screen space: dense enough at high zoom, but avoid
+        // accumulating huge stroke point lists while zoomed out on low-end devices.
+        val minDist = 0.65f / slot.scale.coerceAtLeast(0.05f)
         if (last != null && hypot(pp.first - last.x, pp.second - last.y) < minDist) return
         currentPoints.add(StrokePoint(pp.first, pp.second, pressure, tilt, SystemClock.uptimeMillis()))
     }
@@ -1318,7 +1329,8 @@ class AnnotationOverlayView @JvmOverloads constructor(
 
     private fun notifyPreviewSnapshot(force: Boolean) {
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastPreviewSnapshotAt < 180L) return
+        val minInterval = if (currentPoints.size > 4000) 420L else 180L
+        if (!force && now - lastPreviewSnapshotAt < minInterval) return
         lastPreviewSnapshotAt = now
         val preview = activeStroke ?: return
         // Hand the ViewModel an immutable snapshot for crash-recovery drafts.

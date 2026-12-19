@@ -23,6 +23,7 @@ import dev.pumpkinlabs.pulp.core.data.db.StudySessionEntity
 import dev.pumpkinlabs.pulp.core.data.db.TextSnippetEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -32,8 +33,8 @@ class StudyRepository(private val database: PulpDatabase) {
     private val dao = database.studyDao()
 
     // Bookmarks and important pages
-    fun observeAllBookmarks(): Flow<List<Bookmark>> = dao.observeAllBookmarks().map { list -> list.map { it.toModel() } }
-    fun observeBookmarks(documentId: String): Flow<List<Bookmark>> = dao.observeBookmarks(documentId).map { list -> list.map { it.toModel() } }
+    fun observeAllBookmarks(): Flow<List<Bookmark>> = dao.observeAllBookmarks().map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
+    fun observeBookmarks(documentId: String): Flow<List<Bookmark>> = dao.observeBookmarks(documentId).map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
 
     suspend fun toggleBookmark(documentId: String, pageIndex: Int, label: String = "", kind: BookmarkKind = BookmarkKind.BOOKMARK, now: Long = System.currentTimeMillis()): Boolean =
         withContext(Dispatchers.IO) {
@@ -59,8 +60,8 @@ class StudyRepository(private val database: PulpDatabase) {
     suspend fun removeBookmark(id: String) = withContext(Dispatchers.IO) { dao.deleteBookmark(id) }
 
     // Notes
-    fun observeAllNotes(): Flow<List<StudyNote>> = dao.observeAllNotes().map { list -> list.map { it.toModel() } }
-    fun observeNotes(documentId: String): Flow<List<StudyNote>> = dao.observeNotesForDocument(documentId).map { list -> list.map { it.toModel() } }
+    fun observeAllNotes(): Flow<List<StudyNote>> = dao.observeAllNotes().map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
+    fun observeNotes(documentId: String): Flow<List<StudyNote>> = dao.observeNotesForDocument(documentId).map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
 
     suspend fun saveNote(note: StudyNote): StudyNote = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -83,8 +84,8 @@ class StudyRepository(private val database: PulpDatabase) {
     suspend fun deleteNote(id: String) = withContext(Dispatchers.IO) { dao.deleteNote(id) }
 
     // Flashcards
-    fun observeAllFlashcards(): Flow<List<Flashcard>> = dao.observeAllFlashcards().map { list -> list.map { it.toModel() } }
-    fun observeFlashcards(documentId: String): Flow<List<Flashcard>> = dao.observeFlashcardsForDocument(documentId).map { list -> list.map { it.toModel() } }
+    fun observeAllFlashcards(): Flow<List<Flashcard>> = dao.observeAllFlashcards().map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
+    fun observeFlashcards(documentId: String): Flow<List<Flashcard>> = dao.observeFlashcardsForDocument(documentId).map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
 
     suspend fun saveFlashcard(card: Flashcard): Flashcard = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -128,7 +129,7 @@ class StudyRepository(private val database: PulpDatabase) {
     }
 
     // Study sessions
-    fun observeRecentSessions(): Flow<List<StudySessionRecord>> = dao.observeRecentSessions().map { list -> list.map { it.toModel() } }
+    fun observeRecentSessions(): Flow<List<StudySessionRecord>> = dao.observeRecentSessions().map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
 
     suspend fun startStudySession(documentId: String?, now: Long = System.currentTimeMillis()): String = withContext(Dispatchers.IO) {
         val id = UUID.randomUUID().toString()
@@ -150,8 +151,8 @@ class StudyRepository(private val database: PulpDatabase) {
     }
 
     // Snippets
-    fun observeAllSnippets(): Flow<List<TextSnippet>> = dao.observeAllSnippets().map { list -> list.map { it.toModel() } }
-    fun observeSnippets(documentId: String): Flow<List<TextSnippet>> = dao.observeSnippetsForDocument(documentId).map { list -> list.map { it.toModel() } }
+    fun observeAllSnippets(): Flow<List<TextSnippet>> = dao.observeAllSnippets().map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
+    fun observeSnippets(documentId: String): Flow<List<TextSnippet>> = dao.observeSnippetsForDocument(documentId).map { list -> list.map { it.toModel() } }.flowOn(Dispatchers.Default)
 
     suspend fun addSnippet(documentId: String, pageIndex: Int, text: String): TextSnippet? = withContext(Dispatchers.IO) {
         val clean = text.trim().take(20_000)
@@ -167,7 +168,7 @@ class StudyRepository(private val database: PulpDatabase) {
 
     // OCR
     fun observeOcrPages(documentId: String): Flow<List<OcrPageText>> =
-        dao.observeOcrPages(documentId).map { list -> list.map { it.toOcr() } }
+        dao.observeOcrPages(documentId).map { list -> list.map { it.toOcr() } }.flowOn(Dispatchers.Default)
 
     suspend fun getOcrPages(documentId: String): List<OcrPageText> = withContext(Dispatchers.IO) {
         dao.getOcrPages(documentId).map { it.toOcr() }

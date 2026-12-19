@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -198,7 +201,10 @@ fun SearchSheet(
             Spacer(Modifier.height(8.dp))
             if (search.results.isNotEmpty()) {
                 LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp)) {
-                    items(search.results, key = { "${it.pageIndex}:${it.startChar}:${it.source}:${it.snippet.hashCode()}" }) { hit ->
+                    itemsIndexed(
+                        search.results,
+                        key = { index, hit -> "$index:${hit.pageIndex}:${hit.startChar}:${hit.source}" },
+                    ) { _, hit ->
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -299,16 +305,18 @@ fun GoToPageSheet(pageCount: Int, currentPage: Int, onGo: (Int) -> Unit, onDismi
             Text(str("Go to page"), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             Text(str("Page %1\$d of %2\$d", slider.toInt().coerceIn(1, pageCount), pageCount), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(
-                value = slider,
-                onValueChange = {
-                    slider = it
-                    text = it.toInt().coerceIn(1, pageCount).toString()
-                },
-                valueRange = 1f..pageCount.toFloat(),
-                steps = if (pageCount > 2) (pageCount - 2).coerceAtMost(200) else 0,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            if (pageCount > 1) {
+                Slider(
+                    value = slider.coerceIn(1f, pageCount.toFloat()),
+                    onValueChange = {
+                        slider = it
+                        text = it.toInt().coerceIn(1, pageCount).toString()
+                    },
+                    valueRange = 1f..pageCount.toFloat(),
+                    steps = if (pageCount in 3..120) pageCount - 2 else 0,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             OutlinedTextField(
                 value = text,
                 onValueChange = { value ->
@@ -404,7 +412,13 @@ fun DisplaySheet(
             SettingLabel(str("Page transitions"))
             ChipRow {
                 PulpChip(str("Instant"), prefs.pageTransition == PageTransition.NONE, { onUpdate { it.copy(pageTransition = PageTransition.NONE) } })
-                PulpChip(str("Smooth"), prefs.pageTransition == PageTransition.SLIDE, { onUpdate { it.copy(pageTransition = PageTransition.SLIDE) } })
+                // Older builds default to FADE; present it as the animated "Smooth" option so a
+                // default preference never leaves both chips visually unselected.
+                PulpChip(
+                    str("Smooth"),
+                    prefs.pageTransition != PageTransition.NONE,
+                    { onUpdate { it.copy(pageTransition = PageTransition.SLIDE) } },
+                )
             }
             SettingLabel(str("Stylus & drawing"))
             SettingRow(str("Draw with stylus only"), prefs.stylusOnlyDrawing) { on -> onUpdate { it.copy(stylusOnlyDrawing = on) } }
@@ -430,9 +444,15 @@ private fun ChipRow(content: @Composable () -> Unit) {
 
 @Composable
 private fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -448,9 +468,10 @@ fun ExportSheet(
     onSearchable: () -> Unit,
     onText: () -> Unit,
     onImages: () -> Unit,
-    onProject: () -> Unit,
+    onProject: (includeDocuments: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var includeProjectDocuments by remember { mutableStateOf(false) }
     PulpBottomSheet(onDismiss = { if (!exporting) onDismiss() }) {
         Column(
             modifier = Modifier
@@ -481,7 +502,18 @@ fun ExportSheet(
             )
             ExportOption(Icons.Outlined.TextSnippet, str("Plain text (.txt)"), str("All embedded text plus OCR text for scanned pages."), enabled = !exporting, onClick = onText)
             ExportOption(Icons.Outlined.FolderZip, str("Images (.zip)"), str("Images embedded in the PDF, extracted as JPEG/PNG files."), enabled = !exporting, onClick = onImages)
-            ExportOption(Icons.Outlined.Description, str("Pulp project package"), str("Editable annotations, study data and settings, with optional source PDFs. Restore from Backup & Restore."), enabled = !exporting, onClick = onProject)
+            ExportOption(Icons.Outlined.Description, str("Pulp project package"), str("Editable annotations, study data and settings, with optional source PDFs. Restore from Backup & Restore."), enabled = !exporting, onClick = { onProject(includeProjectDocuments) })
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(str("Include managed PDF copies"), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                Switch(
+                    checked = includeProjectDocuments,
+                    onCheckedChange = { includeProjectDocuments = it },
+                    enabled = !exporting,
+                )
+            }
             Spacer(Modifier.height(10.dp))
         }
     }

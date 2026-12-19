@@ -157,8 +157,16 @@ object LocaleSupport {
 
     fun wrap(base: Context): Context {
         val tag = savedTag(base)
-        if (tag == "system" || tag.isBlank()) return base
+        val locales = base.resources.configuration.locales
+        val baseLocale = if (locales.size() > 0) locales[0] ?: java.util.Locale.getDefault() else java.util.Locale.getDefault()
+        if (tag == "system" || tag.isBlank()) {
+            // Reset any locale previously forced by a prior in-process language selection;
+            // otherwise returning to "System" would keep the old locale until process restart.
+            runCatching { java.util.Locale.setDefault(baseLocale) }
+            return base
+        }
         val locale = java.util.Locale.forLanguageTag(tag)
+            .takeIf { it.language.isNotEmpty() } ?: baseLocale
         runCatching { java.util.Locale.setDefault(locale) }
         val config = Configuration(base.resources.configuration)
         config.setLocale(locale)

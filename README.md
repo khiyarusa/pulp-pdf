@@ -8,9 +8,9 @@
 
 Pulp is a free, open-source, advertisement-free Android application for reading, annotating, studying, and editing PDF documents. It works fully offline: the app declares **no INTERNET permission**, contains no analytics or tracking SDKs, has no accounts, subscriptions, ads, or cloud dependencies.
 
-> **Release status — v0.2.0-alpha.1 (Pulp 2.0 quality reconstruction).** This release fixes the reported brush-configuration, draw-after-zoom and blank-page-after-zoom defects and adds a broad engineering overhaul: LOD rendering with previous-bitmap fallback, generation-scoped render jobs, native-thread safety, correct PDF text/link/raster coordinate mapping, two-finger navigation during annotation, robust crash-draft/recovery and backup/restore safety, a redesigned reader tool/selection UI, a grouped tool picker, a live-preview tool settings sheet, and expanded Persian/RTL coverage. JVM tests: **134 tests, 0 failures**; see [docs/PULP_2_ENGINEERING_REPORT.md](docs/PULP_2_ENGINEERING_REPORT.md) and [docs/QUALITY_BACKLOG.md](docs/QUALITY_BACKLOG.md). Hardware/emulator instrumented tests and on-device benchmarks have **not** been run yet; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status.
+> **Release status — v0.2.0-alpha.2 (reader controls regression fix & low-end hardening).** This release fixes the critical regression reported on alpha.1 where pinch/double-tap zoom worked but almost all reader buttons/controls were unresponsive. Root cause: the alpha.1 touch-blocking modifier (`consumeCanvasTouches()`) consumed pointer changes in a parent Main pass, cancelling every child Compose click/tap gesture on the reader chrome. It is replaced by a non-consuming hit-testing blocker and proved by new Robolectric Compose regression tests in CI. The release also fixes System-language switching, signature capture/stamp size/project-package options, Library tab selection, TTS initialization, OCR/backup/metadata/form edge cases, and cuts layout/recomposition/stroke-redraw/startup work for older phones. Tests: **136 JVM tests + 4 Robolectric/Compose tests, 0 failures**; see [docs/PULP_2_ENGINEERING_REPORT.md](docs/PULP_2_ENGINEERING_REPORT.md), [CHANGELOG.md](CHANGELOG.md) and [docs/QUALITY_BACKLOG.md](docs/QUALITY_BACKLOG.md). Hardware/emulator instrumented tests and on-device benchmarks have **not** been run in this environment; see [FEATURE_MATRIX.md](FEATURE_MATRIX.md), [TEST_PLAN.md](TEST_PLAN.md), and [BENCHMARKS.md](BENCHMARKS.md) for the exact, honest status.
 >
-> **Download:** [GitHub Release v0.2.0-alpha.1](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1) — install `pulp-0.2.0-alpha.1.apk` (signed release). The `.aab` is for stores/`bundletool` and is **not** directly installable on a phone. A debug-signed `-debug.apk` is also available for testing.
+> **Download:** [GitHub Release v0.2.0-alpha.2](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.2) — install `pulp-0.2.0-alpha.2.apk` (signed release). The `.aab` is for stores/`bundletool` and is **not** directly installable on a phone. A debug-signed `-debug.apk` is also available for testing.
 ## Highlights
 
 - **Reader built for real documents** — PDFium rendering (PDFiumAndroidKt 2.0.3) on a purpose-built hardware-accelerated Canvas surface, not Compose-rendered pages. Continuous, single-page, and two-page-spread layouts; fit width/page; pinch and double-tap zoom; high-resolution tile refinement at high zoom; page rotation; RTL-aware spreads; search (embedded text + OCR); outline; links with confirmation; text selection; bookmarks; comfortable reading themes; brightness control.
@@ -38,26 +38,26 @@ Pulp is a free, open-source, advertisement-free Android application for reading,
 
 ## Install
 
-Download the **APK** from the [v0.2.0-alpha.1 release](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1) (all releases are listed under [GitHub Releases](../../releases)):
+Download the **APK** from the [v0.2.0-alpha.2 release](https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.2) (all releases are listed under [GitHub Releases](../../releases)):
 
 - **`pulp-<version>.apk`** — **signed release APK. Install this on your Android phone.**
 - `pulp-<version>-debug.apk` — debug-signed test build with application ID `dev.pumpkinlabs.pulp.debug`; it installs alongside the release app.
 - `pulp-<version>.aab` — signed Android App Bundle for Google Play or `bundletool`. **An AAB is not an APK and cannot be installed directly on a phone**; Android's package installer will reject it.
 
-1. Download `pulp-0.2.0-alpha.1.apk` on the device (or copy it to the device).
+1. Download `pulp-0.2.0-alpha.2.apk` on the device (or copy it to the device).
 2. Tap the file. If Android asks, allow “Install unknown apps” for the browser or file manager you used.
 3. If an older Pulp release signed with the same release key is installed, it upgrades in place.
 
 ```bash
 # Or install with adb
-adb install -r pulp-0.2.0-alpha.1.apk
+adb install -r pulp-0.2.0-alpha.2.apk
 ```
 
 > **Why did alpha.1 fail to install?** `v0.1.0-alpha.1` accidentally attached an **unsigned** `release-unsigned.apk` as a release asset; Android rejects unsigned APKs with “App not installed / package appears to be invalid”. AAB files are also not directly installable. Those invalid assets have been removed from alpha.1 and the release pipeline was fixed in alpha.2 to sign and verify release artifacts before publishing. If you previously installed the old debug APK (`dev.pumpkinlabs.pulp.debug`), it can coexist with the new release-signed app.
 
 Verify downloads against the `SHA256SUMS.txt` attached to each release.
 
-**Verified release `v0.2.0-alpha.1`:** Release workflow run [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) and CI run [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) succeeded. `pulp-0.2.0-alpha.1.apk` (81,743,819 bytes) verifies with APK Signature Scheme v2, passes `zipalign -c 4`, has package `dev.pumpkinlabs.pulp` versionCode 3 / versionName `0.2.0-alpha.1`, four ABIs and only harmless permissions (no INTERNET). SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; release certificate SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`. AAB `jarsigner -verify`: `jar verified.`; downloaded `SHA256SUMS.txt`: all OK. No physical-device install was run in this environment (no device/emulator/KVM); see [docs/PULP_2_ENGINEERING_REPORT.md](docs/PULP_2_ENGINEERING_REPORT.md).
+**Verified release `v0.2.0-alpha.1` (previous):** Release workflow run [50412227816](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816) and CI run [50412196342](https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342) succeeded. `pulp-0.2.0-alpha.1.apk` (81,743,819 bytes) verifies with APK Signature Scheme v2, passes `zipalign -c 4`, has package `dev.pumpkinlabs.pulp` versionCode 3 / versionName `0.2.0-alpha.1`, four ABIs and only harmless permissions (no INTERNET). SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; release certificate SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`. AAB `jarsigner -verify`: `jar verified.`; downloaded `SHA256SUMS.txt`: all OK. No physical-device install was run in this environment (no device/emulator/KVM); see [docs/PULP_2_ENGINEERING_REPORT.md](docs/PULP_2_ENGINEERING_REPORT.md). **`v0.2.0-alpha.2`** release assets, checksums and CI run IDs are recorded in that report and on the release page once the Release workflow completes.
 
 ## Build from source
 
@@ -68,7 +68,7 @@ git clone https://github.com/khiyarusa/pulp-pdf.git
 cd pulp-pdf
 echo "sdk.dir=/path/to/Android/sdk" > local.properties
 
-./gradlew :core:common:test          # pure JVM test suite
+./gradlew :core:common:test :feature:reader:testDebugUnitTest   # JVM + Robolectric Compose tests
 ./gradlew :app:assembleDebug         # debug APK -> app/build/outputs/apk/debug/
 ./gradlew lintDebug                  # Android Lint
 # Release builds are signed by CI when signing secrets are configured:
@@ -107,10 +107,11 @@ Full details and decision records are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Pulp uses five honest status categories: **Implemented and verified**, **Implemented, partially verified**, **In progress**, **Not implemented**, **Unsupported by design**. The complete per-capability table with locations, tests, and limitations is [FEATURE_MATRIX.md](FEATURE_MATRIX.md).
 
-Summary for `v0.2.0-alpha.1`:
+Summary for `v0.2.0-alpha.2`:
 
-- **Verified by passing JVM tests (134):** annotation geometry/codec/history/recovery, draft codec, tool/session style policy, layout engine (including 1,000-page indexing), page-coordinate/tile mapping and LOD planner/directory, viewport anchor zoom and coordinate round-trips, PDF user-space display transform math, page-transform overlay/crop math, backup manifest/verification, PBKDF2/AES-256-GCM streaming crypto, PDF image writer (opened and validated with Apache PDFBox on the JVM), Persian/Arabic search normalization, flashcard scheduler, page-plan operations.
-- **Compiled and built, not yet exercised on a device:** PDFium rendering/tiling, PDFBox editing/forms/encryption, Canvas drawing/gesture dispatch on hardware, OCR, autosave queue, backup/restore, and Compose UI flows.
+- **Verified by passing tests (136 JVM + 4 Robolectric/Compose):** annotation geometry/codec/history/recovery, draft codec, tool/session style policy, layout engine (including 1,000-page indexing), page-coordinate/tile mapping and LOD planner/directory, viewport anchor zoom and coordinate round-trips, PDF user-space display transform math, page-transform overlay/crop math, backup manifest/verification, PBKDF2/AES-256-GCM streaming crypto, PDF image writer (opened and validated with Apache PDFBox on the JVM), Persian/Arabic search normalization, flashcard scheduler, page-plan operations.
+- **Verified in Robolectric/Compose:** reader touch ownership (old consuming parent cancels Button/clickable; new non-consuming hit-test blocker preserves button clicks and blocks canvas pass-through; non-consuming top AndroidView falls through to view below).
+- **Compiled and built, not yet exercised on a device:** PDFium rendering/tiling, PDFBox editing/forms/encryption, Canvas drawing/gesture dispatch on hardware, OCR, autosave queue, backup/restore, and end-to-end device UI flows.
 - **Not implemented / limitations:** AndroidX Ink integration (custom Canvas engine is used on all API levels instead); handwritten-text recognition; native PDF annotation export (flattened PDF and Pulp project package are implemented); PAUSE of OCR is page-boundary only (cannot interrupt a single Tesseract page); automatic scheduled encrypted external backups (passphrases are never stored, so only internal snapshots are automatic when encryption is on); cryptographic PDF signing (existing signatures are detected and warned about, never claimed to be preserved); OCR quality for every language has not yet been evaluated against a corpus on hardware; AndroidX PDF is not used (only `1.0.0-beta01` fragment artifacts exist); remaining P2/P3 items are tracked in [docs/QUALITY_BACKLOG.md](docs/QUALITY_BACKLOG.md).
 
 ## Privacy by design
@@ -138,7 +139,7 @@ Summary for `v0.2.0-alpha.1`:
 
 ## Known limitations (alpha)
 
-- No on-device or emulator test run has been performed yet; expect device-specific issues in rendering, gesture handling, and OEM document providers.
+- No on-device or emulator test run has been performed yet; expect device-specific issues in rendering, gesture handling, and OEM document providers. The alpha.1 button regression itself was discovered on hardware by the user and is now reproduced/fixed with Robolectric tests, but the fix still needs a physical-device confirmation pass.
 - PDFium tile rendering uses a matrix/clip path that falls back to capped full-page rendering for pages with intrinsic `/Rotate` or if the native call fails; tile appearance on hardware is unverified.
 - Flattened PDF exports embed annotations/decorations as lossless image overlays; adding text boxes, stamps, headers, footers, and watermarks is flattened (not editable text). Annotations outside the page base orientation (pages with non-zero page-plan rotation/crop) are not re-projected in the Page Studio export; use the reader’s flattened export for annotated originals.
 - Redaction output and compressed output are rasterized image-only PDFs (no selectable text; no links/forms). OCR can rebuild a searchable text layer for redaction output only if the user runs OCR and exports through the OCR flow on a non-redacted copy; redaction is intentionally irreversible.

@@ -46,7 +46,9 @@ import kotlin.coroutines.coroutineContext
  * discarded bitmap is recycled.
  */
 class PdfiumEngine(private val appContext: Context) : PdfEngine {
-    private val core = PdfiumCore(appContext.applicationContext)
+    // PdfiumCore loads the native library in its constructor; defer that to the first open() call,
+    // which runs on Dispatchers.IO, so app/library startup stays light on low-end devices.
+    private val core: PdfiumCore by lazy { PdfiumCore(appContext.applicationContext) }
 
     override suspend fun open(source: PdfSource, password: String?): PdfSession = withContext(Dispatchers.IO) {
         var pfd: ParcelFileDescriptor? = null

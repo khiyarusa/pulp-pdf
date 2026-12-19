@@ -165,6 +165,27 @@ fun LibraryScreen(
         }
     }
 
+    // Selection is scoped to one library tab; leaving a tab must not leave a selection toolbar
+    // showing over another tab's content.
+    LaunchedEffect(tab) {
+        if (viewModel.state.value.selectionMode) viewModel.clearSelection()
+    }
+
+    // Close detail/edit dialogs if their document disappears (deleted, restored, etc.) without
+    // mutating state during composition.
+    LaunchedEffect(detailDocId, state.allDocuments) {
+        val id = detailDocId
+        if (id != null && state.allDocuments.none { it.id == id }) detailDocId = null
+    }
+    LaunchedEffect(renameDocId, state.allDocuments) {
+        val id = renameDocId
+        if (id != null && state.allDocuments.none { it.id == id }) renameDocId = null
+    }
+    LaunchedEffect(tagDocId, state.allDocuments) {
+        val id = tagDocId
+        if (id != null && state.allDocuments.none { it.id == id }) tagDocId = null
+    }
+
     Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(modifier = Modifier.fillMaxSize()) {
             if (state.selectionMode) {
@@ -277,8 +298,11 @@ fun LibraryScreen(
                     RecentContent(
                         recent = filterRecent(state.recent, state.query),
                         query = state.query,
+                        selectionMode = state.selectionMode,
+                        selectedIds = state.selectedIds,
                         onQuery = viewModel::setQuery,
                         onOpen = onOpenDocument,
+                        onToggleSelection = { viewModel.toggleSelection(it) },
                         onDetails = { detailDocId = it },
                         onLongPress = { viewModel.startSelection(it) },
                         modifier = Modifier.weight(1f),
@@ -317,7 +341,9 @@ fun LibraryScreen(
                         onClick = { doc ->
                             if (state.selectionMode) viewModel.toggleSelection(doc.id) else onOpenDocument(doc.id)
                         },
-                        onLongClick = { doc -> viewModel.startSelection(doc.id) },
+                        onLongClick = { doc ->
+                            if (state.selectionMode) viewModel.toggleSelection(doc.id) else viewModel.startSelection(doc.id)
+                        },
                         onDetails = { detailDocId = it },
                         modifier = Modifier.weight(1f),
                     )
@@ -390,9 +416,8 @@ fun LibraryScreen(
     }
 
     detailDocId?.let { id ->
-        val doc = state.allDocuments.firstOrNull { it.id == id }
-        if (doc != null) {
-            val current = state.allDocuments.firstOrNull { it.id == id } ?: doc
+        val current = state.allDocuments.firstOrNull { it.id == id }
+        if (current != null) {
             DocumentDetailsSheet(
                 doc = current,
                 collections = state.collections,
@@ -405,8 +430,6 @@ fun LibraryScreen(
                 onRemoveTag = { viewModel.removeTag(current, it) },
                 onDelete = { detailDocId = null; viewModel.deleteDocument(current) },
             )
-        } else {
-            detailDocId = null
         }
     }
 
@@ -421,7 +444,7 @@ fun LibraryScreen(
                 onConfirm = { renameDocId = null; viewModel.renameDocument(doc, it) },
                 onDismiss = { renameDocId = null },
             )
-        } else renameDocId = null
+        }
     }
 
     tagDocId?.let { id ->
@@ -437,7 +460,7 @@ fun LibraryScreen(
                 },
                 onDismiss = { tagDocId = null },
             )
-        } else tagDocId = null
+        }
     }
 
     if (showNewCollection) {
@@ -530,8 +553,11 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 private fun RecentContent(
     recent: List<DocumentSummary>,
     query: String,
+    selectionMode: Boolean,
+    selectedIds: Set<String>,
     onQuery: (String) -> Unit,
     onOpen: (String) -> Unit,
+    onToggleSelection: (String) -> Unit,
     onDetails: (String) -> Unit,
     onLongPress: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -541,8 +567,8 @@ private fun RecentContent(
         if (recent.isEmpty()) {
             EmptyState(
                 icon = Icons.Outlined.LibraryBooks,
-                title = str("No recent documents"),
-                body = str("Documents you open will appear here."),
+                title = if (query.isNotBlank()) str("No results") else str("No recent documents"),
+                body = if (query.isNotBlank()) str("Try a different title, author or tag.") else str("Documents you open will appear here."),
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -551,7 +577,14 @@ private fun RecentContent(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(recent, key = { it.id }) { doc ->
-                    RecentRow(doc = doc, onClick = { onOpen(doc.id) }, onLongPress = { onLongPress(doc.id) }, onDetails = { onDetails(doc.id) })
+                    RecentRow(
+                        doc = doc,
+                        selectionMode = selectionMode,
+                        selected = doc.id in selectedIds,
+                        onClick = { if (selectionMode) onToggleSelection(doc.id) else onOpen(doc.id) },
+                        onLongPress = { if (selectionMode) onToggleSelection(doc.id) else onLongPress(doc.id) },
+                        onDetails = { onDetails(doc.id) },
+                    )
                 }
             }
         }
@@ -559,14 +592,17 @@ private fun RecentContent(
 }
 
 @Composable
-private fun RecentRow(doc: DocumentSummary, onClick: () -> Unit, onLongPress: () -> Unit, onDetails: () -> Unit) {
+private fun RecentRow(doc: DocumentSummary, selectionMode: Boolean, selected: Boolean, onClick: () -> Unit, onLongPress: () -> Unit, onDetails: () -> Unit) {
     val context = LocalContext.current
     val graph = remember { PulpGraph.get(context) }
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongPress),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(10.dp))) {
@@ -596,7 +632,15 @@ private fun RecentRow(doc: DocumentSummary, onClick: () -> Unit, onLongPress: ()
                     )
                 }
             }
-            IconButton(onClick = onDetails) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
+            if (selectionMode) {
+                Icon(
+                    if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.Check,
+                    contentDescription = if (selected) str("Selected") else str("Select"),
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                IconButton(onClick = onDetails) { Icon(Icons.Outlined.MoreVert, contentDescription = str("More")) }
+            }
         }
     }
 }
@@ -805,7 +849,12 @@ private fun DocumentCover(doc: DocumentSummary, coverFile: File?, modifier: Modi
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = coverFile?.path, key2 = coverFile?.lastModified()) {
         value = if (coverFile != null && coverFile.exists()) {
             withContext(Dispatchers.IO) {
-                runCatching { BitmapFactory.decodeFile(coverFile.path)?.asImageBitmap() }.getOrNull()
+                runCatching {
+                    val options = BitmapFactory.Options().apply {
+                        if (compact) inSampleSize = 2
+                    }
+                    BitmapFactory.decodeFile(coverFile.path, options)?.asImageBitmap()
+                }.getOrNull()
             }
         } else null
     }
@@ -1072,9 +1121,13 @@ private fun CollectionEditorDialog(existing: CollectionSummary?, onDismiss: () -
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     COLLECTION_COLORS.forEach { argb ->
-                        ColorDot(Color(argb.toInt()), selected = color == argb, onClick = { color = argb }, size = 26.dp)
+                        ColorDot(Color(argb.toInt()), selected = color == argb, onClick = { color = argb }, size = 28.dp)
                     }
                 }
             }

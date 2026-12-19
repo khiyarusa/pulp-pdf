@@ -44,8 +44,6 @@ class RasterExportManager(
     private val appContext: Context,
     private val engine: PdfEngine,
 ) {
-    private val renderer = AnnotationCanvasRenderer(maxImageCacheBytes = 6 * 1024 * 1024)
-
     private suspend fun renderRasterPages(
         session: PdfSession,
         annotationsByPage: Map<Int, List<Annotation>>,
@@ -57,6 +55,10 @@ class RasterExportManager(
     ): List<RasterPage> {
         val pages = ArrayList<RasterPage>(session.pageCount)
         val quality = jpegQuality.coerceIn(35, 97)
+        // Keep renderer state (image cache) local to one export so concurrent exports cannot
+        // recycle each other's cached bitmaps.
+        val renderer = AnnotationCanvasRenderer(maxImageCacheBytes = 6 * 1024 * 1024)
+        try {
         for (i in 0 until session.pageCount) {
             coroutineContext.ensureActive()
             val size = session.pageSizesPt[i]
@@ -109,6 +111,9 @@ class RasterExportManager(
             onPageRendered?.invoke(i + 1, session.pageCount)
         }
         return pages
+        } finally {
+            renderer.clear()
+        }
     }
 
     /**
@@ -150,7 +155,6 @@ class RasterExportManager(
             )
         } finally {
             runCatching { session.close() }
-            renderer.clear()
         }
     }
 
@@ -184,7 +188,6 @@ class RasterExportManager(
             )
         } finally {
             runCatching { session.close() }
-            renderer.clear()
         }
     }
 
@@ -200,7 +203,6 @@ class RasterExportManager(
             renderRasterPages(session, annotationsByPage, dpi, 88, onPageRendered = onProgress)
         } finally {
             runCatching { session.close() }
-            renderer.clear()
         }
     }
 

@@ -4,11 +4,12 @@
 
 | Layer | Status in this release | Evidence |
 |---|---|---|
-| JVM unit tests (`core:common`) | **Executed and passing — 134 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 for new coverage |
+| JVM unit tests (`core:common`) | **Executed and passing — 136 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
+| Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 4 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` verifies old consuming modifier cancels Button/clickable (0 clicks), new blocker allows clicks and blocks canvas pass-through, non-consuming top AndroidView falls through to view below |
 | Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow**, published in release `v0.2.0-alpha.1`; published assets statically re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed locally and passed** (`:app:lintDebug`: 0 errors, 12 warnings; 12 m 29 s on the development container); CI workflow runs the same task | `app/build/reports/lint-results-debug.txt` |
-| Instrumented/UI tests | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow**; alpha.1 release assets remain verifiable, alpha.2 release is produced by the same workflow and its run IDs/hashes are recorded in the report/release page | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed in CI (`:app:lintDebug`)**; local compile/test passed after final changes. Check CI run linked in the report for final warning count | `app/build/reports/lint-results-debug.txt` |
+| Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
 | Host microbenchmarks | **Executed** | `core/common/build/reports/pulp-host-benchmark.txt`, summarized in `BENCHMARKS.md` |
@@ -32,13 +33,13 @@
 
 ## 3. JVM unit tests (executed)
 
-Command:
+Commands:
 
 ```bash
-./gradlew :core:common:test --console=plain
+./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-18, `0.2.0-alpha.1`): **134 tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/`). Earlier alpha.2 baseline was 99 tests.
+Latest local result (2026-12-19, `0.2.0-alpha.2`): **136 JVM tests + 4 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.1 baseline was 134 JVM tests.
 
 Coverage map:
 
@@ -51,7 +52,7 @@ Coverage map:
 | `MinimalPdfWriterTest` | Writes valid PDF 1.4 image PDFs with multiple page sizes; parsed back with Apache PDFBox 3 JVM; Unicode metadata round-trip; invalid input rejection |
 | `TextSearchTest` | Persian/Arabic yeh/kaf/alef/diacritic/tatweel/ZWNJ folding, source-offset mapping, cross-line search, case folding, limits, compatibility form expansion, snippets |
 | `FlashcardSchedulerTest` | Good/Easy/Hard/Again transitions, due selection, ease/interval bounds, interval labels |
-| `ReaderLayoutTest` | Continuous/single/two-page layouts, fit width/page, zoom scaling, rotation swap, RTL mirroring, visible pages, current page ↔ scroll agreement across modes/RTL, coordinate round-trips for rotations 0–3, tile planning coverage/clipping/rotation, empty document |
+| `ReaderLayoutTest` | Continuous/single/two-page layouts, fit width/page, zoom scaling, rotation swap, RTL mirroring, visible pages, current page ↔ scroll agreement across modes/RTL, coordinate round-trips for rotations 0–3, tile planning coverage/clipping/rotation, empty document, `slotsForGroup` equivalence across all modes/RTL/rotations, paged visible-page lookup vs brute force across RTL/zoom |
 | `PagePlanEditorTest` | Move, remove-keeps-one, duplicate, rotate wrap, insert/replace/extract, crop normalization, redaction plan, overlay tokens/page ranges |
 | `PageTransformMathTest` | Upright overlay matrices for `/Rotate` 0/90/180/270 and crop-box offsets; crop conversion for all rotations and 90° top-band mapping |
 | `HostBenchmarkTest` | Host JVM encode/decode/draft/history/layout/PDF writer/crypto budgets |
@@ -61,9 +62,10 @@ Coverage map:
 | `LargeDocumentLayoutTest` | 1,000-page continuous visible-page binary search vs brute force, gap/pageAt edge, RTL paged visiblePages/pageAt, quality-tile coverage across zoom and viewer rotation, tile grid full coverage |
 | `ViewportMathTest` | Anchored zoom preserves page point across modes/rotations/RTL/zoom levels (where scroll unclamped), screen↔document round-trips at 0.25×–8×, zoomed paged snap preservation, rotated canvas transform equivalence |
 | `PdfPageDisplayTransformTest` | PDF user-space ↔ top-left display transform for crop-box offsets and all quarter turns, corner mapping, rect normalization, PDFium RectF field normalization/fallback |
-| `ToolStylePolicyTest` | Every tool range/control, primary size application/clamping, independent per-tool styles across switching/re-entry, last-tool restoration, polygon clearing, colour favorites/recents, selection control policy |
+| `ToolStylePolicyTest` | Every tool range/control (including stamp font-size control), primary size application/clamping, independent per-tool styles across switching/re-entry, last-tool restoration, polygon clearing, colour favorites/recents, selection control policy |
 | `AnnotationRegressionTest` | Edge-touching translation no jump/crash, group shared clamp, closed-shape interior/closing-edge hit test, 4×90° stroke round-trip, drift-free pivot rotation, highlight rotation storage/hit test |
 | `AnnotationRecoveryTest` | DB-authoritative draft merge (newer DB kept, newer draft edit wins, draft-only added, preview filtered, foreign doc ignored, idempotent), draft encode document-id limit |
+| `ReaderTouchOwnershipTest` (new, `feature:reader`, Robolectric + Compose) | **P0 regression coverage:** old parent-Main-pass consuming modifier cancels Material `Button` and `clickable` row (0 clicks); new non-consuming blocker allows button clicks while keeping full-screen `AndroidView` untouched; blank chrome blocks pass-through; non-consuming top AndroidView falls through to underlying view |
 
 Defects caught and fixed during development (examples):
 
@@ -92,6 +94,8 @@ Defects caught and fixed during development (examples):
 - PDFs with existing signatures: warning shown; no claim of preserved signatures.
 
 ### 4.4 Compose UI tests (emulator)
+
+> Partial automated coverage now exists on the JVM via Robolectric in `feature:reader` (`ReaderTouchOwnershipTest`, 4 tests) and runs in CI. The full device/emulator matrix below still requires hardware/emulator execution.
 - Library: add reference/managed copy, password prompt, search/sort/collection CRUD, document details, batch actions, trash/restore/purge.
 - Reader: open, page navigation (continuous/single/spread), RTL spread order, zoom controls/anchors, rotation, outline/search jump, bookmark toggle, display sheet apply/theme, export sheet launch intents via fake contract.
 - Annotation: select every tool, draw stroke, undo/redo, eraser, selection move/resize/rotate, lasso, copy/paste, lock/delete/group/z-order, style edits, sticky/text/stamp/image/signature dialogs, laser not persisted, text selection actions.
@@ -116,8 +120,8 @@ Defects caught and fixed during development (examples):
 
 ## 6. CI verification
 
-- `.github/workflows/ci.yml` runs JVM tests, Android Lint, debug/release builds, checksums and uploads artifacts/reports.
-- `.github/workflows/release.yml` runs verification on `v*` tags/manual dispatch and publishes a prerelease with artifacts and checksums; optional signing via repository secrets.
+- `.github/workflows/ci.yml` runs `:core:common:test` **and** `:feature:reader:testDebugUnitTest` (Robolectric/Compose touch-ownership tests), Android Lint, debug/release builds, checksums and uploads artifacts/reports.
+- `.github/workflows/release.yml` runs the same test suites on `v*` tags/manual dispatch and publishes a prerelease with artifacts and checksums; optional signing via repository secrets.
 - **Observed CI result for main commit `01a32e5`:** run [`50374390680`](https://github.com/khiyarusa/pulp-pdf/actions/runs/50374390680) completed with **success** — JVM unit tests, Android Lint, `assembleDebug`, `assembleRelease`, `bundleRelease`, checksum generation and artifact uploads all passed.
 - CI artifact `pulp-debug-and-unsigned-artifacts` was downloaded and inspected locally: `app-debug.apk` 87 MB (V2 debug-signed, 3 harmless normal permissions, four ABIs), `app-release-unsigned.apk` 78 MB (correctly unsigned, same merged permissions and ABIs), `app-release.aab` 54 MB. No `INTERNET`, `ACCESS_NETWORK_STATE`, or `FOREGROUND_SERVICE` permission appears in the merged APK badging.
 - The first CI run failed in the third-party `android-actions/setup-android@v3` step (incompatible with the runner's newer `sdkmanager`); it was replaced with a shell step that uses the runner's preinstalled Android command-line tools. A subsequent run was intentionally cancelled by the workflow's concurrency group when newer docs were pushed; the third run succeeded as above.

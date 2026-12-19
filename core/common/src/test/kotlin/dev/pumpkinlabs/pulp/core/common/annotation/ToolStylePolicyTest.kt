@@ -24,8 +24,8 @@ class ToolStylePolicyTest {
             val fontRange = ToolStylePolicy.fontRange(tool)
             assertTrue("width for $tool", clamped.widthPt in widthRange.start..widthRange.endInclusive)
             assertTrue("font for $tool", clamped.fontSizePt in fontRange.start..fontRange.endInclusive)
-            if (tool in ToolStylePolicy.WIDTH_TOOLS) assertEquals(SizeControl.STROKE_WIDTH, control)
-            if (tool in ToolStylePolicy.FONT_TOOLS && tool !in ToolStylePolicy.WIDTH_TOOLS) assertEquals(SizeControl.FONT_SIZE, control)
+            if (tool in ToolStylePolicy.FONT_TOOLS) assertEquals("font control for $tool", SizeControl.FONT_SIZE, control)
+            else if (tool in ToolStylePolicy.WIDTH_TOOLS) assertEquals("width control for $tool", SizeControl.STROKE_WIDTH, control)
         }
     }
 
@@ -110,6 +110,17 @@ class ToolStylePolicyTest {
     fun selectionStylePolicyDoesNotPretendUnsupportedControlsWork() {
         assertEquals(SizeControl.STROKE_WIDTH, ToolStylePolicy.sizeControl(listOf(inkAnnotation())))
         assertEquals(SizeControl.NONE, ToolStylePolicy.sizeControl(listOf(highlightAnnotation(), imageAnnotation())))
+        val stamp = dev.pumpkinlabs.pulp.core.common.model.Annotation(
+            id = "s", documentId = "d", pageIndex = 0,
+            type = dev.pumpkinlabs.pulp.core.common.model.AnnotationType.STAMP,
+            style = AnnotationPresets.defaultStyle(Tool.STAMP),
+            points = listOf(dev.pumpkinlabs.pulp.core.common.model.StrokePoint(1f, 2f), dev.pumpkinlabs.pulp.core.common.model.StrokePoint(40f, 50f)),
+        )
+        assertEquals(SizeControl.FONT_SIZE, ToolStylePolicy.sizeControl(listOf(stamp)))
+        assertEquals(SizeControl.NONE, ToolStylePolicy.sizeControl(listOf(stamp, inkAnnotation())))
+        val stampEdited = ToolStylePolicy.clampForAnnotation(stamp, stamp.style.copy(fontSizePt = 22f, widthPt = 50f))
+        assertEquals(22f, stampEdited.fontSizePt, 0.001f)
+        assertEquals(stamp.style.widthPt, stampEdited.widthPt, 0.001f)
         val highlight = highlightAnnotation()
         val edited = ToolStylePolicy.clampForAnnotation(highlight, highlight.style.copy(widthPt = 20f))
         assertEquals(highlight.style.widthPt, edited.widthPt, 0.001f)

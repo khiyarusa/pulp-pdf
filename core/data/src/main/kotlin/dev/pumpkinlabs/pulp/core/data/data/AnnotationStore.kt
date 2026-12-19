@@ -13,6 +13,7 @@ import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
 import dev.pumpkinlabs.pulp.core.data.util.FileUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,7 +53,7 @@ class AnnotationStore(
     suspend fun <T> withExclusive(block: suspend () -> T): T = writeMutex.withLock { block() }
 
     fun observeSummaries(documentId: String): Flow<List<AnnotationSummary>> =
-        database.annotationDao().observeForDocument(documentId).map { list -> list.map { it.toSummary() } }
+        database.annotationDao().observeForDocument(documentId).map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
 
     fun observeAllHighlights(): Flow<List<AnnotationSummary>> =
         database.annotationDao().observeAll().map { list ->
@@ -60,7 +61,7 @@ class AnnotationStore(
                 it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.HIGHLIGHT_TEXT ||
                     it.type == dev.pumpkinlabs.pulp.core.common.model.AnnotationType.HIGHLIGHT_FREEFORM
             }
-        }
+        }.flowOn(Dispatchers.Default)
 
     /** Deletes one annotation's row and payload (used from the study dashboard). */
     suspend fun deleteAnnotation(id: String) = withContext(Dispatchers.IO) {

@@ -54,25 +54,28 @@ object ToolStylePolicy {
 
     fun sizeControl(tool: Tool?): SizeControl = when {
         tool == null -> SizeControl.NONE
-        tool in WIDTH_TOOLS -> SizeControl.STROKE_WIDTH
+        // Stamps carry both a border and text; the text size is the user-facing primary control.
         tool in FONT_TOOLS -> SizeControl.FONT_SIZE
+        tool in WIDTH_TOOLS -> SizeControl.STROKE_WIDTH
         else -> SizeControl.NONE
     }
 
     fun sizeControl(annotations: List<Annotation>): SizeControl {
         if (annotations.isEmpty()) return SizeControl.NONE
+        val textTypes = setOf(AnnotationType.TEXT_BOX, AnnotationType.STICKY_NOTE, AnnotationType.STAMP)
         return when {
-            annotations.all { it.type == AnnotationType.TEXT_BOX || it.type == AnnotationType.STICKY_NOTE } -> SizeControl.FONT_SIZE
+            annotations.all { it.type in textTypes } -> SizeControl.FONT_SIZE
             annotations.all { it.style.brush == dev.pumpkinlabs.pulp.core.common.model.BrushKind.TEXT } -> SizeControl.FONT_SIZE
             annotations.all { it.type == AnnotationType.HIGHLIGHT_TEXT || it.type == AnnotationType.IMAGE || it.type == AnnotationType.SIGNATURE } -> SizeControl.NONE
-            annotations.any { it.type == AnnotationType.TEXT_BOX || it.type == AnnotationType.STICKY_NOTE } -> SizeControl.NONE
+            annotations.any { it.type in textTypes } -> SizeControl.NONE
             else -> SizeControl.STROKE_WIDTH
         }
     }
 
     /** Can the width/font slider affect this annotation type at all? */
     fun isWidthEditable(a: Annotation): Boolean =
-        a.type != AnnotationType.HIGHLIGHT_TEXT && a.type != AnnotationType.IMAGE && a.type != AnnotationType.SIGNATURE
+        a.type != AnnotationType.HIGHLIGHT_TEXT && a.type != AnnotationType.IMAGE &&
+            a.type != AnnotationType.SIGNATURE && a.type != AnnotationType.STAMP
 
     fun isFontEditable(a: Annotation): Boolean =
         a.type == AnnotationType.TEXT_BOX || a.type == AnnotationType.STICKY_NOTE || a.type == AnnotationType.STAMP
@@ -133,9 +136,11 @@ object ToolStylePolicy {
     /** Sensible quick presets for the primary size control. */
     fun sizePresets(tool: Tool?, control: SizeControl, annotation: Annotation? = null): List<Float> = when (control) {
         SizeControl.NONE -> emptyList()
-        SizeControl.FONT_SIZE -> when (tool) {
-            Tool.STICKY_NOTE -> listOf(9f, 11f, 14f, 18f)
-            Tool.STAMP -> listOf(10f, 14f, 18f, 24f)
+        SizeControl.FONT_SIZE -> when {
+            annotation?.type == AnnotationType.STAMP -> listOf(10f, 14f, 18f, 24f)
+            annotation != null -> listOf(9f, 12f, 16f, 22f)
+            tool == Tool.STICKY_NOTE -> listOf(9f, 11f, 14f, 18f)
+            tool == Tool.STAMP -> listOf(10f, 14f, 18f, 24f)
             else -> listOf(9f, 12f, 16f, 22f)
         }
         SizeControl.STROKE_WIDTH -> when {
