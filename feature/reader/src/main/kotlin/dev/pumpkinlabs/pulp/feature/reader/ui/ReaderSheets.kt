@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -87,11 +90,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.asImageBitmap
+import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
+import dev.pumpkinlabs.pulp.core.common.annotation.NamedColor
 import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
 import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
@@ -118,6 +124,7 @@ import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpTokens
+import kotlin.math.roundToInt
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
 import dev.pumpkinlabs.pulp.feature.reader.AnnotationDialogRequest
 import dev.pumpkinlabs.pulp.feature.reader.ReaderUiState
@@ -566,6 +573,11 @@ private fun styleToolName(tool: Tool?): String = when (tool) {
     Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
     Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
     Tool.SPRAY -> str("Spray")
+    Tool.CALLIGRAPHY_PEN -> str("Calligraphy pen")
+    Tool.SOFT_BRUSH -> str("Soft brush")
+    Tool.CHISEL_MARKER -> str("Chisel marker")
+    Tool.CHARCOAL -> str("Charcoal")
+    Tool.PASTEL_HIGHLIGHTER -> str("Pastel highlighter")
     Tool.ERASER_STROKE -> str("Stroke eraser")
     Tool.ERASER_PIXEL -> str("Pixel eraser")
     Tool.LINE -> str("Line")
@@ -593,12 +605,14 @@ private fun styleToolName(tool: Tool?): String = when (tool) {
  * persistence storms. It can always be closed with Done, back, scrim tap or swipe-down; the
  * reader returns immediately to the previous drawing tool and style.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StyleSheet(
     state: ReaderUiState,
     selectedAnnotations: List<Annotation>,
     onColor: (Long) -> Unit,
     onToggleFavorite: (Long) -> Unit,
+    onAutoColor: () -> Unit,
     onApply: ((AnnotationStyle) -> AnnotationStyle) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -619,13 +633,27 @@ fun StyleSheet(
     var draftAlpha by remember(valueKey) { mutableFloatStateOf(targetStyle.alpha) }
     var draftSmoothing by remember(valueKey) { mutableFloatStateOf(targetStyle.smoothing) }
     var hex by remember(valueKey) { mutableStateOf(Formats.hex(targetStyle.colorArgb)) }
-    var hexError by remember { mutableStateOf(false) }
+    var hexError by remember(valueKey) { mutableStateOf(false) }
+    var showRgb by remember(valueKey) { mutableStateOf(false) }
+    var draftR by remember(valueKey) { mutableFloatStateOf(ColorPalette.red(targetStyle.colorArgb).toFloat()) }
+    var draftG by remember(valueKey) { mutableFloatStateOf(ColorPalette.green(targetStyle.colorArgb).toFloat()) }
+    var draftB by remember(valueKey) { mutableFloatStateOf(ColorPalette.blue(targetStyle.colorArgb).toFloat()) }
+    val currentOpaque = ColorPalette.opaque(targetStyle.colorArgb)
+    val palette = remember(activeTool, forSelection, targetStyle.brush) {
+        if (forSelection) {
+            if (targetStyle.brush == BrushKind.HIGHLIGHTER) ColorPalette.highlighterColors else ColorPalette.penColors
+        } else {
+            ColorPalette.paletteFor(activeTool)
+        }
+    }
 
+    val mixedColor = ColorPalette.composeRgb(draftR.roundToInt(), draftG.roundToInt(), draftB.roundToInt())
     val previewStyle = targetStyle.copy(
         widthPt = draftWidth,
         fontSizePt = draftFont,
         alpha = draftAlpha,
         smoothing = draftSmoothing,
+        colorArgb = if (showRgb) mixedColor else targetStyle.colorArgb,
     )
     val widthRange = if (forSelection) 0.25f..144f else ToolStylePolicy.widthRange(activeTool ?: Tool.BALLPOINT)
     val fontRange = if (forSelection) 6f..72f else ToolStylePolicy.fontRange(activeTool ?: Tool.TEXT_BOX)
@@ -684,20 +712,58 @@ fun StyleSheet(
             ToolSettingsPreview(style = previewStyle, tool = activeTool, control = control)
             Spacer(Modifier.height(12.dp))
 
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    str(if (ColorPalette.isHighlighterTool(if (forSelection) null else activeTool) || palette == ColorPalette.highlighterColors) "Highlighter palette" else "Pen palette"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { if (canEdit) { hexError = false; onAutoColor() } },
+                    enabled = canEdit,
+                ) {
+                    Icon(Icons.Outlined.Palette, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(str("Auto color"))
+                }
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                palette.forEach { swatch ->
+                    ColorDot(
+                        color = Color(swatch.argb.toInt()),
+                        selected = currentOpaque == swatch.argb,
+                        onClick = {
+                            if (canEdit) { hexError = false; onColor(ColorPalette.opaque(swatch.argb)) }
+                        },
+                        size = 26.dp,
+                        label = str(swatch.name),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             Text(str("Favorites"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                 state.favoriteColors.forEach { argb ->
-                    ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = {
-                        if (canEdit) { hexError = false; onColor(argb) }
-                    })
+                    val safe = ColorPalette.opaque(argb)
+                    ColorDot(
+                        color = Color(safe.toInt()),
+                        selected = currentOpaque == safe,
+                        onClick = { if (canEdit) { hexError = false; onColor(safe) } },
+                        size = 30.dp,
+                        label = Formats.hex(safe),
+                    )
                 }
-                val current = targetStyle.colorArgb
-                IconButton(onClick = { if (canEdit) onToggleFavorite(current) }, enabled = canEdit) {
+                IconButton(onClick = { if (canEdit) onToggleFavorite(currentOpaque) }, enabled = canEdit) {
                     Icon(
                         Icons.Outlined.Star,
-                        contentDescription = if (current in state.favoriteColors) str("Remove from favorites") else str("Add to favorites"),
-                        tint = if (current in state.favoriteColors) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        contentDescription = if (currentOpaque in state.favoriteColors) str("Remove from favorites") else str("Add to favorites"),
+                        tint = if (currentOpaque in state.favoriteColors) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -707,13 +773,20 @@ fun StyleSheet(
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     state.recentColors.forEach { argb ->
-                        ColorDot(Color(argb.toInt()), selected = targetStyle.colorArgb == argb, onClick = {
-                            if (canEdit) { hexError = false; onColor(argb) }
-                        })
+                        val safe = ColorPalette.opaque(argb)
+                        ColorDot(
+                            color = Color(safe.toInt()),
+                            selected = currentOpaque == safe,
+                            onClick = { if (canEdit) { hexError = false; onColor(safe) } },
+                            size = 30.dp,
+                            label = Formats.hex(safe),
+                        )
                     }
                 }
             }
             Spacer(Modifier.height(8.dp))
+            Text(str("Custom color"), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = hex,
@@ -728,12 +801,57 @@ fun StyleSheet(
                 )
                 OutlinedButton(onClick = {
                     if (!canEdit) return@OutlinedButton
-                    val parsed = Formats.parseHex(hex)
+                    val parsed = Formats.parseHex(hex)?.let { ColorPalette.opaque(it) }
                     if (parsed == null) hexError = true else { hexError = false; onColor(parsed) }
                 }, enabled = canEdit) { Text(str("Apply")) }
             }
             if (hexError) {
                 Text(str("Enter a color as #RRGGBB"), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { if (canEdit) showRgb = !showRgb },
+                    enabled = canEdit,
+                ) {
+                    Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(Color(currentOpaque.toInt())))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (showRgb) str("Hide RGB mixer") else str("RGB mixer"))
+                }
+                Text(
+                    Formats.hex(currentOpaque) + " · " + str("Opacity") + " ${(previewStyle.alpha * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showRgb) {
+                RgbChannelSlider(str("Red"), draftR, { draftR = it }, enabled = canEdit)
+                RgbChannelSlider(str("Green"), draftG, { draftG = it }, enabled = canEdit)
+                RgbChannelSlider(str("Blue"), draftB, { draftB = it }, enabled = canEdit)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(mixedColor.toInt()))
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)),
+                    )
+                    Text(
+                        String.format(Locale.US, "#%06X", mixedColor and 0xFFFFFFL) + " · RGB(${draftR.roundToInt()}, ${draftG.roundToInt()}, ${draftB.roundToInt()})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            if (canEdit) {
+                                hexError = false
+                                onColor(mixedColor)
+                                showRgb = false
+                            }
+                        },
+                        enabled = canEdit,
+                    ) { Text(str("Apply")) }
+                }
             }
 
             if (control != SizeControl.NONE) {
@@ -835,6 +953,27 @@ fun StyleSheet(
             }
             Spacer(Modifier.height(12.dp))
         }
+    }
+}
+
+@Composable
+private fun RgbChannelSlider(label: String, value: Float, onValueChange: (Float) -> Unit, enabled: Boolean) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(42.dp))
+        Slider(
+            value = value.coerceIn(0f, 255f),
+            onValueChange = onValueChange,
+            valueRange = 0f..255f,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            value.roundToInt().toString(),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(32.dp),
+        )
     }
 }
 

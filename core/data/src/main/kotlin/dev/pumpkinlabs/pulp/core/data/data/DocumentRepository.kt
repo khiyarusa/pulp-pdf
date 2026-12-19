@@ -13,10 +13,13 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
+import dev.pumpkinlabs.pulp.core.common.reader.DocumentFormats
+import dev.pumpkinlabs.pulp.core.common.reader.ImportFormat
 import dev.pumpkinlabs.pulp.core.data.db.CollectionEntity
 import dev.pumpkinlabs.pulp.core.data.db.DocumentEntity
 import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
 import dev.pumpkinlabs.pulp.core.data.util.FileUtils
+import dev.pumpkinlabs.pulp.core.pdf.editor.DocumentImportConverter
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfOpenException
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
@@ -49,6 +52,7 @@ class DocumentRepository(
     private val documentsDir = File(appContext.filesDir, "library").apply { mkdirs() }
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
     private val drafts = DraftStore(appContext)
+    private val converter = DocumentImportConverter()
 
     fun observeActive(): Flow<List<DocumentSummary>> =
         database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
@@ -116,27 +120,60 @@ class DocumentRepository(
             }
         }
         val (displayNameRaw, sizeFromProvider) = queryNameAndSize(uri)
-        val displayName = (displayNameOverride ?: displayNameRaw ?: "document.pdf").substringAfterLast('/').take(240)
+        val displayName = (displayNameOverride ?: displayNameRaw ?: "document").substringAfterLast('/').take(240)
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
+        val originalMime = runCatching { resolver.getType(uri) }.getOrNull()
+        // Read a small header so mislabeled or extension-less provider URIs are classified by
+        // their actual bytes instead of being trusted blindly.
+        val header = sniffHeader(uri, isContent)
+        val format = DocumentFormats.detect(displayName, originalMime, header)
+        if (format == ImportFormat.UNSUPPORTED) {
+            throw DocumentImportException("Unsupported file type. Pulp supports PDF, TXT, Markdown, images and CBZ comics.")
+        }
+        val converted = format != ImportFormat.PDF
+        val actualMode = if (converted) DocumentMode.MANAGED else mode
         var managedFile: File? = null
         var coverFile: File? = null
         var session: PdfSession? = null
         try {
             val source: PdfSource
             val sizeBytes: Long
-            if (mode == DocumentMode.MANAGED) {
-                val available = runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
-                val required = if (sizeFromProvider > 0) sizeFromProvider + 24L * 1024L * 1024L else 24L * 1024L * 1024L
-                if (available < required || (sizeFromProvider > 0 && available < (sizeFromProvider * 1.2).toLong())) {
-                    throw StorageLimitException("Not enough free storage for a managed copy (${FileUtils.formatBytes(sizeFromProvider)} needed)")
+            if (converted) {
+                checkFreeSpace(sizeFromProvider)
+                val file = File(documentsDir, "$id.pdf")
+                try {
+                    FileUtils.atomicWriteStream(file, fsync = true) { output ->
+                        openImportInput(uri, isContent).use { input ->
+                            when (format) {
+                                ImportFormat.TEXT -> converter.writeTextPdf(converter.readText(input), markdown = false, out = output)
+                                ImportFormat.MARKDOWN -> converter.writeTextPdf(converter.readText(input), markdown = true, out = output)
+                                ImportFormat.IMAGE -> converter.writeSingleImagePdf(input, output)
+                                ImportFormat.COMIC_ARCHIVE -> converter.writeComicArchivePdf(input, output)
+                                ImportFormat.PDF, ImportFormat.UNSUPPORTED -> throw IllegalArgumentException("Unsupported file type")
+                            }
+                        }
+                    }
+                } catch (e: IOException) {
+                    throw DocumentImportException(
+                        e.message?.takeIf { it.isNotBlank() } ?: "The document could not be converted",
+                        cause = e,
+                    )
+                } catch (e: IllegalArgumentException) {
+                    throw DocumentImportException(
+                        e.message?.takeIf { it.isNotBlank() } ?: "The document could not be converted",
+                        cause = e,
+                    )
                 }
+                managedFile = file
+                source = PdfSource.LocalFile(file)
+                sizeBytes = file.length()
+            } else if (actualMode == DocumentMode.MANAGED) {
+                checkFreeSpace(sizeFromProvider)
                 val file = File(documentsDir, "$id.pdf")
                 var copied = 0L
                 FileUtils.atomicWriteStream(file, fsync = true) { output ->
-                    val input = (if (isContent) resolver.openInputStream(uri) else File(uri.path!!).inputStream())
-                        ?: throw DocumentImportException("The document could not be read")
-                    input.use { copied = FileUtils.copyStream(it, output) }
+                    openImportInput(uri, isContent).use { input -> copied = FileUtils.copyStream(input, output) }
                 }
                 managedFile = file
                 source = PdfSource.LocalFile(file)
@@ -154,7 +191,7 @@ class DocumentRepository(
             }
 
             val opened = try {
-                engine.open(source, password)
+                engine.open(source, if (converted) null else password)
             } catch (e: PdfOpenException) {
                 throw DocumentImportException(e.message, e.kind, e)
             }
@@ -182,7 +219,7 @@ class DocumentRepository(
                     managedFile = null
                     return@withContext existing.toSummary()
                 }
-            } else if (mode == DocumentMode.REFERENCE) {
+            } else if (actualMode == DocumentMode.REFERENCE) {
                 val existing = database.documentDao().getActive().firstOrNull { it.mode == DocumentMode.REFERENCE.name && it.uri == uri.toString() }
                 if (existing != null) {
                     opened.close()
@@ -217,17 +254,17 @@ class DocumentRepository(
             opened.close()
             session = null
 
-            val cleanedName = displayName.removeSuffix(".pdf").removeSuffix(".PDF").replace(Regex("\\s+"), " ").trim()
-            val title = metadata.title.trim().takeIf { it.isNotEmpty() && it.length <= 180 } ?: cleanedName.ifBlank { "Untitled document" }
+            val cleanedName = DocumentFormats.titleFromFileName(displayName)
+            val title = if (converted) cleanedName else metadata.title.trim().takeIf { it.isNotEmpty() && it.length <= 180 } ?: cleanedName
             val entity = DocumentEntity(
                 id = id,
                 title = title,
                 author = metadata.author.take(200),
                 subject = metadata.subject.take(500),
-                uri = if (mode == DocumentMode.MANAGED) (managedFile?.toURI()?.toString() ?: uri.toString()) else uri.toString(),
-                mode = mode.name,
+                uri = if (actualMode == DocumentMode.MANAGED) (managedFile?.toURI()?.toString() ?: uri.toString()) else uri.toString(),
+                mode = actualMode.name,
                 localPath = managedFile?.absolutePath,
-                mimeType = "application/pdf",
+                mimeType = DocumentFormats.mimeFor(format, originalMime),
                 sizeBytes = sizeBytes,
                 pageCount = pageCount,
                 addedAt = now,
@@ -235,7 +272,7 @@ class DocumentRepository(
                 lastModifiedAt = now,
                 coverFile = coverRel,
                 sha256 = sha256,
-                isEncrypted = password != null,
+                isEncrypted = if (converted) false else password != null,
             )
             database.documentDao().upsert(entity)
             entity.toSummary()
@@ -257,6 +294,28 @@ class DocumentRepository(
         } finally {
             runCatching { session?.close() }
         }
+    }
+
+    private fun checkFreeSpace(sizeFromProvider: Long) {
+        val available = runCatching { StatFs(appContext.filesDir.path).availableBytes }.getOrDefault(Long.MAX_VALUE)
+        val required = if (sizeFromProvider > 0) sizeFromProvider + 24L * 1024L * 1024L else 24L * 1024L * 1024L
+        if (available < required || (sizeFromProvider > 0 && available < (sizeFromProvider * 1.2).toLong())) {
+            throw StorageLimitException("Not enough free storage for a managed copy (${FileUtils.formatBytes(sizeFromProvider)} needed)")
+        }
+    }
+
+    private fun openImportInput(uri: Uri, isContent: Boolean): java.io.InputStream =
+        (if (isContent) appContext.contentResolver.openInputStream(uri) else File(uri.path ?: throw IOException("Invalid file location")).inputStream())
+            ?: throw IOException("The document could not be read")
+
+    private fun sniffHeader(uri: Uri, isContent: Boolean): ByteArray? = try {
+        openImportInput(uri, isContent).use { input ->
+            val buffer = ByteArray(16)
+            val read = input.read(buffer)
+            if (read > 0) buffer.copyOf(read) else null
+        }
+    } catch (_: Exception) {
+        null
     }
 
     private fun cleanupFailedImport(managed: File?, cover: File?) {

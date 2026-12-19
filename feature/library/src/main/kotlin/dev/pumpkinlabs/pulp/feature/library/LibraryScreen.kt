@@ -103,6 +103,7 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSort
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
+import dev.pumpkinlabs.pulp.core.common.reader.DocumentFormats
 import dev.pumpkinlabs.pulp.core.ui.components.ColorDot
 import dev.pumpkinlabs.pulp.core.ui.components.ConfirmDialog
 import dev.pumpkinlabs.pulp.core.ui.components.EmptyState
@@ -169,6 +170,11 @@ fun LibraryScreen(
     // showing over another tab's content.
     LaunchedEffect(tab) {
         if (viewModel.state.value.selectionMode) viewModel.clearSelection()
+        // An open collection filter must never leak into the Library or Recent tabs, where its
+        // back button and collection chrome are not visible.
+        if (tab != LibraryTab.COLLECTIONS && viewModel.state.value.collectionFilter != null) {
+            viewModel.closeCollection()
+        }
     }
 
     // Close detail/edit dialogs if their document disappears (deleted, restored, etc.) without
@@ -244,6 +250,10 @@ fun LibraryScreen(
                     } else null,
                     actions = {
                         if (showingCollection) {
+                            Box {
+                                IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = str("Sort")) }
+                                SortMenu(expanded = sortMenuOpen, current = state.sort, onDismiss = { sortMenuOpen = false }, onSelect = { viewModel.setSort(it); sortMenuOpen = false })
+                            }
                             state.activeCollection?.let { c ->
                                 IconButton(onClick = { collectionEditor = c }) { Icon(Icons.Outlined.Edit, contentDescription = str("Edit")) }
                                 IconButton(onClick = { deleteCollection = c }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = str("Delete")) }
@@ -295,22 +305,28 @@ fun LibraryScreen(
                     )
                 }
                 tab == LibraryTab.RECENT -> {
-                    RecentContent(
-                        recent = filterRecent(state.recent, state.query),
-                        query = state.query,
-                        selectionMode = state.selectionMode,
-                        selectedIds = state.selectedIds,
-                        onQuery = viewModel::setQuery,
-                        onOpen = onOpenDocument,
-                        onToggleSelection = { viewModel.toggleSelection(it) },
-                        onDetails = { detailDocId = it },
-                        onLongPress = { viewModel.startSelection(it) },
-                        modifier = Modifier.weight(1f),
-                    )
+                    val allowed = remember(state.visible) { state.visible.mapTo(HashSet()) { it.id } }
+                    val filteredRecent = remember(state.recent, allowed) { state.recent.filter { it.id in allowed } }
+                    Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        LibraryFilterBar(state = state, onFavoriteOnly = viewModel::setFavoriteOnly, onStatus = viewModel::setStatusFilter, onClear = viewModel::clearFilters)
+                        RecentContent(
+                            recent = filteredRecent,
+                            query = state.query,
+                            selectionMode = state.selectionMode,
+                            selectedIds = state.selectedIds,
+                            onQuery = viewModel::setQuery,
+                            onOpen = onOpenDocument,
+                            onToggleSelection = { viewModel.toggleSelection(it) },
+                            onDetails = { detailDocId = it },
+                            onLongPress = { viewModel.startSelection(it) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 else -> {
                     if (tab == LibraryTab.ALL || state.collectionFilter != null) {
                         SearchField(query = state.query, onQuery = viewModel::setQuery)
+                        LibraryFilterBar(state = state, onFavoriteOnly = viewModel::setFavoriteOnly, onStatus = viewModel::setStatusFilter, onClear = viewModel::clearFilters)
                     }
                     if (tab == LibraryTab.ALL && state.allTags.isNotEmpty()) {
                         Row(
@@ -327,16 +343,15 @@ fun LibraryScreen(
                             }
                         }
                     }
+                    val filtering = state.query.isNotBlank() || state.tagFilter != null || state.favoriteOnly || state.statusFilter != null
                     DocumentGrid(
-                        docs = if ((tab == LibraryTab.ALL || state.collectionFilter != null) && state.query.isBlank() && state.tagFilter == null) {
-                            if (state.collectionFilter != null) state.visible else sortForDisplay(state.allDocuments, state.sort)
-                        } else state.visible,
+                        docs = state.visible,
                         coverFile = { graph.documents.coverFile(it.coverFile) },
                         selectionMode = state.selectionMode,
                         selectedIds = state.selectedIds,
-                        emptyTitle = if (state.query.isNotBlank() || state.tagFilter != null) str("No results") else str("No documents yet"),
-                        emptyBody = if (state.query.isNotBlank() || state.tagFilter != null) str("Try a different title, author or tag.") else str("Add a PDF from your device to start reading and annotating — everything stays on this device."),
-                        emptyAction = if (state.query.isBlank() && state.tagFilter == null && state.collectionFilter == null) str("Add PDF") else null,
+                        emptyTitle = if (filtering) str("No results") else str("No documents yet"),
+                        emptyBody = if (filtering) str("Try a different filter, title, author or tag.") else str("Add PDFs, text, Markdown, images or CBZ comics from your device — everything stays on this device."),
+                        emptyAction = if (!filtering && state.collectionFilter == null) str("Add document") else null,
                         onEmptyAction = { showAddSheet = true },
                         onClick = { doc ->
                             if (state.selectionMode) viewModel.toggleSelection(doc.id) else onOpenDocument(doc.id)
@@ -355,7 +370,7 @@ fun LibraryScreen(
             ExtendedFloatingActionButton(
                 onClick = { showAddSheet = true },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(str("Add PDF")) },
+                text = { Text(str("Add document")) },
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
@@ -374,7 +389,7 @@ fun LibraryScreen(
             onPick = { mode ->
                 pendingPickerMode = mode
                 showAddSheet = false
-                openPicker.launch(arrayOf("application/pdf"))
+                openPicker.launch(DocumentFormats.pickerMimeTypes)
             },
         )
     }
@@ -499,18 +514,46 @@ fun LibraryScreen(
     }
 }
 
-private fun filterRecent(recent: List<DocumentSummary>, query: String): List<DocumentSummary> {
-    val q = query.trim()
-    if (q.isEmpty()) return recent
-    return recent.filter { it.title.contains(q, true) || it.author.contains(q, true) || it.tags.any { t -> t.contains(q, true) } }
-}
-
-private fun sortForDisplay(docs: List<DocumentSummary>, sort: DocumentSort): List<DocumentSummary> = when (sort) {
-    DocumentSort.RECENT -> docs.sortedWith(compareByDescending<DocumentSummary> { it.lastOpenedAt ?: 0L }.thenByDescending { it.addedAt })
-    DocumentSort.ADDED -> docs.sortedByDescending { it.addedAt }
-    DocumentSort.TITLE -> docs.sortedBy { it.title.lowercase() }
-    DocumentSort.SIZE -> docs.sortedByDescending { it.sizeBytes }
-    DocumentSort.PAGE_COUNT -> docs.sortedByDescending { it.pageCount }
+@Composable
+private fun LibraryFilterBar(
+    state: LibraryUiState,
+    onFavoriteOnly: (Boolean) -> Unit,
+    onStatus: (ReadingStatus?) -> Unit,
+    onClear: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PulpChip(
+            text = str("Favorites"),
+            selected = state.favoriteOnly,
+            onClick = { onFavoriteOnly(!state.favoriteOnly) },
+            leadingIcon = Icons.Outlined.Star,
+        )
+        PulpChip(
+            text = str("Reading"),
+            selected = state.statusFilter == ReadingStatus.IN_PROGRESS,
+            onClick = { onStatus(if (state.statusFilter == ReadingStatus.IN_PROGRESS) null else ReadingStatus.IN_PROGRESS) },
+        )
+        PulpChip(
+            text = str("Unread"),
+            selected = state.statusFilter == ReadingStatus.UNREAD,
+            onClick = { onStatus(if (state.statusFilter == ReadingStatus.UNREAD) null else ReadingStatus.UNREAD) },
+        )
+        PulpChip(
+            text = str("Finished"),
+            selected = state.statusFilter == ReadingStatus.FINISHED,
+            onClick = { onStatus(if (state.statusFilter == ReadingStatus.FINISHED) null else ReadingStatus.FINISHED) },
+        )
+        if (state.favoriteOnly || state.statusFilter != null || state.tagFilter != null || state.query.isNotBlank()) {
+            TextButton(onClick = onClear) { Text(str("Clear filters")) }
+        }
+    }
 }
 
 @Composable
@@ -568,7 +611,7 @@ private fun RecentContent(
             EmptyState(
                 icon = Icons.Outlined.LibraryBooks,
                 title = if (query.isNotBlank()) str("No results") else str("No recent documents"),
-                body = if (query.isNotBlank()) str("Try a different title, author or tag.") else str("Documents you open will appear here."),
+                body = if (query.isNotBlank()) str("Try a different filter, title, author or tag.") else str("Documents you open will appear here."),
                 modifier = Modifier.weight(1f),
             )
         } else {
@@ -607,6 +650,16 @@ private fun RecentRow(doc: DocumentSummary, selectionMode: Boolean, selected: Bo
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(10.dp))) {
                 DocumentCover(doc = doc, coverFile = graph.documents.coverFile(doc.coverFile), compact = true, modifier = Modifier.fillMaxSize())
+                DocumentFormats.badgeLabel(doc.mimeType)?.let { badge ->
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xCC1F1B16),
+                        contentColor = Color.White,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(3.dp),
+                    ) {
+                        Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
             }
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -794,6 +847,16 @@ private fun DocumentCard(
                     Icon(Icons.Outlined.Star, contentDescription = str("Favorite"), tint = Color(0xFFFFC857), modifier = Modifier.size(16.dp))
                 }
             }
+            DocumentFormats.badgeLabel(doc.mimeType)?.let { badge ->
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xCC1F1B16),
+                    contentColor = Color.White,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                ) {
+                    Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
             if (selectionMode) {
                 Box(
                     modifier = Modifier
@@ -893,21 +956,27 @@ private fun DocumentCover(doc: DocumentSummary, coverFile: File?, modifier: Modi
 private fun AddDocumentSheet(onDismiss: () -> Unit, onPick: (DocumentMode) -> Unit) {
     PulpBottomSheet(onDismiss = onDismiss) {
         Text(
-            str("Add a PDF"),
+            str("Add a document"),
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        )
+        Text(
+            str("Supported: PDF, TXT, Markdown, images and CBZ comics. Text and images are converted into a private managed PDF copy; original files are never modified."),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
         )
         Spacer(Modifier.height(8.dp))
         AddOption(
             icon = Icons.Outlined.Description,
-            title = str("Reference in place"),
-            body = str("Read the original file through Android's document picker without copying it into Pulp."),
+            title = str("Reference PDF in place"),
+            body = str("Read an original PDF through Android's document picker without copying it into Pulp."),
             onClick = { onPick(DocumentMode.REFERENCE) },
         )
         AddOption(
             icon = Icons.Outlined.UploadFile,
             title = str("Import a managed copy"),
-            body = str("Copy the PDF into Pulp's private library. The copy counts toward Pulp's storage."),
+            body = str("Copy a PDF into Pulp's private library, or convert TXT, Markdown, images and CBZ comics into a managed PDF."),
             onClick = { onPick(DocumentMode.MANAGED) },
         )
         Spacer(Modifier.height(8.dp))

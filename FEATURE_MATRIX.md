@@ -1,6 +1,6 @@
 # Pulp Feature Completion Matrix
 
-Release under evaluation: `0.2.0-alpha.2` (December 2026, reader-control regression fix and low-end hardening; supersedes `0.2.0-alpha.1`, which fixed PULP 2.0 brush/render/persistence issues but introduced the dead-reader-controls touch regression). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; `0.1.0-alpha.2` fixed signing/installability. See `CHANGELOG.md`, `docs/QUALITY_BACKLOG.md` and `docs/PULP_2_ENGINEERING_REPORT.md`.
+Release under evaluation: `0.2.0-alpha.3` (December 2026, colourful annotation studio, multi-format import, library filters and study workspace; supersedes `0.2.0-alpha.2`, the reader-control regression fix and low-end hardening release). `0.1.0-alpha.1` was superseded because its release APK was unsigned and rejected by Android's installer; `0.1.0-alpha.2` fixed signing/installability. See `CHANGELOG.md`, `docs/QUALITY_BACKLOG.md` and `docs/PULP_2_ENGINEERING_REPORT.md`.
 
 ## How to read this matrix
 
@@ -12,7 +12,7 @@ Allowed statuses (only these are used):
 - **Not implemented** — no working implementation exists; the UI does not claim it works (unless explicitly listed as a limitation).
 - **Unsupported by design** — deliberately excluded.
 
-Verification environment for this alpha: JDK 17 JVM unit tests (`:core:common:test`, 136 tests) and Robolectric/Compose tests (`:feature:reader:testDebugUnitTest`, 4 tests) plus Gradle builds run in this repository's Linux environment and GitHub Actions. **No Android device or emulator was available.** Full device UI/instrumentation tests were not executed. See [TEST_PLAN.md](TEST_PLAN.md) for exact commands/results.
+Verification environment for this alpha: JDK 17 JVM unit tests (`:core:common:test`, 156 tests) and Robolectric/Compose tests (`:feature:reader:testDebugUnitTest`, 7 tests) plus Gradle builds run in this repository's Linux environment and GitHub Actions. **No Android device or emulator was available.** Full device UI/instrumentation tests were not executed. See [TEST_PLAN.md](TEST_PLAN.md) for exact commands/results.
 
 ## Summary counts
 
@@ -25,8 +25,11 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Capability | Status | Implementation | Test coverage / evidence | Known limitations |
 |---|---|---|---|---|
 | Open local PDFs | Implemented, partially verified | `DocumentRepository.importFromUri`, `PdfiumEngine.open` | Compile; importer/engine not device-run | Provider-specific URI behavior untested |
-| Android document picker | Implemented, partially verified | `LibraryScreen` `OpenDocument`, `OpenDocumentTree` | Compile | Not UI-tested |
-| Share/open intents | Implemented, partially verified | `MainActivity.handleIntent`, `ShareImportHost` | Compile | Shared files are imported as managed copies; password prompt path untested |
+| Android document picker | Implemented, partially verified | `LibraryScreen` `OpenDocument` with `DocumentFormats.pickerMimeTypes` (PDF, text, Markdown, images, ZIP/CBZ) | Compile; pure format detection tests (`DocumentFormatsTest`) | Not UI-tested on device |
+| Share/open intents | Implemented, partially verified | `MainActivity.handleIntent`, `ShareImportHost`, manifest VIEW/SEND filters for PDF/text/Markdown/images/ZIP/CBZ | Compile; detection tests | Shared files are imported as managed copies; password prompt path untested |
+| TXT/Markdown import to managed PDF | Implemented, partially verified | `DocumentFormats.detect`, `DocumentImportConverter.writeTextPdf` (`PdfDocument` + `StaticLayout`, RTL-aware), `TextDocumentBlocks` | Detection/Markdown-block/RTL JVM tests; conversion compiles | Android page layout/RTL shaping not device-tested; simple Markdown subset; UTF-8 assumed; 8 MB/1,500-page caps |
+| Single-image and CBZ/ZIP import to managed PDF | Implemented, partially verified | `DocumentImportConverter.writeSingleImagePdf/writeComicArchivePdf`, `MinimalPdfWriter` | Format detection JVM tests; MinimalPdfWriter PDFBox-validated; conversion compiles | Image-only pages; HEIC/HEIF depends on device decoder; caps 300 pages, 96 MB archive images, 32 MB/image; not device-tested |
+| Unsupported format handling | Implemented, partially verified | `DocumentFormats` rejects DOCX/XLSX/PPTX/EPUB/ODT ZIP containers and unknown binaries with `DocumentImportException` | `DocumentFormatsTest` covers DOCX/EPUB/binary rejection | — |
 | Persisted URI permissions | Implemented, partially verified | `DocumentRepository.importFromUri` | Compile | Some providers do not offer persistable grants; error path handled with message |
 | Incremental, on-demand rendering | Implemented, partially verified | `ReaderPageView`, `PageRenderManager.renderPage` | JVM tests cover layout/tile-planning only; native render unexecuted | PDFium wrapper render behavior on hardware unverified |
 | Smooth vertical scrolling | Implemented, partially verified | `ReaderPageView` scroll/OverScroller | Compile | Feel/jank unmeasured |
@@ -69,9 +72,14 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | 4. Ink pen | Implemented, partially verified | Pressure/taper wet stroke | Same | — |
 | 5. Brush | Implemented, partially verified | Variable-width tapered stroke | Same | — |
 | 6. Marker | Implemented, partially verified | Wide translucent capped stroke | Same | — |
+| 6a. Chisel marker | Implemented, partially verified | `Tool.CHISEL_MARKER` → `BrushKind.MARKER`, smooth, width 4–56 pt, 8/16/26/40 presets | Default/type/range tested in `ColorPaletteTest` + `ToolStylePolicyTest` loop | Renderer reuse; visual angle unverified on device |
+| 6b. Calligraphy pen | Implemented, partially verified | `Tool.CALLIGRAPHY_PEN` → `BrushKind.INK_PEN`, wet texture, 0.5–18 pt | Same | Tilt is stored but not used for chisel angle rendering |
+| 6c. Soft brush | Implemented, partially verified | `Tool.SOFT_BRUSH` → `BrushKind.BRUSH`, textured/tapered, 2–80 pt | Same | — |
+| 6d. Charcoal | Implemented, partially verified | `Tool.CHARCOAL` → `BrushKind.PENCIL`, grainy, 1–24 pt | Same | — |
 | 7. Highlighter | Implemented, partially verified | Layered translucent stroke | Same | — |
 | 8. Text-aware highlighter | Implemented, partially verified | `HIGHLIGHTER_TEXT` selects PDF text, creates rect highlight | Rect geometry tested; PDFium text index path unverified | Text rect accuracy depends on PDF text layer |
 | 9. Freeform highlighter | Implemented, partially verified | `HIGHLIGHT_FREEFORM` | Same | — |
+| 9a. Pastel highlighter | Implemented, partially verified | `Tool.PASTEL_HIGHLIGHTER` → `HIGHLIGHT_FREEFORM`, `BrushKind.HIGHLIGHTER`, highlighter palette | Type/default/palette/range tested; overlay mapping fixed in review | Visual output unverified on device |
 | 10. Spray paint | Implemented, partially verified | Deterministic seeded dot spray, stored as polyline+seed | Codec round-trip test; reproducibility by design | Dot count tied to sampled points |
 | 11. Eraser (stroke) | Implemented, partially verified | `onEraseAt(pixelEraser=false)` topmost unlocked hit | Hit-test tests | One undo entry per move-step erase hit |
 | 12. Pixel-style eraser | Implemented, partially verified | `AnnotationGeometry.erasePixel` splits strokes | Unit test covers split/no-op/full removal | Operates on vector input points, not bitmap pixels; non-stroke objects removed whole |
@@ -92,8 +100,9 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | 27. Signature tool | Implemented, partially verified | `SignaturePad` vector capture → PNG → SIGNATURE annotation; saved locally; confirm enabled only after a multi-point stroke, cancel-safe | Compile | A handwritten signature is not a cryptographic digital signature |
 | 28. Stamp tool | Implemented, partially verified | Tap → text dialog → bordered double-line stamp; font-size primary control with presets honored on creation | `ToolStylePolicyTest`; compile | Flattened on export |
 | 29. Temporary laser pointer | Implemented, partially verified | `PRESENTATION` mode; fades after 650 ms; never persisted | Compile | — |
-| Custom colors, hex picker, opacity, thickness | Implemented, partially verified | `StyleSheet`, `Formats.parseHex` | Hex parser not directly unit-tested; `parseHex` simple | — |
-| Presets / favorite / recent colors | Implemented, partially verified | `AnnotationPresets`, `AppPreferences.favoriteColors/recentColors` | Compile | — |
+| Custom colors, hex picker, RGB mixer, opacity, thickness | Implemented, partially verified | `StyleSheet` palette grid/Auto color/hex/RGB mixer, `Formats.parseHex`, `ColorPalette.opaque`; opacity remains `AnnotationStyle.alpha` | `ColorPaletteTest` (opaque normalization/auto-color), `StyleSheetColorTest` (swatch click, hex normalization, apply-only-on-tap, Auto callback) | RGB mixer and palette scrolling not exercised on touch hardware |
+| Presets / favorite / recent colors | Implemented, partially verified | `AnnotationPresets` (23 pen + 12 highlighter curated swatches, 12 defaults), favorites up to 24, recents up to 16, persisted per install | `ColorPaletteTest`; `StyleSheetColorTest`; `ToolStylePolicyTest` favorites/recents | Color names localized in English/Persian |
+| One-tap text highlight colors & Save snippet | Implemented, partially verified | `TextSelectionBar` highlighter swatches → `highlightTextSelection(color)`; Save snippet → `StudyRepository.addSnippet` | Compile; pure colour/study helpers tested | Text selection coordinates depend on PDFium text rects; not device-tested |
 | Pressure sensitivity and stylus tilt | Implemented, partially verified | MotionEvent pressure/AXIS_TILT captured per point; renderer variable width | Codec preserves pressure/tilt | Tilt captured/stored; width uses pressure, tilt not used for chisel angle rendering |
 | Brush textures and smoothing | Implemented, partially verified | `BrushTexture`, `smoothPoints`, per-brush renderers | Codec tests | Smoothing strength configurable in Style sheet for key brushes |
 | Line stabilization | Implemented, partially verified | Input-space smoothing + midpoint smoothing | Compile | No separate lag/stabilizer control beyond smoothing |
@@ -127,8 +136,9 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Highlight collections | Implemented, partially verified | Study dashboard filters Annotation highlighter summaries | Compile | “Collections” here means highlight lists/tags, not separately named highlight albums |
 | Important-page collections | Implemented, partially verified | `BookmarkKind.IMPORTANT_PAGE` | Compile | — |
 | Bookmarks | Implemented, partially verified | `bookmarks`, reader toggle, study sheet/dashboard | Compile | — |
-| Extracted text snippets | Implemented, partially verified | `text_snippets`, repository, restore | Compile | No dedicated UI to create/browse snippets yet (copy uses system clipboard) — partial UI gap |
-| Notes and highlight search | In progress | `TextSearchNormalizer` tested; no dedicated global notes/highlights search UI | Unit tests for normalization/findAll | Dashboard lists are not yet searchable |
+| Extracted text snippets | Implemented, partially verified | `text_snippets`, repository, restore; reader “Save snippet” action + Study Snippets tab with copy/delete and source/page/date | `StudyToolsTest` filter coverage; compile | Snippet extraction depends on embedded PDF text selection; not device-tested |
+| Notes, flashcards, snippets and highlights search | Implemented and verified (filter logic), partially verified (UI) | Study dashboard search field filters each tab via pure `StudyFilters` with live result counts and empty states | `StudyToolsTest` | Search is client-side over loaded study data; not device-UI tested |
+| Study statistics (today time, streak, active days) | Implemented and verified (pure calculation), partially verified (UI) | `StudyCalculator` computes total/today/active days/streak including active sessions crossing midnight; Overview/History display stats | `StudyToolsTest` | Depends on session records saved while reading; device time-zone/day-rollover edge verification pending |
 | Custom tags | Implemented, partially verified | tags on documents, notes, flashcards | Compile | Tag filtering in library; no tag manager |
 | Study folders | Implemented, partially verified | Collections used for document grouping; study dashboard lists all | Compile | No separate study-folder hierarchy |
 | Reading progress | Implemented, partially verified | Library/recent/Study overview | Compile | — |
@@ -140,7 +150,7 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Text-to-speech + reading speed | Implemented, partially verified | Android `TextToSpeech`, `ttsRate` slider, Read aloud/stop; early taps queued until engine init; failures surfaced | Compile | Depends on device TTS engine/language availability |
 | Dictionary via Android intents | Implemented, partially verified | `ACTION_PROCESS_TEXT` chooser | Compile | Requires installed text-action/dictionary app |
 | Dedicated Study Dashboard | Implemented, partially verified | `StudyDashboardScreen` | Compile | — |
-| No gamification/accounts/online services | Implemented and verified by inspection | No accounts, points, streaks; no INTERNET permission | Manifest/code inspection | — |
+| No accounts/points/online services | Implemented and verified by inspection | No accounts, online leaderboards or cloud sync; local study streak statistic only; no INTERNET permission | Manifest/code inspection | — |
 
 ## D. PDF document editing studio
 
@@ -203,11 +213,12 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 |---|---|---|---|---|
 | All documents | Implemented, partially verified | Library grid, Room flow | Compile | — |
 | Recent documents | Implemented, partially verified | Recent tab/list | Compile | — |
-| Favorites | Implemented, partially verified | toggle + badge + details | Compile | No dedicated Favorites tab (tag/filter via detail; sort not favorite-first) — partial UI gap |
+| Favorites | Implemented, partially verified | toggle + badge + details; Library/Recent Favorites filter chip and Clear filters | Compile | No favorite-first sort order; one direction per sort |
 | Collections / folders | Implemented, partially verified | Collections tab, create/edit/delete color CRUD, move docs | Compile | Single collection per document + tags; no nested folders |
 | Tags | Implemented, partially verified | Add/remove tags, filter chips | Compile | — |
-| Search | Implemented, partially verified | Title/author/tag search | Compile | No full-text content search in library |
-| Sorting | Implemented, partially verified | Recent, added, title, size, page count | Compile | One direction per key |
+| Search | Implemented, partially verified | Title/author/tag search with Favorites/Reading/Unread/Finished status filters; collection filter isolation fixed | Compile | No full-text content search in library |
+| Sorting | Implemented, partially verified | Recent, added, title, size, page count; available in Library and collection detail; opening a collection resets hidden filters | Compile | One direction per key |
+| Converted-format badges | Implemented, partially verified | `DocumentFormats.badgeLabel` shown on Library cards and Recent rows for TXT/MD/IMG/CBZ | `DocumentFormatsTest` badge labels | — |
 | File size/page count/last opened/modified/status | Implemented, partially verified | Cards, recent rows, details | Compile | — |
 | Cover/thumbnail generation | Implemented, partially verified | Page-1 PDFium render → PNG | Compile | Orphaned cover cleanup only on purge |
 | Document properties | Implemented, partially verified | Details sheet | Compile | — |
@@ -282,17 +293,18 @@ The table has ~150 rows; counts are updated by the release checklist in `TEST_PL
 | Rendering blank-page protection | Implemented and verified (policy) | LOD fallback resolution, preview/full/tile caching, failure backoff | `PageRenderPolicyTest`, `LargeDocumentLayoutTest`; compile | Device rapid-pinch visual test still required |
 | Crash-recovery draft merge + backup restore safety | Implemented and verified (pure merge policy), partially verified Android paths | `AnnotationRecovery`, `DraftStore` mutex/unique temp/cap/quarantine, queue rewrite, `BackupManager` staging+safety snapshot+manifest-only restore | `AnnotationRecoveryTest`, codec/crypto/backup format tests; app compile | Room/SAF restore fault-injection on device not run yet |
 | Event-driven architecture, no polling loops | Implemented by design | Flow/state + delayed loops only for draft/study checkpoints | Code inspection | 1.2s draft check exits immediately unless dirty |
-| JVM unit tests | Implemented and verified | `core/common/src/test` | **136 tests, 0 failures** (see TEST_PLAN) | Does not cover Android classes directly |
-| Robolectric/Compose UI tests | Implemented and verified (partial) | `feature/reader/src/test/.../ReaderTouchOwnershipTest.kt` | **4 tests, 0 failures**; old consuming parent cancels Button/clickable; new blocker allows clicks/blocks pass-through; top non-consuming AndroidView falls through | Runs on JVM; no device frame/gesture latency coverage |
+| JVM unit tests | Implemented and verified | `core/common/src/test` | **156 tests, 0 failures** (see TEST_PLAN; includes `ColorPaletteTest`, `DocumentFormatsTest`, `StudyToolsTest`) | Does not cover Android classes directly |
+| Robolectric/Compose UI tests | Implemented and verified (partial) | `feature/reader/src/test/.../ReaderTouchOwnershipTest.kt`, `StyleSheetColorTest.kt` | **7 tests, 0 failures**; touch ownership 4 tests + colour sheet swatch/hex/Auto-color 3 tests | Runs on JVM; no device frame/gesture latency coverage |
 | Instrumented/UI tests on device | In progress | Android test dependencies declared; no device-executed suite yet | — | CI has no emulator in this alpha |
 | Stress/resilience tests | In progress | Designs exist (queue bounds, caps, atomic writes); no automated fault-injection suite | — | Process-kill, storage-full, OOM on device not run |
 | Test corpus | Implemented, partially verified | `testing/corpus` synthetic generator & fixtures | See TEST_PLAN | Not run through Android engines yet |
 | Host benchmarks | Implemented and verified | `BENCHMARKS.md` host harness | Actual results recorded | Not device benchmarks |
 | Macrobenchmark / Baseline Profiles | Not implemented | — | — | Planned after device CI exists |
-| GitHub Actions CI (test/lint/build/artifacts) | Implemented and verified | `.github/workflows/ci.yml` now runs core JVM tests **and** feature reader Robolectric/Compose tests, Lint and builds | Alpha.2 PR CI run `50450130647` and Release run `50451146893` passed (136 JVM + 4 Robolectric tests, Lint, signed builds, checksums) | No emulator instrumentation in CI |
+| GitHub Actions CI (test/lint/build/artifacts) | Implemented and verified | `.github/workflows/ci.yml` runs core JVM tests **and** feature reader Robolectric/Compose tests, Lint and builds | Alpha.3 branch PR CI results recorded in CHANGELOG/README after completion; alpha.2 PR CI run `50450130647` and Release run `50451146893` passed (136 JVM + 4 Robolectric tests then) | No emulator instrumentation in CI |
 | Tagged GitHub Releases (APK/AAB/checksums) | Implemented and verified | `.github/workflows/release.yml`, release `v0.2.0-alpha.1` | Run `50412227816` success; published `pulp-0.2.0-alpha.1.apk` (81,743,819 B; V2 signed, zipalign OK), `.aab` 56,599,832 B (`jar verified.`), `-debug.apk` 91,111,520 B, `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK) | Release not hardware-tested |
 | PULP 2.0 release assets (`v0.2.0-alpha.1`) | Implemented and verified | Tag `v0.2.0-alpha.1` at `3edd410`; Release workflow + CI | CI `50412196342` success; Release `50412227816` success; APK package `dev.pumpkinlabs.pulp` versionCode 3 versionName `0.2.0-alpha.1`; cert SHA-256 `b9302554…a0ade`; SHA-256 `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; no INTERNET | Superseded by alpha.2 (dead-controls regression); no physical-device install/run performed |
 | PULP 2.1 hardening release assets (`v0.2.0-alpha.2`) | Implemented and verified | Tag `v0.2.0-alpha.2` at merge commit `74166af`; Release workflow + CI | CI `50450130647` success; Release `50451146893` success; APK 81,760,199 B V2-signed/zipaligned versionCode 4/versionName `0.2.0-alpha.2`, SHA-256 `3886a819097ca6c5dea71df179f17cdb0b7da46d285eb424a8554553ff58ca32`; AAB 56,611,489 B `jar verified.` SHA-256 `68d7830b55456db2a3c42e5101b5ed7e1dd4dbd57f14c0352f180aae2b8bf932`; debug APK 91,127,904 B; downloaded `SHA256SUMS.txt` check OK; cert `b9302554…a0ade`; no INTERNET | No physical-device install/run performed; hardware confirmation of control fix pending |
+| PULP 2.2 colourful-study release assets (`v0.2.0-alpha.3`) | Implemented, pending release verification | Version 0.2.0-alpha.3 / versionCode 5; tag and Release workflow results recorded in CHANGELOG/README after publication | Local 156 JVM + 7 Robolectric tests and compile passed; CI/lint/signed artifact verification recorded after release; no INTERNET | No physical-device install/run performed; format conversion and new brush visuals hardware-unverified |
 | Installable signed release artifacts | Implemented and verified | Release workflow signing + verification steps; stable signing key in repository secrets | `apksigner verify` on released APK: Verifies (V2); signer cert SHA-256 `b9302554…a0ade`; `zipalign -c 4` OK; `jarsigner -verify` on AAB OK; unsigned release APK/AAB are never published | Release keystore/passwords are intentionally not in git; they exist only in GitHub Actions secrets, so a repository owner must preserve access to them for future updates |
 | Security/release documentation | Implemented and verified | README, ARCHITECTURE, PRIVACY, SECURITY, THREAT_MODEL, TEST_PLAN, etc. | Documents in repo | — |
 | Real application screenshots | Not implemented | — | — | No display/device available in this environment; no fabricated screenshots |

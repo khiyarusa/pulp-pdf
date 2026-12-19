@@ -9,6 +9,8 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSort
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
+import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
+import androidx.compose.runtime.Immutable
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
 import dev.pumpkinlabs.pulp.core.data.data.DocumentImportException
 import kotlinx.coroutines.channels.Channel
@@ -34,6 +36,7 @@ sealed interface LibraryEvent {
     data class Notify(val message: String) : LibraryEvent
 }
 
+@Immutable
 data class LibraryUiState(
     val allDocuments: List<DocumentSummary> = emptyList(),
     val recent: List<DocumentSummary> = emptyList(),
@@ -43,6 +46,8 @@ data class LibraryUiState(
     val query: String = "",
     val sort: DocumentSort = DocumentSort.RECENT,
     val tagFilter: String? = null,
+    val favoriteOnly: Boolean = false,
+    val statusFilter: ReadingStatus? = null,
     val collectionFilter: String? = null,
     val selectionMode: Boolean = false,
     val selectedIds: Set<String> = emptySet(),
@@ -99,6 +104,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 s.collectionFilter == null || d.collectionId == s.collectionFilter
             }
             .filter { d -> s.tagFilter == null || s.tagFilter in d.tags }
+            .filter { d -> !s.favoriteOnly || d.favorite }
+            .filter { d -> s.statusFilter == null || d.readingStatus == s.statusFilter }
             .filter { d ->
                 q.isEmpty() || d.title.contains(q, ignoreCase = true) || d.author.contains(q, ignoreCase = true) ||
                     d.tags.any { it.contains(q, ignoreCase = true) }
@@ -119,8 +126,21 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun setQuery(query: String) = _state.update { recompute(it.copy(query = query)) }
     fun setSort(sort: DocumentSort) = _state.update { recompute(it.copy(sort = sort)) }
     fun setTagFilter(tag: String?) = _state.update { recompute(it.copy(tagFilter = tag)) }
+    fun setFavoriteOnly(enabled: Boolean) = _state.update { recompute(it.copy(favoriteOnly = enabled)) }
+    fun setStatusFilter(status: ReadingStatus?) = _state.update { recompute(it.copy(statusFilter = status)) }
+    fun clearFilters() = _state.update { recompute(it.copy(tagFilter = null, favoriteOnly = false, statusFilter = null, query = "")) }
     fun openCollection(id: String) = _state.update { s ->
-        recompute(s.copy(collectionFilter = id, selectionMode = false, selectedIds = emptySet()))
+        recompute(
+            s.copy(
+                collectionFilter = id,
+                selectionMode = false,
+                selectedIds = emptySet(),
+                query = "",
+                tagFilter = null,
+                favoriteOnly = false,
+                statusFilter = null,
+            ),
+        )
     }
     fun closeCollection() = _state.update { s -> recompute(s.copy(collectionFilter = null)) }
 

@@ -2,6 +2,101 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.2.0-alpha.3] — 2026-12-19 (Colourful annotation studio, multi-format import, library filters & study workspace)
+
+### Added — richer colour studio and brushes
+
+- **Curated, opaque pen and highlighter palettes** (`ColorPalette` in `core:common`): 23 pen/ink
+  colours and 12 vivid highlighter bases, a 12-colour curated favorites set, and a pure
+  `nextAutoColor` helper that picks the first palette colour not yet used on the page or selection
+  and cycles safely when all are used. Swatches expose localized content descriptions.
+- **No more colour-alpha bugs:** palette colours and custom colours are always normalized to opaque
+  RGB (`ColorPalette.opaque`) while transparency remains controlled solely by the separate Opacity
+  slider (`AnnotationStyle.alpha`). This removes the old interaction where an alpha channel in the
+  base colour multiplied with the style opacity slider and made swatches and strokes disagree.
+- **Colour sheet upgrades:** labelled palette grid for the active tool/selection, Favorites
+  (up to 24, star toggle), Recent colours (up to 16), Auto color, custom hex input (alpha digits
+  normalized to opaque on Apply), and a live-preview **RGB mixer** with explicit Apply. The sheet
+  retains its local-draft/commit-on-release behaviour and adds no per-frame persistence.
+- **One-tap highlight colours:** selecting text in the reader now shows the 12 highlighter swatches
+  directly in `TextSelectionBar`; tapping one highlights immediately with that colour and records
+  it in recent colours. The existing default-colour Highlight action remains.
+- **Five new brushes without breaking payload compatibility** (`Tool` enum only; existing
+  `BrushKind`/`AnnotationType` ordinals untouched): **Calligraphy pen**, **Soft brush**,
+  **Chisel marker**, **Charcoal**, and **Pastel highlighter** (freeform highlight). Each has its
+  own default style, bounds, presets, localized label and grouped "Art brushes" picker entry.
+  Fixed overlay type mapping so the new pastel highlighter creates `HIGHLIGHT_FREEFORM` strokes.
+
+### Added — more formats: TXT, Markdown, images and CBZ comics
+
+- New import detection (`DocumentFormats`: extension, MIME and magic-byte sniffing) and managed
+  PDF conversion (`DocumentImportConverter`) using only platform APIs:
+  - **TXT/plain text and Markdown** are laid out with `PdfDocument` + `StaticLayout`, supporting
+    Unicode and automatic Persian/Arabic RTL direction; Markdown headings, lists, task checkboxes,
+    quotes, fenced code, links, emphasis, inline code and images are rendered cleanly.
+  - **Single images** (JPEG/PNG/WebP/GIF/BMP) are downsampled to a safe maximum dimension and
+    written with `MinimalPdfWriter`.
+  - **CBZ/ZIP comic archives** are read in deterministic filename order, converted page-by-page,
+    with caps of 300 pages, 96 MB total uncompressed image bytes and 32 MB per image to protect
+    low-RAM devices.
+- Converted files are always written atomically into Pulp's private managed library (never
+  modifying the source), get a format badge (`TXT`, `MD`, `IMG`, `CBZ`) in Library/Recent, and
+  support duplicate detection, covers, search, annotation and study features like any other PDF.
+- Expanded document-picker MIME filters and `ACTION_VIEW`/`ACTION_SEND` intent filters for text,
+  Markdown, images and CBZ/ZIP; unsupported formats (including ZIP-based DOCX/EPUB containers) are
+  rejected with a clear message instead of a confusing archive error.
+- Conversion and read errors are wrapped as user-facing import errors; header sniffing also
+  classifies mislabeled or extension-less provider URIs correctly.
+
+### Added — library organization
+
+- New **Favorites**, **Reading**, **Unread** and **Finished** filter chips in Library and Recent,
+  combined with existing search, tag, collection and five-way sort; a **Clear filters** action
+  appears whenever a filter is active. Tag/status/favorite counts stay accurate via the same
+  filter pipeline.
+- Collection detail now has the **sort menu** and search/filter bar; opening a collection starts
+  with clean filters. Fixed a bug where an open collection's filter leaked into the Library/Recent
+  tabs after switching bottom-navigation destinations, and hidden tag filters could empty a
+  collection view.
+- Library grid/Recent rows show converted-format badges; the Add-document sheet explains all
+  supported formats and that conversion happens privately.
+
+### Added — richer, more useful study workspace
+
+- **Snippets** are now end-to-end: select text in the reader and tap **Save snippet**; snippets
+  appear in a dedicated Study tab with document/page/date, copy-to-clipboard and delete actions.
+- **Highlights tab** in Study lists all text/freeform highlights with colour, document, page and
+  delete; opening the tab/search no longer requires opening each document.
+- **Workspace-wide search** filters Notes, Flashcards, Snippets and Highlights with live result
+  counts, plus clear no-results states.
+- **Study statistics** (`StudyCalculator`): total time, today's study time (including an active
+  session that crosses midnight), active days and a consecutive-day streak (counting yesterday
+  until today is studied). Overview shows Today, Streak and Snippets alongside Notes, Highlights,
+  Flashcards, Due and Bookmarks, with coloured stat cards and a horizontally scrollable action
+  row that no longer clips on narrow phones.
+- History shows total time, today's time, streak and active days; all new UI strings, colour names,
+  tool labels and format explanations are translated in Persian.
+
+### Tests, performance and hardening
+
+- New pure JVM tests: `ColorPaletteTest` (opaque normalization, clamping, auto-colour selection,
+  palette/annotation matching, tool mapping), `DocumentFormatsTest` (magic/MIME/extension detection,
+   ZIP-office rejection, Markdown/task parsing, RTL detection) and `StudyToolsTest` (today/streak/
+  midnight-crossing stats and all study filters) — **156 JVM tests** total.
+- New Robolectric/Compose `StyleSheetColorTest` proves palette swatch selection is opaque, custom
+  hex is normalized and only applied on tap, and Auto color invokes its callback — **7 reader
+  tests** total in CI.
+- Low-end choices: palette/filter/statistic computations are remembered, converted images are
+  downsampled and archive memory is bounded, existing alpha.2 layout/rendering/compose
+  optimizations remain intact.
+- Fixed in review: hidden collection filter leak across tabs, pastel highlighter mapping to `INK`,
+  opaque custom-colour handling in selection edits/styles reducer, extension-less content URI
+  misclassification, conversion `IllegalArgumentException` wrapping, and RGB live preview only
+  updating on explicit Apply.
+- Verified locally in this environment: `:core:common:test` **156 tests, 0 failures**;
+  `:feature:reader:testDebugUnitTest` **7 tests, 0 failures**; `:app:compileDebugKotlin` successful.
+  No Android device/emulator/KVM was available; hardware verification remains pending.
+
 ## [0.2.0-alpha.2] — 2026-12-19 (Reader controls regression fix & low-end hardening)
 
 ### Fixed — critical: almost all reader controls were dead

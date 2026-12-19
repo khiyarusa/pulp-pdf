@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDocument
+import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationDraft
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationGeometry
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationMutation
@@ -401,8 +402,9 @@ class ReaderViewModel(
                 if (!prefsInitialized) {
                     prefsInitialized = true
                     toolStyles = prefs.toolStyles
-                    recentColors = prefs.recentColors
-                    favoriteColors = prefs.favoriteColors.ifEmpty { AnnotationPresets.favoriteColors }
+                    recentColors = prefs.recentColors.map { ColorPalette.opaque(it) }.distinct().take(16)
+                    favoriteColors = (prefs.favoriteColors.ifEmpty { AnnotationPresets.favoriteColors })
+                        .map { ColorPalette.opaque(it) }.distinct()
                     lastDrawingTool = runCatching { Tool.valueOf(prefs.reader.lastDrawingTool) }.getOrDefault(Tool.BALLPOINT)
                         .takeIf { it != Tool.IMAGE && it != Tool.SIGNATURE } ?: Tool.BALLPOINT
                 }
@@ -451,24 +453,53 @@ class ReaderViewModel(
     fun updateActiveStyle(transform: (AnnotationStyle) -> AnnotationStyle) {
         val tool = _state.value.activeTool ?: lastDrawingTool
         val current = _state.value.activeStyle
-        val updated = dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy.clampForTool(tool, transform(current))
+        val updated = dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
+            .clampForTool(tool, transform(current))
+            .let { it.copy(colorArgb = ColorPalette.opaque(it.colorArgb)) }
         toolStyles = toolStyles + (tool.name to updated)
         _state.update { it.copy(activeStyle = updated, recentColors = recentColors) }
         markStyleDirty()
     }
 
     fun setActiveColor(colorArgb: Long) {
-        recentColors = (listOf(colorArgb) + recentColors.filter { it != colorArgb }).take(12)
+        val safeColor = ColorPalette.opaque(colorArgb)
+        recentColors = (listOf(safeColor) + recentColors.filter { it != safeColor }).take(16)
         _state.update { it.copy(recentColors = recentColors) }
-        updateActiveStyle { it.copy(colorArgb = colorArgb) }
+        updateActiveStyle { it.copy(colorArgb = safeColor) }
         persistStylesDebounced(immediateColors = true)
     }
 
     fun toggleFavoriteColor(colorArgb: Long) {
-        favoriteColors = if (colorArgb in favoriteColors) favoriteColors - colorArgb else favoriteColors + colorArgb
+        val safeColor = ColorPalette.opaque(colorArgb)
+        favoriteColors = if (safeColor in favoriteColors) {
+            favoriteColors - safeColor
+        } else {
+            (favoriteColors + safeColor).take(24)
+        }
         if (favoriteColors.isEmpty()) favoriteColors = AnnotationPresets.favoriteColors
         _state.update { it.copy(favoriteColors = favoriteColors) }
         persistStylesDebounced()
+    }
+
+    /**
+     * Picks the first palette color not already used by the current selection/page. This keeps
+     * multi-color note-taking one tap away without breaking the configured tool style.
+     */
+    fun pickAutoColor() {
+        val s = _state.value
+        if (s.mode != AnnotationMode.DRAWING && s.selectedIds.isNotEmpty()) {
+            val targets = selectedAnnotations().filter { !it.locked }
+            if (targets.isEmpty()) return
+            val palette = ColorPalette.paletteForAnnotations(targets)
+            val next = ColorPalette.nextAutoColor(palette, targets.map { it.style.colorArgb })
+            applyStyleToSelection { it.copy(colorArgb = next) }
+        } else {
+            val tool = s.activeTool ?: lastDrawingTool
+            val palette = ColorPalette.paletteFor(tool)
+            val used = document?.page(s.currentPage)?.map { it.style.colorArgb }.orEmpty()
+            val next = ColorPalette.nextAutoColor(palette, used)
+            setActiveColor(next)
+        }
     }
 
     /** Commits a size/opacity/smoothing drag as one preference update instead of one per frame. */
@@ -994,7 +1025,7 @@ class ReaderViewModel(
         val updated = targets.map {
             it.copy(
                 style = dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy.clampForAnnotation(
-                    it, transform(it.style),
+                    it, transform(it.style).let { next -> next.copy(colorArgb = ColorPalette.opaque(next.colorArgb)) },
                 ),
                 updatedAt = now,
             )
@@ -1002,7 +1033,10 @@ class ReaderViewModel(
         doc.replace(updated)?.let { publishAndEnqueue(it) }
         val selectedStyle = updated.firstOrNull()?.style
         if (selectedStyle != null) {
-            _state.update { it.copy(activeStyle = selectedStyle) }
+            val safeColor = ColorPalette.opaque(selectedStyle.colorArgb)
+            recentColors = (listOf(safeColor) + recentColors.filter { it != safeColor }).take(16)
+            _state.update { it.copy(activeStyle = selectedStyle, recentColors = recentColors) }
+            persistStylesDebounced(immediateColors = true)
         }
     }
 
@@ -1022,7 +1056,11 @@ class ReaderViewModel(
         val annotation = Annotation(
             id = UUID.randomUUID().toString(), documentId = documentId, pageIndex = selection.pageIndex,
             type = AnnotationType.HIGHLIGHT_TEXT,
-            style = style.copy(brush = BrushKind.HIGHLIGHTER, taper = false).normalized(),
+            style = style.copy(
+                brush = BrushKind.HIGHLIGHTER,
+                taper = false,
+                colorArgb = ColorPalette.opaque(style.colorArgb),
+            ).normalized(),
             rects = rects, text = selection.text, pageWidthPt = size.width, pageHeightPt = size.height,
             zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
         )
@@ -1030,14 +1068,32 @@ class ReaderViewModel(
         _events.trySend(ReaderEvent.Notify("Highlight saved"))
     }
 
-    fun highlightTextSelection() {
+    fun highlightTextSelection(colorArgb: Long? = null) {
         val selection = _state.value.textSelection ?: return
-        val style = toolStyles[Tool.HIGHLIGHTER_TEXT.name] ?: AnnotationPresets.defaultStyle(Tool.HIGHLIGHTER_TEXT)
+        val base = toolStyles[Tool.HIGHLIGHTER_TEXT.name] ?: AnnotationPresets.defaultStyle(Tool.HIGHLIGHTER_TEXT)
+        val style = if (colorArgb != null) base.copy(colorArgb = ColorPalette.opaque(colorArgb)) else base
+        if (colorArgb != null) {
+            val safeColor = ColorPalette.opaque(colorArgb)
+            recentColors = (listOf(safeColor) + recentColors.filter { it != safeColor }).take(16)
+            _state.update { it.copy(recentColors = recentColors) }
+            persistStylesDebounced(immediateColors = true)
+        }
         addTextHighlight(selection, style)
         _state.update { it.copy(textSelection = null) }
     }
 
     fun clearTextSelection() = _state.update { it.copy(textSelection = null) }
+
+    fun saveTextSelectionSnippet() {
+        val selection = _state.value.textSelection ?: return
+        val clean = selection.text.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            val saved = graph.study.addSnippet(documentId, selection.pageIndex, clean)
+            _state.update { it.copy(textSelection = null) }
+            _events.trySend(ReaderEvent.Notify(if (saved != null) "Snippet saved" else "Nothing to save"))
+        }
+    }
 
     fun saveNoteFromSelection(title: String, body: String, pageIndex: Int) {
         viewModelScope.launch {

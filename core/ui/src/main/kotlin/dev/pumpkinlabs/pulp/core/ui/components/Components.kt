@@ -365,8 +365,8 @@ fun SaveIndicatorBadge(
 }
 
 @Composable
-fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit, size: Dp = 36.dp) {
-    val colorLabel = str("Color")
+fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit, size: Dp = 36.dp, label: String? = null) {
+    val colorLabel = label ?: str("Color")
     Box(
         modifier = Modifier
             .size(size + 12.dp)

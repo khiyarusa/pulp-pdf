@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.AddBox
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.Check
@@ -127,6 +128,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
 import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
 import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationPresets
@@ -145,6 +147,7 @@ import dev.pumpkinlabs.pulp.core.common.model.PdfSearchHit
 import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.Tool
 import dev.pumpkinlabs.pulp.core.pdf.editor.ExportOutcome
+import dev.pumpkinlabs.pulp.core.ui.components.ColorDot
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
 import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.SaveIndicatorBadge
@@ -492,7 +495,8 @@ fun ReaderScreen(
                         TextSelectionBar(
                             state = state,
                             onCopy = { vm.copyTextSelection() },
-                            onHighlight = { vm.highlightTextSelection() },
+                            onHighlight = { color -> vm.highlightTextSelection(color) },
+                            onSnippet = { vm.saveTextSelectionSnippet() },
                             onNote = {
                                 val sel = state.textSelection
                                 if (sel != null) {
@@ -739,6 +743,7 @@ fun ReaderScreen(
                 }
             },
             onToggleFavorite = { vm.toggleFavoriteColor(it) },
+            onAutoColor = { vm.pickAutoColor() },
             onApply = { transform ->
                 if (state.mode != AnnotationMode.DRAWING && state.selectedIds.isNotEmpty()) {
                     vm.applyStyleToSelection(transform)
@@ -1093,6 +1098,11 @@ private fun toolLabel(tool: Tool): String = when (tool) {
     Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
     Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
     Tool.SPRAY -> str("Spray")
+    Tool.CALLIGRAPHY_PEN -> str("Calligraphy pen")
+    Tool.SOFT_BRUSH -> str("Soft brush")
+    Tool.CHISEL_MARKER -> str("Chisel marker")
+    Tool.CHARCOAL -> str("Charcoal")
+    Tool.PASTEL_HIGHLIGHTER -> str("Pastel highlighter")
     Tool.ERASER_STROKE -> str("Stroke eraser")
     Tool.ERASER_PIXEL -> str("Pixel eraser")
     Tool.LINE -> str("Line")
@@ -1114,8 +1124,9 @@ private fun toolLabel(tool: Tool): String = when (tool) {
 }
 
 private fun toolIcon(tool: Tool): ImageVector = when (tool) {
-    Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.PENCIL -> Icons.Outlined.Edit
-    Tool.BRUSH, Tool.MARKER, Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_FREEFORM, Tool.SPRAY -> Icons.Outlined.Style
+    Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.PENCIL, Tool.CALLIGRAPHY_PEN, Tool.CHARCOAL -> Icons.Outlined.Edit
+    Tool.BRUSH, Tool.MARKER, Tool.SOFT_BRUSH, Tool.CHISEL_MARKER, Tool.HIGHLIGHTER,
+    Tool.HIGHLIGHTER_FREEFORM, Tool.PASTEL_HIGHLIGHTER, Tool.SPRAY -> Icons.Outlined.Style
     Tool.HIGHLIGHTER_TEXT, Tool.TEXT_BOX -> Icons.Outlined.TextFields
     Tool.ERASER_STROKE, Tool.ERASER_PIXEL -> Icons.Outlined.DeleteSweep
     Tool.STICKY_NOTE, Tool.IMAGE, Tool.STAMP -> Icons.Outlined.AddBox
@@ -1464,7 +1475,8 @@ private fun PresentationBar(onExit: () -> Unit) {
 private fun TextSelectionBar(
     state: ReaderUiState,
     onCopy: () -> Unit,
-    onHighlight: () -> Unit,
+    onHighlight: (Long?) -> Unit,
+    onSnippet: () -> Unit,
     onNote: () -> Unit,
     onFlashcard: () -> Unit,
     onDefine: () -> Unit,
@@ -1491,11 +1503,33 @@ private fun TextSelectionBar(
                 IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = str("Close")) }
             }
             Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                Text(
+                    str("Highlight"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(end = 2.dp),
+                )
+                ColorPalette.highlighterColors.forEach { swatch ->
+                    ColorDot(
+                        color = Color(swatch.argb.toInt()),
+                        selected = false,
+                        onClick = { onHighlight(swatch.argb) },
+                        size = 24.dp,
+                        label = str(swatch.name),
+                    )
+                }
+            }
+            Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 DockButton(Icons.Outlined.ContentCopy, str("Copy"), onCopy)
-                DockButton(Icons.Outlined.Style, str("Highlight"), onHighlight)
+                DockButton(Icons.Outlined.Style, str("Highlight"), { onHighlight(null) })
+                DockButton(Icons.Outlined.BookmarkAdd, str("Save snippet"), onSnippet)
                 DockButton(Icons.Outlined.Add, str("Add note"), onNote)
                 DockButton(Icons.Outlined.AddBox, str("Create flashcard"), onFlashcard)
                 DockButton(Icons.Outlined.Search, str("Define"), onDefine)

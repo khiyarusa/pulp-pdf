@@ -4,18 +4,18 @@
 
 | Layer | Status in this release | Evidence |
 |---|---|---|
-| JVM unit tests (`core:common`) | **Executed and passing — 136 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
-| Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 4 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` verifies old consuming modifier cancels Button/clickable (0 clicks), new blocker allows clicks and blocks canvas pass-through, non-consuming top AndroidView falls through to view below |
-| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — CI run `50450130647` and Release workflow run `50451146893` succeeded; published assets for `v0.2.0-alpha.2` statically re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed in CI (`:app:lintDebug`)** in both PR CI run `50450130647` and Release workflow run `50451146893` | `app/build/reports/lint-results-debug.txt`, CI logs |
+| JVM unit tests (`core:common`) | **Executed and passing — 156 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
+| Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 7 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4 touch-ownership tests) and `StyleSheetColorTest` (3 colour-sheet regression tests) |
+| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.2.0-alpha.3` | local Gradle compile |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.2.0-alpha.3` runs and artifact verification are recorded in CHANGELOG/README when the release completes; previous alpha.2 CI run `50450130647` and Release run `50451146893` succeeded | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed in CI (`:app:lintDebug`)** for previous alpha.2 releases; alpha.3 lint results are recorded after branch CI completes | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
 | Host microbenchmarks | **Executed** | `core/common/build/reports/pulp-host-benchmark.txt`, summarized in `BENCHMARKS.md` |
 | On-device performance/benchmarks | **Not executed** | Plan in `BENCHMARKS.md` |
 
-**No claim is made that any Android device/emulator run, PDFium native call, PDFBox export, OCR model, SAF flow, or full Compose screen flow was executed successfully on Android.** The 4 Robolectric/Compose tests execute the reader touch-ownership harness on the JVM; all other Android features remain classified “Implemented, partially verified” in `FEATURE_MATRIX.md`.
+**No claim is made that any Android device/emulator run, PDFium native call, PDFBox export, OCR model, SAF flow, or full Compose screen flow was executed successfully on Android.** The 7 Robolectric/Compose tests execute the reader touch-ownership harness and the colour-sheet interactions on the JVM; all other Android features (including the new format converter and study screens) remain classified “Implemented, partially verified” in `FEATURE_MATRIX.md`.
 
 ## 2. Deterministic fixtures
 
@@ -39,7 +39,7 @@ Commands:
 ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-19, `0.2.0-alpha.2`): **136 JVM tests + 4 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.1 baseline was 134 JVM tests.
+Latest local result (2026-12-19, `0.2.0-alpha.3`): **156 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.2 baseline was 136 JVM + 4 Robolectric/Compose tests; alpha.3 adds 20 pure JVM tests and 3 colour-sheet Compose tests.
 
 Coverage map:
 
@@ -65,9 +65,22 @@ Coverage map:
 | `ToolStylePolicyTest` | Every tool range/control (including stamp font-size control), primary size application/clamping, independent per-tool styles across switching/re-entry, last-tool restoration, polygon clearing, colour favorites/recents, selection control policy |
 | `AnnotationRegressionTest` | Edge-touching translation no jump/crash, group shared clamp, closed-shape interior/closing-edge hit test, 4×90° stroke round-trip, drift-free pivot rotation, highlight rotation storage/hit test |
 | `AnnotationRecoveryTest` | DB-authoritative draft merge (newer DB kept, newer draft edit wins, draft-only added, preview filtered, foreign doc ignored, idempotent), draft encode document-id limit |
-| `ReaderTouchOwnershipTest` (new, `feature:reader`, Robolectric + Compose) | **P0 regression coverage:** old parent-Main-pass consuming modifier cancels Material `Button` and `clickable` row (0 clicks); new non-consuming blocker allows button clicks while keeping full-screen `AndroidView` untouched; blank chrome blocks pass-through; non-consuming top AndroidView falls through to underlying view |
+| `ReaderTouchOwnershipTest` (`feature:reader`, Robolectric + Compose) | **P0 regression coverage:** old parent-Main-pass consuming modifier cancels Material `Button` and `clickable` row (0 clicks); new non-consuming blocker allows button clicks while keeping full-screen `AndroidView` untouched; blank chrome blocks pass-through; non-consuming top AndroidView falls through to underlying view |
+| `StyleSheetColorTest` (new in alpha.3, `feature:reader`, Robolectric + Compose) | Palette swatch applies opaque ARGB (`Crimson` → `0xFF991B1B`); Auto color invokes callback; custom hex `#7F123456` is not applied while typing and applies normalized opaque `0xFF123456` on Apply; palette names are distinct within each palette |
+| `ColorPaletteTest` (new in alpha.3) | Opaque normalization strips alpha but preserves RGB; RGB channel clamping; palette/member uniqueness and opacity; auto-colour picks first unused, ignores alpha variants, cycles on fully-used palettes; highlighter vs pen palette selection; annotation-selection palette heuristic; curated favorites coverage; new brush defaults/type mapping |
+| `DocumentFormatsTest` (new in alpha.3) | Detection from extension/MIME/magic for PDF, TXT/Markdown, images, CBZ/ZIP; explicit rejection of ZIP-office formats (DOCX, EPUB); MIME/badge/title helpers; Markdown headings/lists/tasks/quotes/code/inline cleanup parsing; plain-text paragraphs and Persian RTL detection |
+| `StudyToolsTest` (new in alpha.3) | Empty statistics; today/total/session counts and 3-day streak; streak grace for yesterday and break after a gap; active session elapsed time and midnight-crossing contribution; case-insensitive note/flashcard/highlight/snippet/bookmark filters |
 
-Defects caught and fixed during development (examples):
+Alpha.3 review defects caught and fixed:
+
+- Hidden `collectionFilter` leaked from Collections into Library/Recent bottom-nav tabs (filtered grid with escaped collection chrome); fixed by closing collection state on tab changes and clearing filters when opening a collection.
+- New pastel highlighter was mapped to `AnnotationType.INK` in the overlay gesture/preview branch instead of `HIGHLIGHT_FREEFORM`; both branches now use `AnnotationPresets.typeFor`.
+- Custom alpha colours could still be persisted into annotation style/reducer paths; all colour entry points now normalize through `ColorPalette.opaque`, with the opacity slider as the single transparency control.
+- Extension-less content URIs were misclassified as PDF because of a `"document.pdf"` fallback name; now detected from a sniffed header plus MIME, and ZIP-based office formats are rejected explicitly.
+- Conversion `IllegalArgumentException` (bad archive/image) escaped as a generic exception instead of a user-facing `DocumentImportException`.
+- RGB mixer did not update the live preview until Apply; it now previews the mixed colour live while still committing only on explicit Apply (tested so typing does not commit).
+
+Defects caught and fixed during earlier development (examples):
 
 - `AnnotationPayloadCodec` originally wrote eight zero bytes for a null fill color while the decoder skipped them, corrupting subsequent fields for default styles. Fixed to write the optional field only when present; regression test added.
 - `MinimalPdfWriter` metadata strings needed PDF text-string BOM encoding; PDFBox verification caught raw-hex parsing and drove the fix to UTF-16BE literal strings with octal escapes.

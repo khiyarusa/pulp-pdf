@@ -48,16 +48,23 @@ Tile rendering uses PDFium's matrix+clip API. Source inspection of PDFiumAndroid
 
 | Module | Type | Responsibility |
 |---|---|---|
-| `core:common` | Kotlin/JVM | Models, annotation geometry/codec/history/draft codec, reader layout/tile coordinate math, page-transform math, minimal image-only PDF writer, text normalization, flashcard scheduler, backup format/crypto/verifier. Unit-tested on the JVM. |
-| `core:pdf` | Android library | `PdfiumEngine`; `PdfDocumentEditor` (PDFBox); `RasterExportManager`; `SearchablePdfBuilder`; `TesseractOcrEngine`; `AnnotationCanvasRenderer`; bundled fonts + tessdata. |
-| `core:data` | Android library | Room DB/DAOs, `PulpGraph`, repositories, `AnnotationStore`, `DraftStore`, `BackupManager`, `ExportRepository`, `BackupWorker`/`BackupScheduler`. |
+| `core:common` | Kotlin/JVM | Models, annotation geometry/codec/history/draft codec, `ColorPalette`/tool style policy, reader layout/tile coordinate math, page-transform math, minimal image-only PDF writer, `DocumentFormats` format detection, `TextDocumentBlocks` Markdown/text parser, text normalization, flashcard scheduler, `StudyCalculator`/`StudyFilters` statistics and search, backup format/crypto/verifier. Unit-tested on the JVM. |
+| `core:pdf` | Android library | `PdfiumEngine`; `PdfDocumentEditor` (PDFBox); `DocumentImportConverter` (offline TXT/Markdown/image/CBZ → managed PDF via `PdfDocument`/`StaticLayout`/`MinimalPdfWriter`); `RasterExportManager`; `SearchablePdfBuilder`; `TesseractOcrEngine`; `AnnotationCanvasRenderer`; bundled fonts + tessdata. |
+| `core:data` | Android library | Room DB/DAOs, `PulpGraph`, repositories (`DocumentRepository` format detection/conversion/atomic managed import), `AnnotationStore`, `DraftStore`, `BackupManager`, `ExportRepository`, `BackupWorker`/`BackupScheduler`. |
 | `core:ui` | Android library | Material 3 theme/tokens, shared components, bilingual string catalog (`PulpStrings`, `LocalPulpStrings`, `PersianStrings`). |
-| `feature:library` | Android library | Library, Recent, Collections, import/password flow, document details, trash. |
+| `feature:library` | Android library | Library, Recent, Collections (search, favorites/status/tag filters, sort including collection detail), multi-format import/password flow, document details, trash. |
 | `feature:reader` | Android library | `ReaderPageView`, `AnnotationOverlayView`, `PageRenderManager`, `ReaderViewModel` (autosave queue, drafts, search, links, TTS, study tracking, exports), Compose reader chrome/sheets. |
 | `feature:studio` | Android library | Tools hub, document picker, Study dashboard, Page Studio, OCR, Forms, Redaction, Metadata & security, Compress & extract, Images to PDF, Backup & Restore, Settings. |
 | `app` | Android application | `PulpApplication`, `MainActivity`, navigation shell, share/open intent handling, locale wrapping, launcher/splash resources, manifest. |
 
 Dependency direction: `app → feature:* → core:ui → core:data → core:pdf → core:common`. Feature modules depend on data/pdf/common/core-ui; no feature depends on another feature.
+
+## 3.1 Multi-format import pipeline
+
+- `DocumentRepository.importFromUri` opens a short header sniff (plus display name and MIME) and asks pure `DocumentFormats.detect` for a format: `PDF`, `TEXT`, `MARKDOWN`, `IMAGE`, `COMIC_ARCHIVE` or `UNSUPPORTED` (DOCX/XLSX/PPTX/EPUB/ODT ZIP containers are rejected explicitly).
+- PDFs keep the existing **Reference in place** (persisted SAF permission) or **managed atomic copy** behavior. Every non-PDF format is always converted to a private, atomically written managed PDF copy; original files are never modified and become unnecessary after import. Converted imports retain their original MIME for Library badges (`TXT`/`MD`/`IMG`/`CBZ`) and go through the same PDFium open, metadata, cover, duplicate-hash, annotation and study pipelines as PDFs.
+- Conversion runs on `Dispatchers.IO` inside `DocumentImportConverter` using only platform APIs: text/Markdown blocks are shaped/wrapped with `StaticLayout` (automatic strong-direction RTL/LTR) onto A4 `PdfDocument` pages; images are bounds-decoded with downsampling/flattening and encoded as JPEG pages via `MinimalPdfWriter`; CBZ/ZIP archives are read deterministically by path with page/byte caps. Conversion/IO/argument errors are wrapped in `DocumentImportException` and partial files are cleaned up by `atomicWriteStream`.
+- Limits are deliberate low-end safeguards: 8 MB/1,500 pages text, 32 MB source image with ≤2,200 px decode, 300 comic pages, 96 MB total uncompressed comic image bytes and 32 MB per archive image.
 
 ## 4. Annotation model and coordinate system
 
@@ -65,6 +72,7 @@ Dependency direction: `app → feature:* → core:ui → core:data → core:pdf 
 - `PageSlot` (layout output) has a displayed rect, base page point size, effective scale and viewer rotation quarter-turns. `PageCoordinateMapper.pageToView/viewToPage` applies rotation around the page center and proportional scaling. Tile planning transforms the viewport back into base orientation, computes a 768px-class grid, and filters rotated tiles by view intersection.
 - Freehand strokes store `(x, y, pressure, tilt, timestampMs)`. Shapes store two defining points; boxed objects additionally store `rotationDeg`. Text highlights store page-space rects. Images/signatures carry PNG/JPEG bytes inside the payload.
 - Spray dots are generated deterministically from the stroke polyline and a saved `seed`; point storage stays compact and results are reproducible after reopening.
+- **Colour model:** annotation styles store opaque ARGB base colours (`ColorPalette.opaque`) plus a separate `alpha` opacity. Palette/custom/RGB/hex inputs are normalized to opaque RGB and committed explicitly; translucency is applied only through `alpha`. This prevents an alpha channel in a custom base colour from multiplying with the opacity control. `ColorPalette` provides 23 pen and 12 highlighter swatches plus Auto color selection; UI favourites/recents are bounded lists in preferences. New brushes (`CALLIGRAPHY_PEN`, `SOFT_BRUSH`, `CHISEL_MARKER`, `CHARCOAL`, `PASTEL_HIGHLIGHTER`) are appended to the `Tool` enum and map onto existing `BrushKind`/`AnnotationType` ordinals, keeping the binary annotation payload codec unchanged.
 - Pixel eraser splits a stroke into contiguous surviving fragments (new deterministic/unique IDs). Stroke eraser removes the topmost unlocked hit. Both are expressed as one combined replace/remove edit.
 - `AnnotationDocument` stores annotations by ID and a bounded (`120` entries / `12 MB` estimated) undo/redo stack of `Add`/`Delete`/`Replace` edits. No bitmaps are kept in history.
 
@@ -136,7 +144,8 @@ Dependency direction: `app → feature:* → core:ui → core:data → core:pdf 
 - Reader uses two custom Android views (`ReaderPageView` + `AnnotationOverlayView`) inside `AndroidView`; Compose draws chrome, docks, sheets, dialogs and text-selection bars. The PDF rendering/drawing loop never triggers Compose recomposition per frame. Compose chrome surfaces use a non-consuming hit-test blocker (`blockCanvasTouchThrough`) so they stop canvas pass-through without cancelling child button/slider gestures; consuming events in a parent Main pass cancels Compose taps on Final-pass checks (the v0.2.0-alpha.1 regression fixed in alpha.2).
 - Design tokens: warm paper/ink palette, restrained pumpkin orange (`#D96B1F`), 4/8/12/16/24/32dp spacing scale, 48dp touch targets, rounded 10–28dp shapes, Material 3 typography.
 - Localization: `PulpStrings` + `PersianStrings` map; `LocalLayoutDirection` mirrors the Compose tree for Persian. `MainActivity.attachBaseContext` wraps locale via `createConfigurationContext`; the stored tag is synchronized with DataStore preferences. Launcher label has English/Persian resources.
-- Reading/writing direction: layout engine mirrors paged modes for RTL; logical page order is preserved; annotations remain in page coordinates.
+- Reading/writing direction: layout engine mirrors paged modes for RTL; logical page order is preserved; annotations remain in page coordinates. Imported text computes strong direction per block so Persian/Arabic content lays out RTL.
+- Study: `StudyDashboardViewModel` combines repository flows; the dashboard derives per-tab filtered lists and `StudyCalculator` statistics via `remember` to avoid rescanning on every recomposition. Snippets are created from reader text selection (`StudyRepository.addSnippet`), and study data remains local Room data with no network path.
 
 ## 10. Decisions (ADRs)
 
