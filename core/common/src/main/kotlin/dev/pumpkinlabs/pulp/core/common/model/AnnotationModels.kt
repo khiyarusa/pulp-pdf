@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.core.common.model
 
 import dev.pumpkinlabs.pulp.core.common.annotation.AnnotationGeometry
+import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -132,6 +133,11 @@ enum class Tool {
     HIGHLIGHTER_TEXT,
     HIGHLIGHTER_FREEFORM,
     SPRAY,
+    CALLIGRAPHY_PEN,
+    SOFT_BRUSH,
+    CHISEL_MARKER,
+    CHARCOAL,
+    PASTEL_HIGHLIGHTER,
     // Erasers
     ERASER_STROKE,
     ERASER_PIXEL,
@@ -159,7 +165,8 @@ enum class Tool {
     val isDrawingStroke: Boolean
         get() = this in setOf(
             BALLPOINT, FINE_PEN, PENCIL, INK_PEN, BRUSH, MARKER, HIGHLIGHTER,
-            HIGHLIGHTER_FREEFORM, SPRAY, FREEFORM_SHAPE,
+            HIGHLIGHTER_FREEFORM, SPRAY, CALLIGRAPHY_PEN, SOFT_BRUSH, CHISEL_MARKER,
+            CHARCOAL, PASTEL_HIGHLIGHTER, FREEFORM_SHAPE,
         )
 
     val isShape: Boolean
@@ -260,16 +267,7 @@ data class AnnotationSummary(
 
 /** Default style values for each pen/brush. Widths are in PDF points. */
 object AnnotationPresets {
-    val favoriteColors: List<Long> = listOf(
-        0xFF1F2328, // ink black
-        0xFFD96B1F, // pumpkin
-        0xFFC62828, // crimson
-        0xFF1565C0, // blueprint blue
-        0xFF2E7D32, // forest
-        0xFF6A1B9A, // plum
-        0xFF00838F, // teal
-        0xFFFFC107, // highlighter yellow
-    )
+    val favoriteColors: List<Long> = ColorPalette.curatedFavorites
 
     fun defaultStyle(tool: Tool): AnnotationStyle = when (tool) {
         Tool.BALLPOINT -> AnnotationStyle(
@@ -312,6 +310,26 @@ object AnnotationPresets {
             colorArgb = 0xFF8E24AA, alpha = 0.75f, widthPt = 26f, brush = BrushKind.SPRAY,
             smoothing = 0.15f, taper = false,
         )
+        Tool.CALLIGRAPHY_PEN -> AnnotationStyle(
+            colorArgb = 0xFF1E3A8A, widthPt = 4f, brush = BrushKind.INK_PEN,
+            texture = BrushTexture.WET, smoothing = 0.45f, pressureEnabled = true, taper = false,
+        )
+        Tool.SOFT_BRUSH -> AnnotationStyle(
+            colorArgb = 0xFF2563EB, alpha = 0.88f, widthPt = 18f, brush = BrushKind.BRUSH,
+            texture = BrushTexture.TEXTURED, smoothing = 0.5f, pressureEnabled = true, taper = true,
+        )
+        Tool.CHISEL_MARKER -> AnnotationStyle(
+            colorArgb = 0xFFEA580C, alpha = 0.72f, widthPt = 22f, brush = BrushKind.MARKER,
+            texture = BrushTexture.SMOOTH, smoothing = 0.25f, pressureEnabled = false, taper = false,
+        )
+        Tool.CHARCOAL -> AnnotationStyle(
+            colorArgb = 0xFF3F4650, alpha = 0.8f, widthPt = 6f, brush = BrushKind.PENCIL,
+            texture = BrushTexture.GRAINY, smoothing = 0.2f, pressureEnabled = true, taper = true,
+        )
+        Tool.PASTEL_HIGHLIGHTER -> AnnotationStyle(
+            colorArgb = 0xFFC084FC, alpha = 0.32f, widthPt = 20f, brush = BrushKind.HIGHLIGHTER,
+            texture = BrushTexture.SMOOTH, smoothing = 0.45f, pressureEnabled = false, taper = false,
+        )
         Tool.LINE, Tool.ARROW, Tool.RULER -> AnnotationStyle(
             colorArgb = 0xFF1F2328, widthPt = 2.2f, brush = BrushKind.SHAPE, taper = false,
         )
@@ -344,9 +362,10 @@ object AnnotationPresets {
 
     fun typeFor(tool: Tool): AnnotationType? = when (tool) {
         Tool.BALLPOINT, Tool.FINE_PEN, Tool.PENCIL, Tool.INK_PEN, Tool.BRUSH, Tool.MARKER,
-        Tool.HIGHLIGHTER, Tool.POLYGON, Tool.FREEFORM_SHAPE -> AnnotationType.INK
+        Tool.HIGHLIGHTER, Tool.POLYGON, Tool.FREEFORM_SHAPE, Tool.CALLIGRAPHY_PEN,
+        Tool.SOFT_BRUSH, Tool.CHISEL_MARKER, Tool.CHARCOAL -> AnnotationType.INK
         Tool.HIGHLIGHTER_TEXT -> AnnotationType.HIGHLIGHT_TEXT
-        Tool.HIGHLIGHTER_FREEFORM -> AnnotationType.HIGHLIGHT_FREEFORM
+        Tool.HIGHLIGHTER_FREEFORM, Tool.PASTEL_HIGHLIGHTER -> AnnotationType.HIGHLIGHT_FREEFORM
         Tool.SPRAY -> AnnotationType.SPRAY
         Tool.LINE, Tool.RULER -> AnnotationType.LINE
         Tool.ARROW -> AnnotationType.ARROW

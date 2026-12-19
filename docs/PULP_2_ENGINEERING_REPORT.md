@@ -1,14 +1,121 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `quality/pulp-2.1-hardening` (PR #2 merged into `main` as `74166af9244186932d163a877bf1429e27c26a9c`; earlier `quality/pulp-2-reconstruction` PR #1 merged as `3edd410`)
-- **Version:** `0.2.0-alpha.2` (`versionCode 4`), tag `v0.2.0-alpha.2` (supersedes `0.2.0-alpha.1`, `versionCode 3`, tag `v0.2.0-alpha.1` at `3edd410545a2ac6d673ff936492cb0b4f9c47e9f`)
+- **Branch:** `feature/pulp-2.2-colorful-study` (based on `main` at `beeac2c`; previous PR #2 on `quality/pulp-2.1-hardening` merged as `74166af` and released as alpha.2)
+- **Version:** `0.2.0-alpha.3` (`versionCode 5`), tag `v0.2.0-alpha.3` (supersedes `0.2.0-alpha.2`; earlier releases `0.2.0-alpha.1` / `0.1.0-alpha.*`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.2.0-alpha.3 update — colour studio, multi-format import, library filters and study expansion
+
+The user asked for a broader, more colourful and more useful offline study app that still feels
+light and fast on older phones: many pen/highlighter colours with reliable custom colours, more
+pens/brushes, better PDF organization/sorting, additional file formats, genuinely useful study
+tools, aggressive bug hunting, and professional clean implementation. This cycle implemented the
+following without adding any network permission, telemetry, account, or modification of original
+files.
+
+### 0.1 Colour system and brushes (BUG-21, BUG-22)
+
+- **Pure colour model** (`core/common/.../annotation/ColorPalette.kt`): 23 curated pen/ink swatches
+  and 12 vivid highlighter bases, a 12-swatch default favorites set, and `nextAutoColor` which
+  returns the first palette colour not yet used on the current page or selection (matching colours
+  by opaque RGB so alpha variants cannot defeat it) and safely cycles when the palette is used up.
+  `opaque`, `composeRgb` and channel accessors are pure and unit-tested.
+- **Colour bug root cause removed:** UI swatches, custom hex, RGB mixer, selection edits and the
+  tool-session reducer all normalize base colours to opaque ARGB. Translucency remains solely
+  `AnnotationStyle.alpha`, so swatch previews, live previews and rendered strokes agree. Favorites
+  (bounded to 24) and recents (bounded to 16) are deduplicated and persisted.
+- **Style sheet rework** (`ReaderSheets.kt`): labelled FlowRow palette for the active tool/selection
+  (pen vs highlighter detected from tool/brush), Auto color action, keyboard-accessible favourite
+  and recent rows, custom hex input that normalizes alpha and applies only on tap, and a collapsible
+  **RGB mixer** with three channel sliders, hex/RGB readout, live stroke preview and explicit Apply.
+  All sliders retain the alpha.1 local-draft + commit-on-release model; no per-frame persistence.
+- **One-tap text highlight colours:** `TextSelectionBar` shows the 12 highlighter swatches;
+  `ReaderViewModel.highlightTextSelection(color?)` normalizes the colour, records it as recent,
+  creates the rect highlight and clears the selection. "Save snippet" calls
+  `StudyRepository.addSnippet` and reports saved/nothing-to-save.
+- **Five added tools:** `CALLIGRAPHY_PEN` (wet ink pen, 0.5–18 pt), `SOFT_BRUSH` (textured tapered
+  brush, 2–80 pt), `CHISEL_MARKER` (smooth marker, 4–56 pt), `CHARCOAL` (grainy pencil texture,
+  1–24 pt) and `PASTEL_HIGHLIGHTER` (translucent highlighter/freeform highlight, 8–56 pt). They
+  append to `Tool` only — `BrushKind`/`AnnotationType` ordinal codecs are unchanged — and map to
+  existing renderers/types with defaults, bounds, presets, localized labels, quick-tool entries and
+  a new "Art brushes" picker group. Review caught and fixed the overlay gesture/preview branch
+  mapping pastel highlighter to `INK`; both branches now call `AnnotationPresets.typeFor`.
+
+### 0.2 Additional file formats (BUG-23)
+
+- **Detection:** `DocumentFormats` (core common, pure) inspects display name, MIME and a short magic
+  header for `%PDF`, JPEG/PNG/GIF/BMP/WebP, ZIP; maps to `PDF`, `TEXT`, `MARKDOWN`, `IMAGE`,
+  `COMIC_ARCHIVE` or `UNSUPPORTED`. ZIP-based office/e-book containers (DOCX/XLSX/PPTX/EPUB/ODT/
+  ODS/ODP/APK/JAR) are explicitly rejected rather than misread as comics. Header sniffing now runs
+  for every import so extension-less or mislabeled provider URIs classify by actual bytes; the
+  anonymous fallback name no longer pretends to be `document.pdf`.
+- **Conversion:** `DocumentImportConverter` (core pdf/Android) creates a private managed PDF copy
+  atomically on `Dispatchers.IO`:
+  - TXT/Markdown → `TextDocumentBlocks` parses headings, bullets/numbered lists, task checkboxes,
+    quotes, fenced code, images, links, emphasis and inline code; `PdfDocument` + `StaticLayout`
+    wrap/shape Unicode text with automatic strong RTL/LTR direction (Persian/Arabic included) on
+    A4 pages, paginating line-by-line with clipping at page boundaries.
+  - Single images → bounds decode with power-of-two downsampling (≤2,200 px), alpha flattening onto
+    white, JPEG encoding and `MinimalPdfWriter` page fitting aspect ratio.
+  - CBZ/ZIP → deterministic path-sorted image entries, skipping hidden/macOS metadata and
+    non-images, with caps of 300 pages, 32 MB per image and 96 MB total uncompressed bytes.
+- Converted imports are always managed copies (`actualMode = MANAGED`), keep the original MIME for
+  Library/Recent badges (`TXT`/`MD`/`IMG`/`CBZ`), get a deterministic title from filename, covers
+  and duplicate checks like PDFs, and are opened with the same PDFium session. Original files are
+  never modified and are not needed after import. Conversion IO/argument errors are wrapped as
+  `DocumentImportException` and partial temp files are removed by `atomicWriteStream`.
+- Picker MIME filters and manifest `ACTION_VIEW`/`ACTION_SEND` filters now cover text, Markdown,
+  images and ZIP/CBZ. README/FEATURE_MATRIX document exact limits and unsupported formats.
+
+### 0.3 Library organization, study expansion and bug fixes (BUG-24, BUG-25, BUG-26)
+
+- **Library:** Library and Recent share Favorites/Reading/Unread/Finished chips with Clear filters;
+  collection detail gained the sort menu and search/filter bar; opening a collection resets hidden
+  filters. Review found a real state-leak bug: opening a collection set `collectionFilter`, which
+  remained active after navigating to Library/Recent (where collection chrome/back is absent), so
+  the grid could silently show only that collection. `LaunchedEffect(tab)` now closes a leaked
+  collection filter; collection open clears query/tag/favorite/status. Converted formats show
+  badges; the Add sheet lists all supported formats; the empty state and clear-filter copy explain
+  filters.
+- **Study:** new Snippets tab (reader Save snippet action, copy/delete, source/page/date), new
+  Highlights tab (colour dot, text, source/page, delete), workspace-wide search across
+  notes/flashcards/snippets/highlights with result counts, `StudyCalculator` today/total/active-day/
+  streak calculation (active session crossing midnight contributes today's elapsed share; streak
+  counts yesterday until today is studied), coloured overview stat cards, Today/Streak/Snippets
+  cards, scrollable overview action row (prevents narrow-phone clipping) and enriched History
+  stats. All new UI keys and colour names are in the Persian dictionary (a script verified every
+  literal `str()` key in touched reader/library/study files exists in the map).
+- **Other fixes:** `StyleSheet` live RGB preview now previews the mixed colour while still only
+  committing on Apply; `DocumentImportConverter` image/archive limits reduced for low-end memory;
+  `applyStyleToSelection` and the pure session reducer normalize opaque colours; new tests prove
+  typing/hex input does not commit until Apply.
+
+### 0.4 Verification and honest limitations (alpha.3)
+
+- **JVM tests:** `:core:common:test` — **156 tests, 0 failures** (+20 new: `ColorPaletteTest`,
+  `DocumentFormatsTest`, `StudyToolsTest`), including detection of PDF/TXT/Markdown/image/CBZ,
+  rejection of DOCX/EPUB binary containers, Markdown/task/RTL parsing, palette opacity and
+  auto-colour selection, streak/today/midnight stats and all study filters.
+- **Robolectric/Compose tests:** `:feature:reader:testDebugUnitTest` — **7 tests, 0 failures**
+  (`ReaderTouchOwnershipTest` 4 + new `StyleSheetColorTest` 3: palette swatch applies opaque
+  `Crimson`, Auto color callback, custom hex `#7F123456` applies normalized `#123456` only on Apply,
+  palette-only distinct names).
+- **Compile:** `:app:compileDebugKotlin` successful. CI/lint/signed release verification for alpha.3
+  is recorded in `CHANGELOG.md`, `TEST_PLAN.md` and the GitHub release after the workflows run.
+- **Not verified on hardware:** no Android device/emulator/KVM/display was available. Therefore
+  Android `PdfDocument`/`StaticLayout` text/Markdown conversion and RTL shaping, `BitmapFactory`
+  image/CBZ conversion, new brush rendering (including chisel/charcoal/pastel appearance), RGB
+  slider touch interaction, study dashboard layout/search typing, library chip interactions and
+  all physical-device flows remain **implemented, partially verified** (compiled + pure logic
+  tested) and are not claimed as hardware-verified. Format conversion is intentionally limited to
+  the documented simple text/Markdown layout and image-only PDF pages (run OCR for searchable
+  images); EPUB/DOCX are unsupported by design in this release.
 
 ## 0. v0.2.0-alpha.2 update — critical reader-control regression fix and low-end hardening
 

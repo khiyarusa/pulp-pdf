@@ -21,6 +21,7 @@ object ToolStylePolicy {
     val WIDTH_TOOLS: Set<Tool> = setOf(
         Tool.BALLPOINT, Tool.FINE_PEN, Tool.PENCIL, Tool.INK_PEN, Tool.BRUSH, Tool.MARKER,
         Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_FREEFORM, Tool.SPRAY,
+        Tool.CALLIGRAPHY_PEN, Tool.SOFT_BRUSH, Tool.CHISEL_MARKER, Tool.CHARCOAL, Tool.PASTEL_HIGHLIGHTER,
         Tool.ERASER_STROKE, Tool.ERASER_PIXEL,
         Tool.LINE, Tool.ARROW, Tool.RULER, Tool.RECTANGLE, Tool.ROUNDED_RECTANGLE,
         Tool.CIRCLE, Tool.ELLIPSE, Tool.TRIANGLE, Tool.POLYGON, Tool.FREEFORM_SHAPE,
@@ -36,6 +37,11 @@ object ToolStylePolicy {
         Tool.BRUSH -> 1f..64f
         Tool.MARKER -> 2f..48f
         Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_FREEFORM, Tool.HIGHLIGHTER_TEXT -> 4f..48f
+        Tool.PASTEL_HIGHLIGHTER -> 8f..56f
+        Tool.CALLIGRAPHY_PEN -> 0.5f..18f
+        Tool.SOFT_BRUSH -> 2f..80f
+        Tool.CHISEL_MARKER -> 4f..56f
+        Tool.CHARCOAL -> 1f..24f
         Tool.SPRAY -> 6f..72f
         Tool.ERASER_STROKE -> 4f..64f
         Tool.ERASER_PIXEL -> 2f..48f
@@ -153,6 +159,11 @@ object ToolStylePolicy {
             tool == Tool.MARKER -> listOf(6f, 12f, 18f, 26f)
             tool == Tool.HIGHLIGHTER || tool == Tool.HIGHLIGHTER_FREEFORM || tool == Tool.HIGHLIGHTER_TEXT -> listOf(8f, 14f, 20f, 30f)
             tool == Tool.SPRAY -> listOf(10f, 18f, 28f, 44f)
+            tool == Tool.CALLIGRAPHY_PEN -> listOf(1.5f, 2.5f, 4f, 6f)
+            tool == Tool.SOFT_BRUSH -> listOf(8f, 16f, 28f, 45f)
+            tool == Tool.CHISEL_MARKER -> listOf(8f, 16f, 26f, 40f)
+            tool == Tool.CHARCOAL -> listOf(2f, 4f, 7f, 12f)
+            tool == Tool.PASTEL_HIGHLIGHTER -> listOf(10f, 16f, 24f, 36f)
             tool == Tool.ERASER_STROKE -> listOf(8f, 16f, 26f, 40f)
             tool == Tool.ERASER_PIXEL -> listOf(4f, 8f, 14f, 22f)
             tool != null && tool.isShape -> listOf(1f, 2f, 3.5f, 6f)
@@ -177,21 +188,28 @@ object ToolStylePolicy {
     /** Tools that should appear in the compact quick bar of the annotation dock. */
     val QUICK_TOOLS: List<Tool> = listOf(
         Tool.BALLPOINT,
+        Tool.CALLIGRAPHY_PEN,
+        Tool.SOFT_BRUSH,
+        Tool.CHISEL_MARKER,
         Tool.HIGHLIGHTER,
+        Tool.PASTEL_HIGHLIGHTER,
         Tool.ERASER_STROKE,
         Tool.RECTANGLE,
         Tool.ARROW,
         Tool.LINE,
         Tool.PENCIL,
-        Tool.BRUSH,
     )
 
     val TOOL_GROUPS: List<Pair<String, List<Tool>>> = listOf(
         "Pens" to listOf(
-            Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.PENCIL, Tool.BRUSH, Tool.MARKER,
+            Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.CALLIGRAPHY_PEN, Tool.PENCIL,
+        ),
+        "Art brushes" to listOf(
+            Tool.BRUSH, Tool.SOFT_BRUSH, Tool.CHISEL_MARKER, Tool.MARKER, Tool.CHARCOAL,
         ),
         "Highlighters" to listOf(
-            Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_TEXT, Tool.HIGHLIGHTER_FREEFORM, Tool.SPRAY,
+            Tool.HIGHLIGHTER, Tool.HIGHLIGHTER_TEXT, Tool.PASTEL_HIGHLIGHTER,
+            Tool.HIGHLIGHTER_FREEFORM, Tool.SPRAY,
         ),
         "Erasers" to listOf(Tool.ERASER_STROKE, Tool.ERASER_PIXEL),
         "Shapes" to listOf(
@@ -276,7 +294,9 @@ object ToolSessionReducer {
         val tool = state.activeTool ?: state.lastDrawingTool
         val current = ToolStylePolicy.resolveStyle(tool, state.styles, reader)
         val updated = ToolStylePolicy.clampForTool(tool, transform(current))
-        val recent = (listOf(updated.colorArgb) + state.recentColors.filter { it != updated.colorArgb }).take(12)
+            .let { it.copy(colorArgb = ColorPalette.opaque(it.colorArgb)) }
+        val recent = (listOf(updated.colorArgb) + state.recentColors.map { ColorPalette.opaque(it) }.filter { it != updated.colorArgb })
+            .distinct().take(16)
         return state.copy(styles = state.styles + (tool.name to updated), recentColors = recent)
     }
 
@@ -287,7 +307,9 @@ object ToolSessionReducer {
     ): ToolSessionState = updateActiveStyle(state, { it.copy(colorArgb = colorArgb) }, reader)
 
     fun toggleFavoriteColor(state: ToolSessionState, colorArgb: Long): ToolSessionState {
-        val next = if (colorArgb in state.favoriteColors) state.favoriteColors - colorArgb else state.favoriteColors + colorArgb
+        val safe = ColorPalette.opaque(colorArgb)
+        val favorites = state.favoriteColors.map { ColorPalette.opaque(it) }.distinct()
+        val next = if (safe in favorites) favorites - safe else (favorites + safe).take(24)
         return state.copy(favoriteColors = if (next.isEmpty()) AnnotationPresets.favoriteColors else next)
     }
 }

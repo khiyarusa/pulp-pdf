@@ -856,7 +856,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
                 currentPoints = ArrayList()
                 val p = StrokePoint(pp.first, pp.second, pressureFor(event, 0), tiltFor(event, 0), 0L)
                 currentPoints.add(p)
-                val type = if (currentTool == Tool.HIGHLIGHTER_FREEFORM) AnnotationType.HIGHLIGHT_FREEFORM else if (currentTool == Tool.SPRAY) AnnotationType.SPRAY else AnnotationType.INK
+                val type = if (currentTool == Tool.SPRAY) AnnotationType.SPRAY else AnnotationPresets.typeFor(currentTool) ?: AnnotationType.INK
                 activeStroke = buildStrokeAnnotation(type, currentPoints, slot)
                 notifyPreviewSnapshot(force = true)
                 invalidate()
@@ -976,7 +976,7 @@ class AnnotationOverlayView @JvmOverloads constructor(
         }
         appendStrokePoint(slot, x, y, pressure, tilt)
         val t = tool ?: return
-        val type = if (t == Tool.HIGHLIGHTER_FREEFORM) AnnotationType.HIGHLIGHT_FREEFORM else if (t == Tool.SPRAY) AnnotationType.SPRAY else AnnotationType.INK
+        val type = if (t == Tool.SPRAY) AnnotationType.SPRAY else AnnotationPresets.typeFor(t) ?: AnnotationType.INK
         val preview = buildStrokeAnnotation(type, currentPoints, slot)
         activeStroke = preview
         notifyPreviewSnapshot(force = false)

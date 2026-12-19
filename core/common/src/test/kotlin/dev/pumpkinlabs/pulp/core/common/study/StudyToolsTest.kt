@@ -1,0 +1,135 @@
+package dev.pumpkinlabs.pulp.core.common.study
+
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
+import dev.pumpkinlabs.pulp.core.common.model.Bookmark
+import dev.pumpkinlabs.pulp.core.common.model.BookmarkKind
+import dev.pumpkinlabs.pulp.core.common.model.Flashcard
+import dev.pumpkinlabs.pulp.core.common.model.PageBox
+import dev.pumpkinlabs.pulp.core.common.model.StudyNote
+import dev.pumpkinlabs.pulp.core.common.model.StudySessionRecord
+import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
+
+class StudyToolsTest {
+    private val utc = TimeZone.getTimeZone("UTC")
+
+    private fun at(day: Int, hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance(utc).apply {
+            clear()
+            set(2026, Calendar.MARCH, day, hour, minute, 0)
+        }.timeInMillis
+
+    private fun ended(id: String, day: Int, seconds: Long) = StudySessionRecord(
+        id = id,
+        startedAt = at(day, 10),
+        endedAt = at(day, 10) + seconds * 1000,
+        durationSeconds = seconds,
+    )
+
+    @Test
+    fun emptySessionsProduceZeroStatistics() {
+        val stats = StudyCalculator.compute(emptyList(), at(10, 12), utc)
+        assertEquals(StudyStatistics(), stats)
+    }
+
+    @Test
+    fun computesTodayTotalsAndActiveDayStreak() {
+        val sessions = listOf(
+            ended("a", 8, 600),
+            ended("b", 9, 900),
+            ended("c", 10, 1200),
+            ended("d", 10, 300),
+            ended("e", 5, 500),
+        )
+        val now = at(10, 18)
+        val stats = StudyCalculator.compute(sessions, now, utc)
+        assertEquals(3500, stats.totalSeconds)
+        assertEquals(1500, stats.todaySeconds)
+        assertEquals(2, stats.sessionsToday)
+        assertEquals(4, stats.activeDays)
+        assertEquals(3, stats.streakDays)
+    }
+
+    @Test
+    fun streakSurvivesUntilYesterdayButBreaksAfterAGap() {
+        val twoDaysAgoOnly = listOf(ended("a", 7, 60), ended("b", 8, 60))
+        val stats = StudyCalculator.compute(twoDaysAgoOnly, at(10, 12), utc)
+        assertEquals(0, stats.streakDays)
+
+        val yesterdayAndBefore = listOf(ended("a", 8, 60), ended("b", 9, 60))
+        val withYesterday = StudyCalculator.compute(yesterdayAndBefore, at(10, 12), utc)
+        assertEquals(2, withYesterday.streakDays)
+        assertEquals(0, withYesterday.todaySeconds)
+    }
+
+    @Test
+    fun activeSessionCountsElapsedTimeAndCrossesMidnight() {
+        val started = at(9, 23, 50)
+        val now = at(10, 0, 0) + 30_000
+        val active = StudySessionRecord(
+            id = "live",
+            documentId = "d",
+            startedAt = started,
+            endedAt = null,
+            durationSeconds = 20,
+        )
+        val stats = StudyCalculator.compute(listOf(active), now, utc)
+        assertTrue(stats.totalSeconds >= 40)
+        assertEquals(30, stats.todaySeconds)
+        assertEquals(1, stats.sessionsToday)
+        assertEquals(1, stats.streakDays)
+    }
+
+    @Test
+    fun filtersAreCaseInsensitiveAndIgnoreBlankQueries() {
+        val notes = listOf(
+            StudyNote(id = "1", title = "Biology chapter", body = "Cells and mitochondria", tags = listOf("science")),
+            StudyNote(id = "2", title = "History", body = "Ancient trade routes", chapter = "Silk Road"),
+        )
+        assertEquals(notes, StudyFilters.notes(notes, "  "))
+        assertEquals(listOf("1"), StudyFilters.notes(notes, "MITO").map { it.id })
+        assertEquals(listOf("2"), StudyFilters.notes(notes, "silk").map { it.id })
+        assertEquals(listOf("1"), StudyFilters.notes(notes, "science").map { it.id })
+
+        val cards = listOf(
+            Flashcard(id = "c1", front = "Capital of France", back = "Paris", tags = listOf("geo")),
+            Flashcard(id = "c2", front = "Water formula", back = "H2O"),
+        )
+        assertEquals(listOf("c1"), StudyFilters.flashcards(cards, "PARIS").map { it.id })
+        assertEquals(listOf("c2"), StudyFilters.flashcards(cards, "h2o").map { it.id })
+
+        val highlights = listOf(
+            AnnotationSummary(
+                id = "h1", documentId = "d", pageIndex = 0, type = AnnotationType.HIGHLIGHT_TEXT,
+                text = "Newton's first law", colorArgb = 0xFFFFD43B, createdAt = 0, updatedAt = 0,
+                bounds = PageBox(0f, 0f, 1f, 1f),
+            ),
+            AnnotationSummary(
+                id = "h2", documentId = "d", pageIndex = 1, type = AnnotationType.INK,
+                text = "", colorArgb = 0xFF1A1A1A, createdAt = 0, updatedAt = 0,
+                bounds = PageBox(0f, 0f, 1f, 1f),
+            ),
+        )
+        assertEquals(listOf("h1"), StudyFilters.highlights(highlights, "newton").map { it.id })
+        assertEquals(listOf("h2"), StudyFilters.highlights(highlights, "INK").map { it.id })
+
+        val snippets = listOf(
+            TextSnippet(id = "s1", documentId = "d", pageIndex = 0, text = "Osmosis is diffusion of water"),
+            TextSnippet(id = "s2", documentId = "d", pageIndex = 1, text = "Mitosis"),
+        )
+        assertEquals(listOf("s1"), StudyFilters.snippets(snippets, "water").map { it.id })
+
+        val bookmarks = listOf(
+            Bookmark(id = "b1", documentId = "d", pageIndex = 2, label = "Kinematics", kind = BookmarkKind.BOOKMARK),
+            Bookmark(id = "b2", documentId = "d", pageIndex = 5, label = "", kind = BookmarkKind.IMPORTANT_PAGE),
+        )
+        assertEquals(listOf("b1"), StudyFilters.bookmarks(bookmarks, "kinematics").map { it.id })
+        assertEquals(listOf("b2"), StudyFilters.bookmarks(bookmarks, "important").map { it.id })
+        assertEquals(listOf("b1"), StudyFilters.bookmarks(bookmarks, "3").map { it.id })
+    }
+}
