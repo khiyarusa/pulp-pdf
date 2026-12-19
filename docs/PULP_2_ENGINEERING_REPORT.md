@@ -1,7 +1,7 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `quality/pulp-2-reconstruction` (PR #1 merged into `main` as commit `3edd410`)
+- **Branch:** `quality/pulp-2.1-hardening` (PR #2 merged into `main` as `74166af9244186932d163a877bf1429e27c26a9c`; earlier `quality/pulp-2-reconstruction` PR #1 merged as `3edd410`)
 - **Version:** `0.2.0-alpha.2` (`versionCode 4`), tag `v0.2.0-alpha.2` (supersedes `0.2.0-alpha.1`, `versionCode 3`, tag `v0.2.0-alpha.1` at `3edd410545a2ac6d673ff936492cb0b4f9c47e9f`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
@@ -96,6 +96,7 @@ Regression coverage added in `feature/reader/src/test/kotlin/.../ReaderTouchOwne
 - Host benchmarks: 13 scenarios, all within regression budgets; values in `BENCHMARKS.md`.
 - No Android device/emulator/KVM available: the alpha.1 bug was user-reported on hardware and is
   reproduced in Robolectric, but physical-device confirmation of the fix is still required.
+- **Verified release `v0.2.0-alpha.2`:** PR #2 CI run [50450130647](https://github.com/khiyarusa/pulp-pdf/actions/runs/50450130647) (commit `9c16226`, merged as `74166af`) and Release workflow run [50451146893](https://github.com/khiyarusa/pulp-pdf/actions/runs/50451146893) succeeded with signing secrets detected. Published assets re-verified locally: `pulp-0.2.0-alpha.2.apk` 81,760,199 bytes, V2 signed/zipaligned, package `dev.pumpkinlabs.pulp` versionCode 4/versionName `0.2.0-alpha.2`, four ABIs, only harmless permissions, SHA-256 `3886a819097ca6c5dea71df179f17cdb0b7da46d285eb424a8554553ff58ca32`; `pulp-0.2.0-alpha.2.aab` 56,611,489 bytes, `jar verified.`, SHA-256 `68d7830b55456db2a3c42e5101b5ed7e1dd4dbd57f14c0352f180aae2b8bf932`; `pulp-0.2.0-alpha.2-debug.apk` 91,127,904 bytes, V2 signed, SHA-256 `b95922744d830bea7853c39848503337b7d4592e8633aad2de3c2692dee39943`; `SHA256SUMS.txt` local check all OK.
 
 ## 1. Audit method
 
@@ -285,7 +286,8 @@ Fixes:
 
 ## 4. Test & verification results
 
-- **JVM unit tests (`:core:common:test`):** 134 tests, 0 failures, 0 errors, 0 skipped (up from 99).
+- **Historical alpha.1 results below; alpha.2 results are in §0.4.**
+- **JVM unit tests (`:core:common:test`):** 134 tests at alpha.1 (136 at alpha.2), 0 failures, 0 errors, 0 skipped (up from 99).
   New test classes: `PageRenderPolicyTest`, `ViewportMathTest`, `ToolStylePolicyTest`,
   `AnnotationRegressionTest`, `AnnotationRecoveryTest`, `PdfPageDisplayTransformTest`,
   `LargeDocumentLayoutTest`; expanded host benchmarks.
@@ -327,9 +329,12 @@ Fixes:
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
 - **Backlog:** [docs/QUALITY_BACKLOG.md](QUALITY_BACKLOG.md)
-- **Install link (release APK):** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.1/pulp-0.2.0-alpha.1.apk>
-- **AAB link:** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.1/pulp-0.2.0-alpha.1.aab> (stores/bundletool only; not directly installable)
-- **Release page:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1> (prerelease, detailed notes applied)
-- **APK SHA-256 / certificate fingerprint:** APK `18cea6189f46db3f6b5beea42ecca7e980ce250a5a07fa5858997beb4e800786`; cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade` (same stable key as `0.1.0-alpha.2`)
-- **CI run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50412196342> (main; code PR run: <https://github.com/khiyarusa/pulp-pdf/actions/runs/50411090141>)
-- **Release workflow run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50412227816>
+- **Latest release page:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.2> (prerelease, detailed notes applied)
+- **Install link (signed release APK):** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.2/pulp-0.2.0-alpha.2.apk>
+- **AAB link:** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.2/pulp-0.2.0-alpha.2.aab> (stores/bundletool only; not directly installable)
+- **Debug APK link:** <https://github.com/khiyarusa/pulp-pdf/releases/download/v0.2.0-alpha.2/pulp-0.2.0-alpha.2-debug.apk>
+- **APK SHA-256 / certificate fingerprint:** APK `3886a819097ca6c5dea71df179f17cdb0b7da46d285eb424a8554553ff58ca32`; cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade` (same stable key as previous releases)
+- **Tag / merge commit:** `v0.2.0-alpha.2` → `74166af9244186932d163a877bf1429e27c26a9c` (PR #2; code commit `9c16226`)
+- **CI run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50450130647>
+- **Release workflow run:** <https://github.com/khiyarusa/pulp-pdf/actions/runs/50451146893>
+- **Previous release:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.1> (superseded: dead reader-controls regression)

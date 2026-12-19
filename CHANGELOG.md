@@ -22,7 +22,7 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
   Compose, now executed in CI and Release workflows) proves that the old consuming parent cancels
   both a Material `Button` and a `clickable` row (0 clicks), that the new modifier lets the button
   click while keeping the underlying canvas view untouched, that blank chrome blocks pass-through,
-  and that a non-consuming top `AndroidView` touches fall through to the view below.
+  and that touches on a non-consuming top `AndroidView` fall through to the view below.
 
 ### Fixed — controls and state found in the full app audit
 
@@ -73,6 +73,7 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 - **Tests:** `:core:common:test` is now **136 tests, 0 failures** (new `slotsForGroup` / paged
   visible-page equivalence tests) and `:feature:reader:testDebugUnitTest` adds **4 passing**
   Robolectric/Compose touch-ownership tests. Host microbenchmarks: 13 scenarios, all within budget.
+- **Verified release `v0.2.0-alpha.2`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.2>; PR CI run [50450130647](https://github.com/khiyarusa/pulp-pdf/actions/runs/50450130647) (PR #2, commit `9c16226`, merged to main as `74166af`) and Release workflow run [50451146893](https://github.com/khiyarusa/pulp-pdf/actions/runs/50451146893) succeeded with signing secrets detected. Published `pulp-0.2.0-alpha.2.apk` (81,760,199 bytes; V2 signed, zipalign OK, package `dev.pumpkinlabs.pulp` versionCode 4/versionName `0.2.0-alpha.2`, four ABIs, only harmless permissions; SHA-256 `3886a819097ca6c5dea71df179f17cdb0b7da46d285eb424a8554553ff58ca32`; signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`), `pulp-0.2.0-alpha.2.aab` (56,611,489 bytes; `jar verified.`; SHA-256 `68d7830b55456db2a3c42e5101b5ed7e1dd4dbd57f14c0352f180aae2b8bf932`), `pulp-0.2.0-alpha.2-debug.apk` (91,127,904 bytes; V2 signed; SHA-256 `b95922744d830bea7853c39848503337b7d4592e8633aad2de3c2692dee39943`) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). No physical-device install/gesture run was performed.
 
 ## [0.2.0-alpha.1] — 2026-12-18 (Pulp 2.0 quality reconstruction)
 

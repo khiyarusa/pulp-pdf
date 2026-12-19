@@ -7,15 +7,15 @@
 | JVM unit tests (`core:common`) | **Executed and passing — 136 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 4 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` verifies old consuming modifier cancels Button/clickable (0 clicks), new blocker allows clicks and blocks canvas pass-through, non-consuming top AndroidView falls through to view below |
 | Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow**; alpha.1 release assets remain verifiable, alpha.2 release is produced by the same workflow and its run IDs/hashes are recorded in the report/release page | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed in CI (`:app:lintDebug`)**; local compile/test passed after final changes. Check CI run linked in the report for final warning count | `app/build/reports/lint-results-debug.txt` |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — CI run `50450130647` and Release workflow run `50451146893` succeeded; published assets for `v0.2.0-alpha.2` statically re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed in CI (`:app:lintDebug`)** in both PR CI run `50450130647` and Release workflow run `50451146893` | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
 | Host microbenchmarks | **Executed** | `core/common/build/reports/pulp-host-benchmark.txt`, summarized in `BENCHMARKS.md` |
 | On-device performance/benchmarks | **Not executed** | Plan in `BENCHMARKS.md` |
 
-**No claim is made that any Android device, emulator, PDFium native call, PDFBox export, OCR model, SAF flow, or Compose screen was executed successfully.** Those features are classified “Implemented, partially verified” in `FEATURE_MATRIX.md`.
+**No claim is made that any Android device/emulator run, PDFium native call, PDFBox export, OCR model, SAF flow, or full Compose screen flow was executed successfully on Android.** The 4 Robolectric/Compose tests execute the reader touch-ownership harness on the JVM; all other Android features remain classified “Implemented, partially verified” in `FEATURE_MATRIX.md`.
 
 ## 2. Deterministic fixtures
 
@@ -140,6 +140,12 @@ Defects caught and fixed during development (examples):
   - `pulp-0.2.0-alpha.1-debug.apk` — 91,111,520 bytes; `apksigner verify`: Verifies, V2 scheme; app ID `dev.pumpkinlabs.pulp.debug`; SHA-256 `1f713c5fb996d09ea253ae27a48b2b0821c66b88c335b529e6a914623142a682`.
   - `SHA256SUMS.txt` — 273 bytes; local `sha256sum -c`: all OK.
   - **Still not executed on device:** install/touch/stylus/PDFium visual rendering/OCR/SAF/export/backup flows; no emulator or KVM in environment. Static verification is not a substitute for hardware testing.
+- **v0.2.0-alpha.2 reader-controls regression fix (2026-12-19):** PR #2 CI run [`50450130647`](https://github.com/khiyarusa/pulp-pdf/actions/runs/50450130647) (commit `9c16226`, merged as `74166af`) completed with **success** — 136 JVM tests, 4 Robolectric/Compose tests, Android Lint, debug/release builds and artifacts. Release workflow [`50451146893`](https://github.com/khiyarusa/pulp-pdf/actions/runs/50451146893) succeeded with signing secrets detected and published prerelease <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.2>:
+  - `pulp-0.2.0-alpha.2.apk` — 81,760,199 bytes; `apksigner verify`: Verifies, V2 scheme, RSA-4096, cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; package `dev.pumpkinlabs.pulp` versionCode 4/versionName `0.2.0-alpha.2`; four ABIs; only `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`, app-private dynamic receiver (no INTERNET/ACCESS_NETWORK_STATE). SHA-256 `3886a819097ca6c5dea71df179f17cdb0b7da46d285eb424a8554553ff58ca32`.
+  - `pulp-0.2.0-alpha.2.aab` — 56,611,489 bytes; `jarsigner -verify` exit 0 (`jar verified.`); SHA-256 `68d7830b55456db2a3c42e5101b5ed7e1dd4dbd57f14c0352f180aae2b8bf932`. Not directly installable.
+  - `pulp-0.2.0-alpha.2-debug.apk` — 91,127,904 bytes; V2 signed; app ID `dev.pumpkinlabs.pulp.debug`; SHA-256 `b95922744d830bea7853c39848503337b7d4592e8633aad2de3c2692dee39943`.
+  - `SHA256SUMS.txt` — 273 bytes; local `sha256sum -c`: all OK.
+  - **Still not executed on physical device:** the fix is covered by 4 Robolectric/Compose tests, but the user-reported hardware UI needs a confirmation pass; no device/emulator/KVM available.
 
 ## 7. Exit criteria for leaving alpha
 
