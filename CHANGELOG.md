@@ -88,6 +88,8 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
   `app_preferences_json_v1` data and backup packages load without migration; unknown accent/view
   values normalize safely.
 
+- **Verified release `v0.3.0-alpha.1`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.3.0-alpha.1>; PR CI run [50485404275](https://github.com/khiyarusa/pulp-pdf/actions/runs/50485404275) (PR #4, commit `9f9cbbc`, merged to main as `34266ac`), main CI run [50486317227](https://github.com/khiyarusa/pulp-pdf/actions/runs/50486317227) and Release workflow run [50486321943](https://github.com/khiyarusa/pulp-pdf/actions/runs/50486321943) all succeeded with signing secrets detected. Published `pulp-0.3.0-alpha.1.apk` (81,842,387 bytes; V2 signed, zipalign OK, package `dev.pumpkinlabs.pulp` versionCode 6/versionName `0.3.0-alpha.1`, four ABIs, only harmless permissions, no INTERNET/ACCESS_NETWORK_STATE; SHA-256 `fa1a74de1b600deef7a6c4f77ed67a7d6720cba93bfd665b653fcac7df510da8`; signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`), `pulp-0.3.0-alpha.1.aab` (56,693,804 bytes; `jar verified.`; SHA-256 `141b58e47366b75f6e55c1cb0f349dab85ca70846c24e5c69f454430037b1d19`), `pulp-0.3.0-alpha.1-debug.apk` (91,275,628 bytes; V2 signed and zipaligned; SHA-256 `3842172af84ed096aec3b6813f5ae7321e86aa595db6fc3b8b86d8caf798d316`) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). No physical-device install/gesture run was performed.
+
 ## [0.2.0-alpha.3] — 2026-12-19 (Colourful annotation studio, multi-format import, library filters & study workspace)
 
 ### Added — richer colour studio and brushes

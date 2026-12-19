@@ -7,8 +7,8 @@
 | JVM unit tests (`core:common`) | **Executed and passing — 161 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 7 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4 touch-ownership tests) and `StyleSheetColorTest` (3 colour-sheet regression tests) |
 | Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.3.0-alpha.1` | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.3.0-alpha.1` run links/artifact verification are recorded after the release workflow; previous alpha.3 PR CI `50466593003`, main CI `50468043601`, Release `50468085574` passed | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed** for alpha.3 in CI and locally; alpha.3.0-alpha.1 lint runs in branch/main CI and Release workflow (recorded after completion) | `app/build/reports/lint-results-debug.txt`, CI logs |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow — passed** for `v0.3.0-alpha.1`: PR CI `50485404275`, main CI `50486317227`, Release `50486321943`; downloaded assets re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed** in branch CI `50485404275`, main CI `50486317227` and Release `50486321943` for `0.3.0-alpha.1` | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
@@ -39,7 +39,7 @@ Commands:
 ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-19, `0.3.0-alpha.1`): **161 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.3 baseline was 156 JVM + 7 Robolectric/Compose tests; alpha.3.0-alpha.1 adds 5 pure JVM tests (`ToolDockConfigTest` 3, `StudyToolsTest` daily-goal/Markdown-export 2).
+Latest local result (2026-12-19, `0.3.0-alpha.1`): **161 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (also passed in PR CI `50485404275`, main CI `50486317227` and Release `50486321943`) (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.3 baseline was 156 JVM + 7 Robolectric/Compose tests; alpha.3.0-alpha.1 adds 5 pure JVM tests (`ToolDockConfigTest` 3, `StudyToolsTest` daily-goal/Markdown-export 2).
 
 Coverage map:
 
@@ -103,6 +103,15 @@ Defects caught and fixed during earlier development (examples):
 - `pulp-0.2.0-alpha.3.apk`: 81,793,239 bytes; `apksigner verify --print-certs` → Verifies (v2); signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; `aapt2 dump badging` → package `dev.pumpkinlabs.pulp`, versionCode 5, versionName `0.2.0-alpha.3`, target 37, ABIs arm64-v8a/armeabi-v7a/x86/x86_64, permissions only WAKE_LOCK/RECEIVE_BOOT_COMPLETED/app-private dynamic receiver (no INTERNET/ACCESS_NETWORK_STATE); SHA-256 `0524f3a9f0a1e90326c8b82fb86adf8e58d57f45e9e8fdf564c507ae9b13fff3`.
 - `pulp-0.2.0-alpha.3.aab`: 56,646,223 bytes; `jarsigner -verify` exit 0 (`jar verified.`; standard certificate-chain warning only); SHA-256 `5aae90a3ff94f03bfd83eb3bf460b8bc28303a6af562acdefaf300736f868c3f`.
 - `pulp-0.2.0-alpha.3-debug.apk`: 91,210,092 bytes; V2 verifies; zipaligned; SHA-256 `f60fb7796d0f5226fe12fc4985434bc0d162830e9320e473fab8b97446d688da`.
+- `sha256sum -c SHA256SUMS.txt` on downloaded assets: all three OK. No physical-device install was performed.
+
+### 3.2 Release artifact verification — `v0.3.0-alpha.1` (executed after download)
+
+- Release URL: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.3.0-alpha.1>; tag `v0.3.0-alpha.1` → merge commit `34266ac629f0a4d27e8504882e8e11d20bb9f659`.
+- Release workflow `50486321943` succeeded with signing secrets detected; PR CI `50485404275` and main CI `50486317227` succeeded.
+- `pulp-0.3.0-alpha.1.apk`: 81,842,387 bytes; `apksigner verify --print-certs` → Verifies (v2); signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; `aapt2 dump badging` → package `dev.pumpkinlabs.pulp`, versionCode 6, versionName `0.3.0-alpha.1`, target 37, ABIs arm64-v8a/armeabi-v7a/x86/x86_64, permissions only WAKE_LOCK/RECEIVE_BOOT_COMPLETED/app-private dynamic receiver (no INTERNET/ACCESS_NETWORK_STATE); SHA-256 `fa1a74de1b600deef7a6c4f77ed67a7d6720cba93bfd665b653fcac7df510da8`.
+- `pulp-0.3.0-alpha.1.aab`: 56,693,804 bytes; `jarsigner -verify` exit 0 (`jar verified.`; standard certificate-chain warning only); SHA-256 `141b58e47366b75f6e55c1cb0f349dab85ca70846c24e5c69f454430037b1d19`.
+- `pulp-0.3.0-alpha.1-debug.apk`: 91,275,628 bytes; V2 verifies; zipaligned; SHA-256 `3842172af84ed096aec3b6813f5ae7321e86aa595db6fc3b8b86d8caf798d316`.
 - `sha256sum -c SHA256SUMS.txt` on downloaded assets: all three OK. No physical-device install was performed.
 
 ## 4. Instrumented & UI test plan (not executed yet)
