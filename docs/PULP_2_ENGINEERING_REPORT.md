@@ -1,14 +1,49 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `feature/pulp-2.2-colorful-study` (based on `main` at `beeac2c`; previous PR #2 on `quality/pulp-2.1-hardening` merged as `74166af` and released as alpha.2)
-- **Version:** `0.2.0-alpha.3` (`versionCode 5`), tag `v0.2.0-alpha.3` (supersedes `0.2.0-alpha.2`; earlier releases `0.2.0-alpha.1` / `0.1.0-alpha.*`)
+- **Branch:** `feature/pulp-3.0-personal-workspace` (based on `main` after `v0.2.0-alpha.3`; previous release merged as `a6bcd75`)
+- **Version:** `0.3.0-alpha.1` (`versionCode 6`), tag `v0.3.0-alpha.1` (supersedes `0.2.0-alpha.3`; earlier releases `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.3.0-alpha.1 update — personal workspace, flexibility and heavier UI optimization
+
+The user asked for a modernized feel with maximum user freedom, flexible features, heavy optimization, clean professional implementation and a version-worthy update. This cycle gives users ownership of appearance, tools, library layout and study pacing while keeping the app fully offline, account-free and lightweight.
+
+### 0.1 Personalization studio (BUG-27)
+
+- **Theme engine** (`core:ui/theme/Theme.kt`): six curated accent families (Pumpkin, Ocean, Forest, Berry, Violet, Graphite) define full light/dark primary/secondary/tertiary roles over shared neutral surfaces. `PulpTheme(darkTheme, accentTheme, dynamicColor, amoledDark)` remembers the resulting `ColorScheme`; Android 12+ dynamic wallpaper schemes are wired to the previously unused `dynamicColor` preference (with a disabled switch/explanation on older devices), and `amoledDark` produces pure-black OLED surfaces while keeping accent content colours. Choosing an accent turns off dynamic colour so the selection is immediately visible.
+- **Reading backdrops:** ten curated backdrop tones (`ReadingBackdropPresets`: warm paper, sepia, sage, sky, blush, lavender, linen, charcoal, night, near-black) shared by Settings and the reader display sheet, replacing the shorter reader-only list.
+- **Settings remake** (`SettingsScreen.kt`): branded Pulp header + card sections for Appearance, Reading defaults, Drawing & tools, Study, Language, Backup and Privacy, with accent swatches, dynamic/AMOLED switches, quick-tool editor, and study-goal chips. All new preferences (`accentTheme`, `amoledDark`, `quickTools`, `libraryViewMode`, `librarySort`, `dailyGoalMinutes`) have defaults so existing stored JSON/backups decode unchanged.
+
+### 0.2 Reader freedom: custom quick tools + share selection (BUG-28)
+
+- **`ToolDockConfig`** (core:common pure): allowed pinnable tools = all tools except Image/Signature/Laser; default set = curated 11 quick tools; max 12. `resolve` filters unknown/non-pinnable names, dedupes, caps, respects an explicitly empty preference list (only All tools shown), and falls back to defaults for corrupted non-empty lists. `toggle` adds/removes while preserving order and limit; `reset` restores defaults.
+- `ReaderPreferences.quickTools` persists ordered names (no payload/codec change). `ReaderScreen` resolves via `remember`, passes tools to `DrawingDock`, and `SettingsScreen` renders a FlowRow editor with localized `toolName()` labels, selected count, max-limit disable, empty-state explanation and Reset. Localized `toolName()` in core:ui now drives Readers docks/picker/style sheet/Settings, removing duplicate label maps.
+- **Text selection Share:** `TextSelectionBar` gained a Share action launching `ACTION_SEND text/plain` chooser, alongside Copy, Highlight, one-tap highlighter colours, Save snippet, Note, Flashcard, Define and Read aloud; errors are surfaced via snackbar.
+
+### 0.3 Library views, resume hero and cover caching (BUG-29)
+
+- Persisted **grid/list** Library view (`libraryViewMode`) and **sort** (`librarySort`) loaded from/kept in sync with `SettingsRepository`. `LibraryViewModel` only recomputes when sort/view actually changes; `allTags` is cached during recompute instead of recomputed on every Compose read.
+- **Continue reading** hero card on the unfiltered Library home picks the most recently opened document with progress in (1%..99.5%) and offers cover, title, page/progress bar and one-tap resume. A grid/list toggle is available in Library and collection top bars; dense `DocumentListRow` shows compact covers, format badges, author/pages, favorite, tags/progress and selection.
+- **Cover LRU cache** (`CoverCache`, 8 MB): keys include path, lastModified and compact/full variant; `DocumentCover` returns cached bitmaps immediately and decodes off-main otherwise; compact rows downsample 2×. Grid header uses full-span item.
+
+### 0.4 Study goal and portable summaries (BUG-30)
+
+- `dailyGoalMinutes` (default 20, presets 10–90) + pure `StudyCalculator.dailyGoalProgress`/`remainingGoalMinutes` (invalid goals fall back to 20; remaining rounds up so it never shows 0 before completion). Study overview shows a coloured goal card with `X of Y min today`, progress bar, remaining/reached copy and **Edit goal** dialog; Settings has goal chips.
+- `StudyExport.buildMarkdown` (pure, tested) formats notes, flashcards, snippets, highlights and bookmarks with document titles/pages; Study top bar **Share** launches Android's text share sheet. Empty workspaces show a localized toast instead of sharing an empty document.
+- Study due-cards are remembered per flashcard list; existing remembered tab filters/stats kept.
+
+### 0.5 Compose/stability optimization and cleanup
+
+- `@Immutable` on `ReaderUiState`, `SearchUiState`, `StudyUiState` (plus existing `LibraryUiState`), remembered selected annotation filtering in ReaderScreen (passed to StyleSheet and SelectionDock), remembered quick-tool resolution, remembered theme schemes, remembered `ContinueReading` selection and due cards/goal progress.
+- `LibraryViewModel` caches tags; list/grid view uses compact decode + shared cache; preferences collector avoids unnecessary recomputes. Warnings/unused conditions in new library header code were cleaned up in review.
+- Tests: `ToolDockConfigTest` (3) and StudyTools additions (2) bring JVM tests to **161, 0 failures**; Robolectric/Compose stays **7, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed release evidence is recorded in CHANGELOG/TEST_PLAN after workflows run.
+- Honest limits: no device/emulator/display; theme contrast, dynamic colour, AMOLED, Quick tools FlowRow/dock, library cache/views, resume card, goal dialog and share sheet are compiled + pure-logic tested but not hardware-verified. No new network permission or cloud dependency.
 
 ## 0. v0.2.0-alpha.3 update — colour studio, multi-format import, library filters and study expansion
 

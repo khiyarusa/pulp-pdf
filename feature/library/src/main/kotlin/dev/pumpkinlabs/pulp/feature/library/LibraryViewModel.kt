@@ -54,8 +54,9 @@ data class LibraryUiState(
     val loading: Boolean = true,
     val importing: Boolean = false,
     val pendingImport: PendingImport? = null,
+    val allTags: List<String> = emptyList(),
+    val viewMode: String = "grid",
 ) {
-    val allTags: List<String> get() = allDocuments.flatMap { it.tags }.distinct().sorted()
     val activeCollection: CollectionSummary? get() = collections.firstOrNull { it.id == collectionFilter }
 }
 
@@ -95,6 +96,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 _state.update { it.copy(deleted = deleted) }
             }
         }
+        viewModelScope.launch {
+            graph.settings.preferences.collect { prefs ->
+                val sort = runCatching { DocumentSort.valueOf(prefs.librarySort) }.getOrDefault(DocumentSort.RECENT)
+                val viewMode = if (prefs.libraryViewMode == "list") "list" else "grid"
+                _state.update { s ->
+                    if (s.sort == sort && s.viewMode == viewMode) s else recompute(s.copy(sort = sort, viewMode = viewMode))
+                }
+            }
+        }
     }
 
     private fun recompute(s: LibraryUiState): LibraryUiState {
@@ -112,7 +122,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
             .sortedWith(sortComparator(s.sort))
             .toList()
-        return s.copy(visible = filtered)
+        val tags = s.allDocuments.flatMap { it.tags }.distinct().sorted()
+        return s.copy(visible = filtered, allTags = tags)
     }
 
     private fun sortComparator(sort: DocumentSort): Comparator<DocumentSummary> = when (sort) {
@@ -124,7 +135,16 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setQuery(query: String) = _state.update { recompute(it.copy(query = query)) }
-    fun setSort(sort: DocumentSort) = _state.update { recompute(it.copy(sort = sort)) }
+    fun setSort(sort: DocumentSort) {
+        _state.update { recompute(it.copy(sort = sort)) }
+        viewModelScope.launch { graph.settings.update { p -> p.copy(librarySort = sort.name) } }
+    }
+
+    fun setViewMode(mode: String) {
+        val normalized = if (mode == "list") "list" else "grid"
+        _state.update { it.copy(viewMode = normalized) }
+        viewModelScope.launch { graph.settings.update { p -> p.copy(libraryViewMode = normalized) } }
+    }
     fun setTagFilter(tag: String?) = _state.update { recompute(it.copy(tagFilter = tag)) }
     fun setFavoriteOnly(enabled: Boolean) = _state.update { recompute(it.copy(favoriteOnly = enabled)) }
     fun setStatusFilter(status: ReadingStatus?) = _state.update { recompute(it.copy(statusFilter = status)) }

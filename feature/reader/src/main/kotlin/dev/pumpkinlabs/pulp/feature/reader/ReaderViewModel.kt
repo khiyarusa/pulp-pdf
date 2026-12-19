@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -74,6 +75,7 @@ import kotlin.math.roundToInt
 
 enum class ReaderLoadState { LOADING, PASSWORD_REQUIRED, INVALID_PASSWORD, ERROR, READY }
 
+@Immutable
 data class SearchUiState(
     val query: String = "",
     val results: List<PdfSearchHit> = emptyList(),
@@ -97,6 +99,7 @@ sealed interface ReaderEvent {
     data class ExportFailed(val message: String) : ReaderEvent
 }
 
+@Immutable
 data class ReaderUiState(
     val loadState: ReaderLoadState = ReaderLoadState.LOADING,
     val document: DocumentSummary? = null,

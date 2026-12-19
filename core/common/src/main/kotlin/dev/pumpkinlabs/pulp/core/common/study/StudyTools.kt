@@ -1,8 +1,12 @@
 package dev.pumpkinlabs.pulp.core.common.study
 
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary
+import dev.pumpkinlabs.pulp.core.common.model.Bookmark
+import dev.pumpkinlabs.pulp.core.common.model.BookmarkKind
 import dev.pumpkinlabs.pulp.core.common.model.Flashcard
 import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.StudySessionRecord
+import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -82,6 +86,19 @@ object StudyCalculator {
             sessionsToday = todaySessions,
         )
     }
+
+    /** Fraction (0..1) of today's study goal completed. Invalid goals fall back to the default 20 min. */
+    fun dailyGoalProgress(stats: StudyStatistics, goalMinutes: Int): Float {
+        val target = goalMinutes.takeIf { it > 0 }?.coerceAtMost(24 * 60) ?: 20
+        return (stats.todaySeconds.toFloat() / (target * 60f)).coerceIn(0f, 1f)
+    }
+
+    /** Whole minutes remaining to reach today's goal (0 when already met). */
+    fun remainingGoalMinutes(stats: StudyStatistics, goalMinutes: Int): Int {
+        val target = goalMinutes.takeIf { it > 0 }?.coerceAtMost(24 * 60) ?: 20
+        val remainingSeconds = (target * 60L - stats.todaySeconds).coerceAtLeast(0L)
+        return ((remainingSeconds + 59L) / 60L).toInt()
+    }
 }
 
 /** Pure, locale-independent study-workspace search used by the dashboard tabs. */
@@ -124,5 +141,72 @@ object StudyFilters {
         val needle = q(query)
         if (needle.isEmpty()) return bookmarks
         return bookmarks.filter { b -> contains(b.label, needle) || contains(b.kind.name, needle) || contains((b.pageIndex + 1).toString(), needle) }
+    }
+}
+
+/** Pure offline Markdown formatter for exporting the study workspace via Android's share sheet. */
+object StudyExport {
+    fun buildMarkdown(
+        notes: List<StudyNote>,
+        flashcards: List<Flashcard>,
+        snippets: List<TextSnippet>,
+        highlights: List<AnnotationSummary>,
+        bookmarks: List<Bookmark>,
+        titleFor: (String?) -> String,
+    ): String {
+        val out = StringBuilder()
+        out.append("# Pulp study export\n")
+        val total = notes.size + flashcards.size + snippets.size + highlights.size + bookmarks.size
+        if (total == 0) {
+            out.append("\n_No study items yet._\n")
+            return out.toString()
+        }
+        fun section(title: String, count: Int, block: () -> Unit) {
+            if (count == 0) return
+            out.append("\n## ").append(title).append(" (").append(count).append(")\n")
+            block()
+        }
+        section("Notes", notes.size) {
+            notes.forEach { note ->
+                out.append("\n### ").append(note.title.ifBlank { "Untitled note" }).append("\n")
+                val meta = buildList {
+                    add(titleFor(note.documentId))
+                    note.pageIndex?.let { add("Page ${it + 1}") }
+                    if (note.chapter.isNotBlank()) add(note.chapter)
+                }.joinToString(" · ")
+                out.append("_").append(meta).append("_\n\n")
+                if (note.body.isNotBlank()) out.append(note.body.trim()).append("\n")
+                if (note.tags.isNotEmpty()) out.append("\nTags: ").append(note.tags.joinToString(" ") { "#$it" }).append("\n")
+            }
+        }
+        section("Flashcards", flashcards.size) {
+            flashcards.forEach { card ->
+                out.append("\n**Q:** ").append(card.front.trim()).append("\n")
+                out.append("**A:** ").append(card.back.trim().ifBlank { "—" }).append("\n")
+                out.append("_").append(titleFor(card.documentId)).append(" · ")
+                    .append(card.pageIndex?.let { "Page ${it + 1} · " } ?: "")
+                    .append(card.reviews).append(" reviews_\n")
+            }
+        }
+        section("Snippets", snippets.size) {
+            snippets.forEach { snippet ->
+                out.append("\n> ").append(snippet.text.trim().replace("\n", "\n> ")).append("\n")
+                out.append("> — ").append(titleFor(snippet.documentId)).append(", Page ").append(snippet.pageIndex + 1).append("\n")
+            }
+        }
+        section("Highlights", highlights.size) {
+            highlights.forEach { highlight ->
+                out.append("\n- ").append(highlight.text.trim().ifBlank { "(no text)" }).append(" — ")
+                    .append(titleFor(highlight.documentId)).append(", Page ").append(highlight.pageIndex + 1).append("\n")
+            }
+        }
+        section("Bookmarks", bookmarks.size) {
+            bookmarks.forEach { bookmark ->
+                out.append("\n- ").append(bookmark.label.ifBlank { if (bookmark.kind == BookmarkKind.IMPORTANT_PAGE) "Important page" else "Bookmark" })
+                    .append(" — ").append(titleFor(bookmark.documentId)).append(", Page ").append(bookmark.pageIndex + 1).append("\n")
+            }
+        }
+        out.append("\n---\n_Exported locally from Pulp. No data left this device._\n")
+        return out.toString()
     }
 }

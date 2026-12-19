@@ -2,7 +2,7 @@
 
 ## Important scope statement
 
-`v0.2.0-alpha.2` and `v0.2.0-alpha.3` were developed in an environment with no Android device, emulator, or KVM acceleration. **No on-device startup, frame timing, memory, battery, OCR, or export numbers are reported here, because none were measured.** Fabricating or estimating device numbers would violate the project's reporting rules.
+`v0.2.0-alpha.2`, `v0.2.0-alpha.3` and `v0.3.0-alpha.1` were developed in an environment with no Android device, emulator, or KVM acceleration. **No on-device startup, frame timing, memory, battery, OCR, or export numbers are reported here, because none were measured.** Fabricating or estimating device numbers would violate the project's reporting rules.
 
 Two things are provided instead:
 
@@ -63,6 +63,10 @@ The same 13 scenarios were re-run after the colour/format/library/study changes:
 All budgets still pass. Host timing varies with shared-runner load (some layout/writer scenarios are faster than the alpha.2 run on the same container) so compare algorithmic direction, not individual milliseconds. `Tool session switching` includes the new opaque-colour normalization and distinct recent-colour maintenance and stays far below its 300 ms budget. No claim is made about Android frame timing, memory, startup or battery; those require hardware/emulator measurement.
 
 **Low-end choices added in alpha.3 (by construction, not separately microbenchmarked):** palette, filtered study lists and statistics are remembered and not recomputed on unrelated recompositions; converted images are downsampled before JPEG encoding; comic archives are capped at 300 pages / 96 MB total / 32 MB per image; text conversion caps 1,500 pages / 8 MB text; existing alpha.2 layout, tile-LOD, stroke-cache and lazy-native-init optimizations are unchanged.
+
+### Performance work in `0.3.0-alpha.1`
+
+No new host microbenchmark scenario was added; the same 13-scenario harness remains the regression guard and is re-run in CI. Changes in this release are UI/state/memory oriented rather than codec/layout algorithm changes: remembered theme schemes, `@Immutable` reader/study state, remembered selected-annotation filtering and quick-tool resolution, an 8 MB LRU cover bitmap cache keyed by path/mtime/variant, compact covers in list rows, cached library tag lists, and remembering study due-card/goal/filter derivations. On-device startup, frame-timing and memory effects are **not** measured here and require hardware/emulator verification.
 
 ### What changed for performance in `0.2.0-alpha.2`
 

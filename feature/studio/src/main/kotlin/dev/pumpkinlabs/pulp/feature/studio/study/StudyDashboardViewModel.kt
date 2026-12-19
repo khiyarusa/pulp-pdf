@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.feature.studio.study
 
 import android.app.Application
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -10,6 +11,7 @@ import dev.pumpkinlabs.pulp.core.common.model.Bookmark
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.Flashcard
 import dev.pumpkinlabs.pulp.core.common.model.FlashcardRating
+import dev.pumpkinlabs.pulp.core.common.model.AppPreferences
 import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.StudySessionRecord
 import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@Immutable
 data class StudyUiState(
     val notes: List<StudyNote> = emptyList(),
     val flashcards: List<Flashcard> = emptyList(),
@@ -28,6 +31,7 @@ data class StudyUiState(
     val sessions: List<StudySessionRecord> = emptyList(),
     val documents: List<DocumentSummary> = emptyList(),
     val snippets: List<TextSnippet> = emptyList(),
+    val dailyGoalMinutes: Int = AppPreferences().dailyGoalMinutes,
 ) {
     val dueCards: List<Flashcard> get() = flashcards.filter { it.dueAt <= System.currentTimeMillis() }.sortedBy { it.dueAt }
     val totalStudySeconds: Long get() = sessions.sumOf { it.durationSeconds }
@@ -51,8 +55,13 @@ class StudyDashboardViewModel(application: Application) : AndroidViewModel(appli
         base,
         graph.documents.observeActive(),
         graph.study.observeAllSnippets(),
-    ) { s, docs, snippets ->
-        s.copy(documents = docs, snippets = snippets)
+        graph.settings.preferences,
+    ) { s, docs, snippets, prefs ->
+        s.copy(
+            documents = docs,
+            snippets = snippets,
+            dailyGoalMinutes = prefs.dailyGoalMinutes.coerceIn(5, 240),
+        )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyUiState())
 
     fun saveNote(note: StudyNote) {
@@ -85,6 +94,11 @@ class StudyDashboardViewModel(application: Application) : AndroidViewModel(appli
 
     fun deleteHighlight(id: String) {
         viewModelScope.launch { graph.annotationStore.deleteAnnotation(id) }
+    }
+
+    fun setDailyGoal(minutes: Int) {
+        val safe = minutes.coerceIn(5, 240)
+        viewModelScope.launch { graph.settings.update { it.copy(dailyGoalMinutes = safe) } }
     }
 
     companion object {

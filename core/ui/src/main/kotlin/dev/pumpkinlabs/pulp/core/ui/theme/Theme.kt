@@ -1,14 +1,22 @@
 package dev.pumpkinlabs.pulp.core.ui.theme
 
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -39,7 +47,23 @@ object PulpTokens {
     val MediumWidth: Dp = 840.dp
 }
 
-private val LightColors = lightColorScheme(
+/** Curated reading backdrop tones (opaque ARGB) shared by reader and settings. */
+val ReadingBackdropPresets: List<Long> = listOf(
+    0xFFF4EFE7, // warm paper
+    0xFFF2E4C8, // sepia cream
+    0xFFE3EFE6, // sage mist
+    0xFFE6ECF5, // sky tint
+    0xFFF3E4E8, // blush paper
+    0xFFEFE6F7, // soft lavender
+    0xFFF5EBDD, // linen
+    0xFF2A2724, // charcoal
+    0xFF1B1A18, // night
+    0xFF121212, // near-black
+)
+
+private fun argb(value: Long): Color = Color(value.toInt())
+
+private val BaseLightColors = lightColorScheme(
     primary = Color(0xFFC25A12),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFFFE3D1),
@@ -74,7 +98,7 @@ private val LightColors = lightColorScheme(
     scrim = Color(0xFF000000),
 )
 
-private val DarkColors = darkColorScheme(
+private val BaseDarkColors = darkColorScheme(
     primary = Color(0xFFFFB27F),
     onPrimary = Color(0xFF4B2000),
     primaryContainer = Color(0xFF6B3407),
@@ -109,6 +133,123 @@ private val DarkColors = darkColorScheme(
     scrim = Color(0xFF000000),
 )
 
+private data class ToneSet(val main: Long, val onMain: Long, val container: Long, val onContainer: Long)
+
+private data class AccentRoles(
+    val lightPrimary: ToneSet,
+    val lightSecondary: ToneSet,
+    val lightTertiary: ToneSet,
+    val darkPrimary: ToneSet,
+    val darkSecondary: ToneSet,
+    val darkTertiary: ToneSet,
+)
+
+private fun ColorScheme.withRoles(light: Boolean, roles: AccentRoles): ColorScheme {
+    val primary = if (light) roles.lightPrimary else roles.darkPrimary
+    val secondary = if (light) roles.lightSecondary else roles.darkSecondary
+    val tertiary = if (light) roles.lightTertiary else roles.darkTertiary
+    return copy(
+        primary = argb(primary.main),
+        onPrimary = argb(primary.onMain),
+        primaryContainer = argb(primary.container),
+        onPrimaryContainer = argb(primary.onContainer),
+        secondary = argb(secondary.main),
+        onSecondary = argb(secondary.onMain),
+        secondaryContainer = argb(secondary.container),
+        onSecondaryContainer = argb(secondary.onContainer),
+        tertiary = argb(tertiary.main),
+        onTertiary = argb(tertiary.onMain),
+        tertiaryContainer = argb(tertiary.container),
+        onTertiaryContainer = argb(tertiary.onContainer),
+    )
+}
+
+/**
+ * Personalisation engine: six curated accent families in light/dark, optional dynamic wallpaper
+ * colours on Android 12+, and an optional pure-black AMOLED dark surface set.
+ */
+object PulpAccents {
+    data class PulpAccent(val key: String, val labelKey: String, val swatch: Long)
+
+    val all: List<PulpAccent> = listOf(
+        PulpAccent("pumpkin", "Pumpkin", 0xFFD96B1F),
+        PulpAccent("ocean", "Ocean", 0xFF1E88E5),
+        PulpAccent("forest", "Forest", 0xFF2E7D32),
+        PulpAccent("berry", "Berry", 0xFFD81B60),
+        PulpAccent("violet", "Violet", 0xFF7E57C2),
+        PulpAccent("graphite", "Graphite", 0xFF546E7A),
+    )
+
+    fun byKey(key: String): PulpAccent = all.firstOrNull { it.key == key } ?: all.first()
+
+    private fun rolesFor(key: String): AccentRoles = when (byKey(key).key) {
+        "ocean" -> AccentRoles(
+            lightPrimary = ToneSet(0xFF0061A4, 0xFFFFFFFF, 0xFFD1E4FF, 0xFF001D36),
+            lightSecondary = ToneSet(0xFF535F70, 0xFFFFFFFF, 0xFFD7E3F7, 0xFF101C2B),
+            lightTertiary = ToneSet(0xFF6B5778, 0xFFFFFFFF, 0xFFF2DAFF, 0xFF251431),
+            darkPrimary = ToneSet(0xFF9ECAFF, 0xFF003258, 0xFF00497D, 0xFFD1E4FF),
+            darkSecondary = ToneSet(0xFFBBC7DB, 0xFF253140, 0xFF3B4858, 0xFFD7E3F7),
+            darkTertiary = ToneSet(0xFFD6BEE4, 0xFF3B2948, 0xFF523F5F, 0xFFF2DAFF),
+        )
+        "forest" -> AccentRoles(
+            lightPrimary = ToneSet(0xFF2E6B35, 0xFFFFFFFF, 0xFFB1F2B4, 0xFF002108),
+            lightSecondary = ToneSet(0xFF52634F, 0xFFFFFFFF, 0xFFD5E8CF, 0xFF101F0F),
+            lightTertiary = ToneSet(0xFF39656B, 0xFFFFFFFF, 0xFFBCEBF1, 0xFF002023),
+            darkPrimary = ToneSet(0xFF96D598, 0xFF003912, 0xFF145222, 0xFFB1F2B4),
+            darkSecondary = ToneSet(0xFFB9CCB4, 0xFF243423, 0xFF3A4B39, 0xFFD5E8CF),
+            darkTertiary = ToneSet(0xFFA0CFD5, 0xFF00373C, 0xFF1F4E54, 0xFFBCEBF1),
+        )
+        "berry" -> AccentRoles(
+            lightPrimary = ToneSet(0xFFB3245A, 0xFFFFFFFF, 0xFFFFD9E0, 0xFF3F0019),
+            lightSecondary = ToneSet(0xFF74565F, 0xFFFFFFFF, 0xFFFFD9E2, 0xFF2B151C),
+            lightTertiary = ToneSet(0xFF7B5635, 0xFFFFFFFF, 0xFFFFDDB8, 0xFF2C1600),
+            darkPrimary = ToneSet(0xFFFFB1C4, 0xFF65002A, 0xFF8F0E41, 0xFFFFD9E0),
+            darkSecondary = ToneSet(0xFFE3BDC5, 0xFF422931, 0xFF5B3F48, 0xFFFFD9E2),
+            darkTertiary = ToneSet(0xFFEDBD90, 0xFF442B0D, 0xFF5D4122, 0xFFFFDDB8),
+        )
+        "violet" -> AccentRoles(
+            lightPrimary = ToneSet(0xFF6750A4, 0xFFFFFFFF, 0xFFEADDFF, 0xFF21005D),
+            lightSecondary = ToneSet(0xFF625B71, 0xFFFFFFFF, 0xFFE8DEF8, 0xFF1D192B),
+            lightTertiary = ToneSet(0xFF7D5260, 0xFFFFFFFF, 0xFFFFD8E4, 0xFF31111D),
+            darkPrimary = ToneSet(0xFFD0BCFF, 0xFF381E72, 0xFF4F378B, 0xFFEADDFF),
+            darkSecondary = ToneSet(0xFFCCC2DC, 0xFF332D41, 0xFF4A4458, 0xFFE8DEF8),
+            darkTertiary = ToneSet(0xFFEFB8C8, 0xFF492532, 0xFF633B48, 0xFFFFD8E4),
+        )
+        "graphite" -> AccentRoles(
+            lightPrimary = ToneSet(0xFF4F5B66, 0xFFFFFFFF, 0xFFD3E4F2, 0xFF0B1D29),
+            lightSecondary = ToneSet(0xFF5A5F65, 0xFFFFFFFF, 0xFFDFE3E8, 0xFF171C20),
+            lightTertiary = ToneSet(0xFF6E5A7E, 0xFFFFFFFF, 0xFFF3DAFF, 0xFF271432),
+            darkPrimary = ToneSet(0xFFB7C9D9, 0xFF21323F, 0xFF374856, 0xFFD3E4F2),
+            darkSecondary = ToneSet(0xFFC2C7CC, 0xFF2C3135, 0xFF43474C, 0xFFDFE3E8),
+            darkTertiary = ToneSet(0xFFD7BFE9, 0xFF3D2B4D, 0xFF554264, 0xFFF3DAFF),
+        )
+        else -> AccentRoles(
+            lightPrimary = ToneSet(0xFFC25A12, 0xFFFFFFFF, 0xFFFFE3D1, 0xFF3E1A00),
+            lightSecondary = ToneSet(0xFF6F5B4B, 0xFFFFFFFF, 0xFFF3E3D6, 0xFF28190D),
+            lightTertiary = ToneSet(0xFF3D6658, 0xFFFFFFFF, 0xFFBFEAD8, 0xFF002117),
+            darkPrimary = ToneSet(0xFFFFB27F, 0xFF4B2000, 0xFF6B3407, 0xFFFFDBC6),
+            darkSecondary = ToneSet(0xFFDDC2B0, 0xFF3E2D20, 0xFF564335, 0xFFFADDCB),
+            darkTertiary = ToneSet(0xFFA4CDBD, 0xFF0B372A, 0xFF254E40, 0xFFBFEAD8),
+        )
+    }
+
+    fun scheme(accentKey: String, dark: Boolean, amoled: Boolean = false): ColorScheme {
+        val roles = rolesFor(accentKey)
+        val base = if (dark) BaseDarkColors.withRoles(false, roles) else BaseLightColors.withRoles(true, roles)
+        return if (dark && amoled) {
+            base.copy(
+                background = Color.Black,
+                surface = Color(0xFF070707),
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF0E0E0E),
+                surfaceContainer = Color(0xFF141414),
+                surfaceContainerHigh = Color(0xFF1C1C1C),
+                surfaceContainerHighest = Color(0xFF252525),
+            )
+        } else base
+    }
+}
+
 private val PulpTypography = Typography(
     displaySmall = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 34.sp, lineHeight = 42.sp, letterSpacing = (-0.4).sp),
     headlineMedium = TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.SemiBold, fontSize = 27.sp, lineHeight = 34.sp, letterSpacing = (-0.2).sp),
@@ -132,13 +273,40 @@ private val PulpShapes = Shapes(
     extraLarge = RoundedCornerShape(28.dp),
 )
 
+@RequiresApi(Build.VERSION_CODES.S)
+private fun dynamicScheme(context: Context, dark: Boolean): ColorScheme =
+    if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
 @Composable
 fun PulpTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentTheme: String = "pumpkin",
+    dynamicColor: Boolean = false,
+    amoledDark: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val context = LocalContext.current
+    val colorScheme = remember(darkTheme, accentTheme, dynamicColor, amoledDark, context) {
+        val useDynamic = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        val base = if (useDynamic) {
+            dynamicScheme(context, darkTheme)
+        } else {
+            PulpAccents.scheme(accentTheme, darkTheme, amoled = false)
+        }
+        if (darkTheme && amoledDark) {
+            base.copy(
+                background = Color.Black,
+                surface = Color(0xFF070707),
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = Color(0xFF0E0E0E),
+                surfaceContainer = Color(0xFF141414),
+                surfaceContainerHigh = Color(0xFF1C1C1C),
+                surfaceContainerHighest = Color(0xFF252525),
+            )
+        } else base
+    }
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = colorScheme,
         typography = PulpTypography,
         shapes = PulpShapes,
         content = content,

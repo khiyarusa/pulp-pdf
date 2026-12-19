@@ -1,5 +1,6 @@
 package dev.pumpkinlabs.pulp.core.common.model
 
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolDockConfig
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -36,13 +37,20 @@ data class ReaderPreferences(
     val defaultZoom: Float = 1f,
     /** Last active annotation tool; restored when re-entering drawing mode or reopening a file. */
     val lastDrawingTool: String = Tool.BALLPOINT.name,
+    /** Ordered names of tools pinned in the reader drawing dock (user-customizable). */
+    val quickTools: List<String> = ToolDockConfig.DEFAULT_QUICK_TOOL_NAMES,
 )
 
 @Serializable
 data class AppPreferences(
     val themeMode: String = "system", // system | light | dark
     val dynamicColor: Boolean = false,
+    val accentTheme: String = "pumpkin", // pumpkin | ocean | forest | berry | violet | graphite
+    val amoledDark: Boolean = false,
     val languageTag: String = "system", // system | en | fa
+    val libraryViewMode: String = "grid", // grid | list
+    val librarySort: String = "RECENT", // DocumentSort name
+    val dailyGoalMinutes: Int = 20,
     val reader: ReaderPreferences = ReaderPreferences(),
     val toolStyles: Map<String, AnnotationStyle> = emptyMap(),
     val recentColors: List<Long> = emptyList(),

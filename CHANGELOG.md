@@ -2,6 +2,92 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.3.0-alpha.1] — 2026-12-19 (Personal workspace: accent themes, custom quick tools, library views & study goals)
+
+### Added — personalization studio
+
+- **Six curated accent themes** (`PulpAccents` — Pumpkin, Ocean, Forest, Berry, Violet, Graphite), each
+  with complete light/dark Material 3 primary/secondary/tertiary families. Accent choice is
+  persisted in `AppPreferences.accentTheme` and applied through a remembered `PulpTheme` scheme.
+- **Dynamic color** support wired to Android 12+ `dynamicLightColorScheme`/`dynamicDarkColorScheme`
+  (honouring the previously unused `dynamicColor` preference; cleanly disabled with an explanation
+  on older Android versions). Choosing an accent automatically turns off wallpaper colors so the
+  choice is visible immediately.
+- **Pure-black AMOLED dark theme** option (`amoledDark`) for OLED phones: black background/surface
+  and near-black container levels while keeping accent and content contrast.
+- **Ten curated reading backdrop tones** shared between Settings and the reader's display sheet
+  (warm paper, sepia, sage, sky, blush, lavender, linen, charcoal, night, near-black) with
+  accessible labels.
+- **Redesigned Settings** with a Pulp-branded header and card sections for Appearance, Reading
+  defaults, Drawing & tools, Study, Language, Backup and Privacy.
+
+### Added — custom quick tools and flexible reader controls
+
+- **User-pinnable quick tools** in the reader drawing dock (`ToolDockConfig`): choose any of the
+  drawing/shape/note tools (up to 12, ordered by selection) or pin none to leave only **All tools**.
+  Invalid/legacy preference names are ignored, duplicate entries removed, unknown non-empty lists
+  fall back safely to defaults, and Reset restores the curated set. `ReaderPreferences.quickTools`
+  persists the ordered names without changing payload formats.
+- **Share selected text** from the reader's text-selection bar through Android's share sheet
+  (`ACTION_SEND text/plain`), alongside Copy, Highlight, Save snippet, Note, Flashcard, Define and
+  Read aloud.
+- Shared localized `toolName()` mapping now drives the reader dock, tool picker, style sheet and
+  Settings quick-tool editor, removing duplicated tool-label code.
+
+### Added — library views, resume card and storage-friendly covers
+
+- **Grid / list view toggle** in Library and collection detail, persisted in
+  `AppPreferences.libraryViewMode`. List rows show compact covers, format badges, progress, tags,
+  author, pages and favorite state with full multi-select support.
+- **Persisted sort order** (`librarySort`): Library and collections remember the chosen sort across
+  app restarts; External preference updates stay in sync via the settings flow.
+- **Continue reading hero card** on the Library home when no filters/search/selection are active:
+  shows the most recent in-progress document with cover, page/progress bar and one-tap resume.
+- **Bounds memory-bounded cover bitmap cache** (8 MB `LruCache` keyed by path + mtime + compact
+  variant) with immediate cache hits before IO decode, reducing repeated cover decodes while
+  scrolling/switching views on low-end phones.
+- Cached `allTags` in `LibraryUiState` (computed once during recompute) instead of recomputing on
+  every Compose read.
+
+### Added — study motivation and portability
+
+- **Daily study goal** (`dailyGoalMinutes`, default 20 min, presets 10/20/30/45/60/90 in Settings):
+  `StudyCalculator.dailyGoalProgress` and `remainingGoalMinutes` drive a progress card on the Study
+  overview with remaining/complete copy and an in-place **Edit goal** dialog. Invalid/zero goals
+  fall back safely to 20 minutes.
+- **Share study summary**: export the whole study workspace (notes, flashcards, snippets,
+  highlights, bookmarks, with document titles and pages) as clean Markdown via Android's share
+  sheet. Pure `StudyExport.buildMarkdown` handles empty state and bracketed formatting and is
+  covered by tests; nothing leaves the device unless the user chooses a share target.
+- Remembered due-card list and filtered study lists avoid repeated filtering/sorting per
+  recomposition; study state and reader state are annotated `@Immutable` for Compose skipping.
+
+### Performance and cleanup
+
+- Compose stability: `@Immutable` on `ReaderUiState`, `SearchUiState` and `StudyUiState`; reader
+  selected annotations are remembered per annotation list/selection instead of filtered on every
+  recomposition; quick tools resolution is remembered; theme schemes are remembered by
+  dark/accent/dynamic/AMOLED inputs instead of rebuilding on every root recomposition.
+- Library cover LRU cache + compact list decoding, cached tag list, persisted-view/sort flows only
+  recompute when sort/view actually change, and `Continue reading` selection is remembered.
+- Study due-card and goal calculations are remembered from the underlying flashcard/session data.
+- Settings and reader quick-tool previews reuse the pure `ToolDockConfig.resolve` result.
+- Existing alpha.3 layout/LOD/stroke-cache/format-conversion performance work is preserved; no new
+  network permission, telemetry, account or cloud dependency was added.
+
+### Tests and verification
+
+- New/expanded pure JVM tests: `ToolDockConfigTest` (defaults, sanitation, cap, empty/corrupt
+  behavior, order-preserving toggle, non-pinnable tools) and `StudyToolsTest` additions (daily goal
+  progress/remaining incl. invalid goals and rounding; Markdown study export sections, empty state,
+  fallback titles, snippets/highlights/bookmarks). Total **161 JVM tests, 0 failures**.
+- Existing **7 Robolectric/Compose tests** continue to pass (reader touch ownership + colour sheet).
+- `:app:compileDebugKotlin` successful locally. Full CI/lint/signed release verification is
+  recorded below and in `TEST_PLAN.md` after the workflows complete.
+- Permanent backward compatibility: all new preference fields have defaults, so existing
+  `app_preferences_json_v1` data and backup packages load without migration; unknown accent/view
+  values normalize safely.
+
 ## [0.2.0-alpha.3] — 2026-12-19 (Colourful annotation studio, multi-format import, library filters & study workspace)
 
 ### Added — richer colour studio and brushes
