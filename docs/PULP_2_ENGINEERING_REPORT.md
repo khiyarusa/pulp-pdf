@@ -31,7 +31,8 @@ Reported on hardware: writing lagged noticeably ("I write and it appears seconds
 
 ### 0.4 Verification and limits
 
-- Local: **163 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed release results recorded after workflows.
+- Local: **163 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful.
+- **CI/release:** PR CI run `50527527880` (PR #5, commit `3b88d35`), main CI run `50528427015` (merge commit `c4c6c53`) and Release workflow run `50528432128` all succeeded with signing secrets detected (tests, Android Lint, signed builds, signature/alignment verification and publishing). Release: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.4.0-alpha.1> (tag `v0.4.0-alpha.1` → `c4c6c53`). Downloaded artifacts re-verified: signed APK 81,842,387 bytes, V2 valid, zipalign OK, versionCode 7 / versionName `0.4.0-alpha.1`, four ABIs, only harmless permissions, SHA-256 `9a0407b4d99f0f05e002cb84d93656ce12ea4af12bd63897a6e83f3b5b8a1534`, cert `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; AAB 56,702,399 bytes `jar verified.` SHA-256 `88a0e7a281f2317ab38201a29a5b92a4f3b3929370c126b2d026073638a0179b`; debug APK 91,292,016 bytes SHA-256 `d11d344f82ce9387ef6b935b91694c97a9c0ce57b7c4ee2214f3dd06c1364fdf`; `SHA256SUMS.txt` check all OK.
 - **Not hardware-verified:** actual stylus latency, 24× native PDFium tile rendering, memory pressure with the larger bitmap budgets, and animation smoothness cannot be measured in this environment (no device/emulator/display). Pure math/coverage/ordering/sharpness-bucket tests and compile are green; hardware confirmation remains required.
 
 ## 0. v0.3.0-alpha.1 update — personal workspace, flexibility and heavier UI optimization

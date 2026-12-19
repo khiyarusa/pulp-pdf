@@ -71,6 +71,8 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 - No new permissions, telemetry or cloud dependency; storage/preferences/payload formats unchanged
   (announcement of viewer zoom up to 24× is UI/rendering only; existing annotations are untouched).
 
+- **Verified release `v0.4.0-alpha.1`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.4.0-alpha.1>; PR CI run [50527527880](https://github.com/khiyarusa/pulp-pdf/actions/runs/50527527880) (PR #5, commit `3b88d35`, merged to main as `c4c6c53`), main CI run [50528427015](https://github.com/khiyarusa/pulp-pdf/actions/runs/50528427015) and Release workflow run [50528432128](https://github.com/khiyarusa/pulp-pdf/actions/runs/50528432128) all succeeded with signing secrets detected. Published `pulp-0.4.0-alpha.1.apk` (81,842,387 bytes; V2 signed, zipalign OK, package `dev.pumpkinlabs.pulp` versionCode 7/versionName `0.4.0-alpha.1`, four ABIs, only harmless permissions, no INTERNET/ACCESS_NETWORK_STATE; SHA-256 `9a0407b4d99f0f05e002cb84d93656ce12ea4af12bd63897a6e83f3b5b8a1534`; signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`), `pulp-0.4.0-alpha.1.aab` (56,702,399 bytes; `jar verified.`; SHA-256 `88a0e7a281f2317ab38201a29a5b92a4f3b3929370c126b2d026073638a0179b`), `pulp-0.4.0-alpha.1-debug.apk` (91,292,016 bytes; V2 signed and zipaligned; SHA-256 `d11d344f82ce9387ef6b935b91694c97a9c0ce57b7c4ee2214f3dd06c1364fdf`) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). No physical-device install/gesture run was performed.
+
 ## [0.3.0-alpha.1] — 2026-12-19 (Personal workspace: accent themes, custom quick tools, library views & study goals)
 
 ### Added — personalization studio
