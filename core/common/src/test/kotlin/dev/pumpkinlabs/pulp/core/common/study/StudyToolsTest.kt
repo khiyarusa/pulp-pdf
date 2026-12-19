@@ -86,6 +86,59 @@ class StudyToolsTest {
     }
 
     @Test
+    fun dailyGoalProgressAndRemainingMinutesClampSafely() {
+        val stats = StudyStatistics(todaySeconds = 600)
+        assertEquals(0.5f, StudyCalculator.dailyGoalProgress(stats, 20), 0.0001f)
+        assertEquals(10, StudyCalculator.remainingGoalMinutes(stats, 20))
+        val met = StudyStatistics(todaySeconds = 3600)
+        assertEquals(1f, StudyCalculator.dailyGoalProgress(met, 20), 0.0001f)
+        assertEquals(0, StudyCalculator.remainingGoalMinutes(met, 20))
+        // Invalid goals fall back to the 20-minute default instead of dividing by zero.
+        assertEquals(0.5f, StudyCalculator.dailyGoalProgress(stats, 0), 0.0001f)
+        assertEquals(0.5f, StudyCalculator.dailyGoalProgress(stats, -5), 0.0001f)
+        assertEquals(15, StudyCalculator.remainingGoalMinutes(StudyStatistics(todaySeconds = 300), 0))
+        // Partial minutes round up so "minutes left" never shows 0 before the goal is met.
+        assertEquals(1, StudyCalculator.remainingGoalMinutes(StudyStatistics(todaySeconds = 1190), 20))
+    }
+
+    @Test
+    fun studyExportBuildsMarkdownSectionsAndHandlesEmptyData() {
+        val empty = StudyExport.buildMarkdown(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()) { "General" }
+        assertTrue(empty.contains("# Pulp study export"))
+        assertTrue(empty.contains("No study items yet"))
+
+        val note = StudyNote(id = "n1", documentId = "d1", pageIndex = 2, chapter = "Ch 1", title = "Newton", body = "Force equals mass times acceleration.", tags = listOf("physics"))
+        val card = Flashcard(id = "c1", documentId = "d1", front = "Unit of force?", back = "Newton", reviews = 3)
+        val snippet = TextSnippet(id = "s1", documentId = "d1", pageIndex = 0, text = "Inertia\nstays")
+        val highlight = AnnotationSummary(
+            id = "h1", documentId = "d1", pageIndex = 1, type = AnnotationType.HIGHLIGHT_TEXT,
+            text = "Momentum is conserved", colorArgb = 0xFFFFD43B, createdAt = 0, updatedAt = 0,
+            bounds = PageBox(0f, 0f, 1f, 1f),
+        )
+        val bookmark = Bookmark(id = "b1", documentId = "missing", pageIndex = 4, label = "", kind = BookmarkKind.IMPORTANT_PAGE)
+        val md = StudyExport.buildMarkdown(listOf(note), listOf(card), listOf(snippet), listOf(highlight), listOf(bookmark)) { id ->
+            if (id == "d1") "Physics" else "General"
+        }
+        assertTrue(md.contains("## Notes (1)"))
+        assertTrue(md.contains("### Newton"))
+        assertTrue(md.contains("Physics · Page 3 · Ch 1"))
+        assertTrue(md.contains("Force equals mass times acceleration."))
+        assertTrue(md.contains("#physics"))
+        assertTrue(md.contains("## Flashcards (1)"))
+        assertTrue(md.contains("**Q:** Unit of force?"))
+        assertTrue(md.contains("**A:** Newton"))
+        assertTrue(md.contains("3 reviews"))
+        assertTrue(md.contains("## Snippets (1)"))
+        assertTrue(md.contains("> Inertia\n> stays"))
+        assertTrue(md.contains("Physics, Page 1"))
+        assertTrue(md.contains("## Highlights (1)"))
+        assertTrue(md.contains("Momentum is conserved — Physics, Page 2"))
+        assertTrue(md.contains("## Bookmarks (1)"))
+        assertTrue(md.contains("Important page — General, Page 5"))
+        assertTrue(md.contains("Exported locally from Pulp"))
+    }
+
+    @Test
     fun filtersAreCaseInsensitiveAndIgnoreBlankQueries() {
         val notes = listOf(
             StudyNote(id = "1", title = "Biology chapter", body = "Cells and mitochondria", tags = listOf("science")),

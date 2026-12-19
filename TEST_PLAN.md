@@ -4,11 +4,11 @@
 
 | Layer | Status in this release | Evidence |
 |---|---|---|
-| JVM unit tests (`core:common`) | **Executed and passing — 156 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
+| JVM unit tests (`core:common`) | **Executed and passing — 161 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 7 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4 touch-ownership tests) and `StyleSheetColorTest` (3 colour-sheet regression tests) |
-| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.2.0-alpha.3` | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow — passed** for `v0.2.0-alpha.3`: PR CI `50466593003`, main CI `50468043601`, Release `50468085574`; downloaded assets re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed** in branch CI `50466593003`, main CI `50468043601`, Release `50468085574` and locally (`:app:lintDebug`, BUILD SUCCESSFUL) | `app/build/reports/lint-results-debug.txt`, CI logs |
+| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.3.0-alpha.1` | local Gradle compile |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.3.0-alpha.1` run links/artifact verification are recorded after the release workflow; previous alpha.3 PR CI `50466593003`, main CI `50468043601`, Release `50468085574` passed | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed** for alpha.3 in CI and locally; alpha.3.0-alpha.1 lint runs in branch/main CI and Release workflow (recorded after completion) | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
@@ -39,7 +39,7 @@ Commands:
 ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-19, `0.2.0-alpha.3`): **156 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). The same counts passed in PR CI `50466593003`, main CI `50468043601` and Release `50468085574`. Alpha.2 baseline was 136 JVM + 4 Robolectric/Compose tests; alpha.3 adds 20 pure JVM tests and 3 colour-sheet Compose tests.
+Latest local result (2026-12-19, `0.3.0-alpha.1`): **161 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.3 baseline was 156 JVM + 7 Robolectric/Compose tests; alpha.3.0-alpha.1 adds 5 pure JVM tests (`ToolDockConfigTest` 3, `StudyToolsTest` daily-goal/Markdown-export 2).
 
 Coverage map:
 
@@ -69,7 +69,16 @@ Coverage map:
 | `StyleSheetColorTest` (new in alpha.3, `feature:reader`, Robolectric + Compose) | Palette swatch applies opaque ARGB (`Crimson` → `0xFF991B1B`); Auto color invokes callback; custom hex `#7F123456` is not applied while typing and applies normalized opaque `0xFF123456` on Apply; palette names are distinct within each palette |
 | `ColorPaletteTest` (new in alpha.3) | Opaque normalization strips alpha but preserves RGB; RGB channel clamping; palette/member uniqueness and opacity; auto-colour picks first unused, ignores alpha variants, cycles on fully-used palettes; highlighter vs pen palette selection; annotation-selection palette heuristic; curated favorites coverage; new brush defaults/type mapping |
 | `DocumentFormatsTest` (new in alpha.3) | Detection from extension/MIME/magic for PDF, TXT/Markdown, images, CBZ/ZIP; explicit rejection of ZIP-office formats (DOCX, EPUB); MIME/badge/title helpers; Markdown headings/lists/tasks/quotes/code/inline cleanup parsing; plain-text paragraphs and Persian RTL detection |
-| `StudyToolsTest` (new in alpha.3) | Empty statistics; today/total/session counts and 3-day streak; streak grace for yesterday and break after a gap; active session elapsed time and midnight-crossing contribution; case-insensitive note/flashcard/highlight/snippet/bookmark filters |
+| `StudyToolsTest` (expanded in alpha.3.0-alpha.1) | Empty statistics; today/total/session counts and 3-day streak; streak grace for yesterday and break after a gap; active session elapsed time and midnight-crossing contribution; case-insensitive note/flashcard/highlight/snippet/bookmark filters; daily goal fraction/remaining with invalid-goal fallback and rounding; `StudyExport.buildMarkdown` empty state, all sections, fallback document titles and multiline snippets |
+| `ToolDockConfigTest` (new in alpha.3.0-alpha.1) | Default quick tools valid/bounded/non-empty; resolve drops unknown/duplicate/non-pinnable names and caps at 12; explicit empty list preserved while corrupted non-empty falls back to defaults; order-preserving toggle add/remove, non-allowed no-op, limit respected |
+
+Alpha.3.0-alpha.1 review notes / edge cases fixed during implementation:
+
+- `ToolDockConfig.resolve` distinguishes explicitly empty preferences (user chose no pinned tools) from corrupted non-empty tool lists (falls back to curated defaults), while filtering legacy/unknown/non-pinnable names and enforcing the 12-tool cap.
+- Library sort/view preferences are restored from DataStore and kept in sync without recomputing the grid when unrelated preferences change; collection header and `Continue reading` header avoid nullable smart-cast/always-true conditions.
+- Theme accent selection turns off dynamic wallpaper colours when the user explicitly picks an accent, so the chosen accent is visible immediately; dynamic colour is gated to Android 12+ with a disabled switch/explanation on older devices.
+- Library list-mode selection icon distinguishes selected vs unselected rows; empty study export shows a localized message instead of sharing an empty document; invalid/zero study goals fall back to 20 minutes rather than dividing by zero.
+- Cover cache keys include path, mtime and compact/full variant so list thumbnails cannot collide with full grid covers in the 8 MB LRU.
 
 Alpha.3 review defects caught and fixed:
 

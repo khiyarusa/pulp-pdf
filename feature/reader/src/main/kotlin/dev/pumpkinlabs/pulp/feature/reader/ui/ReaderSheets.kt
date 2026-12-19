@@ -123,7 +123,9 @@ import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
+import dev.pumpkinlabs.pulp.core.ui.i18n.toolName
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpTokens
+import dev.pumpkinlabs.pulp.core.ui.theme.ReadingBackdropPresets
 import kotlin.math.roundToInt
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
 import dev.pumpkinlabs.pulp.feature.reader.AnnotationDialogRequest
@@ -137,7 +139,6 @@ import java.util.Locale
 
 enum class ReaderSheet { SEARCH, OUTLINE, STUDY, DISPLAY, GOTO, EXPORT, STYLE }
 
-private val CUSTOM_BACKGROUNDS = listOf(0xFFF4EFE7, 0xFFF2E4C8, 0xFFE3EFE6, 0xFFE6ECF5, 0xFFF3E4E8, 0xFF2A2724, 0xFF121212)
 
 // -------------------------------------------------------------------------------------------
 // Search
@@ -394,8 +395,14 @@ fun DisplaySheet(
             if (prefs.readingTheme == ReadingTheme.CUSTOM) {
                 Spacer(Modifier.height(6.dp))
                 Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    CUSTOM_BACKGROUNDS.forEach { argb ->
-                        ColorDot(Color(argb.toInt()), selected = prefs.customBackgroundArgb == argb, onClick = { onUpdate { it.copy(customBackgroundArgb = argb) } })
+                    ReadingBackdropPresets.forEach { argb ->
+                        ColorDot(
+                            color = Color(argb.toInt()),
+                            selected = prefs.customBackgroundArgb == argb,
+                            onClick = { onUpdate { it.copy(customBackgroundArgb = argb) } },
+                            size = 32.dp,
+                            label = Formats.hex(argb),
+                        )
                     }
                 }
             }
@@ -562,42 +569,7 @@ private val SMOOTHING_BRUSHES = setOf(
 private val PRESSURE_BRUSHES = setOf(BrushKind.BALLPOINT, BrushKind.PENCIL, BrushKind.INK_PEN, BrushKind.BRUSH, BrushKind.MARKER)
 
 @Composable
-private fun styleToolName(tool: Tool?): String = when (tool) {
-    Tool.BALLPOINT -> str("Ballpoint")
-    Tool.FINE_PEN -> str("Fine pen")
-    Tool.PENCIL -> str("Pencil")
-    Tool.INK_PEN -> str("Ink pen")
-    Tool.BRUSH -> str("Brush")
-    Tool.MARKER -> str("Marker")
-    Tool.HIGHLIGHTER -> str("Highlighter")
-    Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
-    Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
-    Tool.SPRAY -> str("Spray")
-    Tool.CALLIGRAPHY_PEN -> str("Calligraphy pen")
-    Tool.SOFT_BRUSH -> str("Soft brush")
-    Tool.CHISEL_MARKER -> str("Chisel marker")
-    Tool.CHARCOAL -> str("Charcoal")
-    Tool.PASTEL_HIGHLIGHTER -> str("Pastel highlighter")
-    Tool.ERASER_STROKE -> str("Stroke eraser")
-    Tool.ERASER_PIXEL -> str("Pixel eraser")
-    Tool.LINE -> str("Line")
-    Tool.ARROW -> str("Arrow")
-    Tool.RULER -> str("Ruler")
-    Tool.RECTANGLE -> str("Rectangle")
-    Tool.ROUNDED_RECTANGLE -> str("Rounded rectangle")
-    Tool.CIRCLE -> str("Circle")
-    Tool.ELLIPSE -> str("Ellipse")
-    Tool.TRIANGLE -> str("Triangle")
-    Tool.POLYGON -> str("Polygon")
-    Tool.FREEFORM_SHAPE -> str("Freeform shape")
-    Tool.STICKY_NOTE -> str("Sticky note")
-    Tool.TEXT_BOX -> str("Text box")
-    Tool.STAMP -> str("Stamp")
-    Tool.LASER_POINTER -> str("Laser pointer")
-    Tool.IMAGE -> str("Image")
-    Tool.SIGNATURE -> str("Signature")
-    null -> str("Style")
-}
+private fun styleToolName(tool: Tool?): String = toolName(tool)
 
 /**
  * Unified tool settings sheet. All changes are previewed live locally and committed as one

@@ -211,7 +211,12 @@ private fun PulpRoot(activity: MainActivity) {
         }
     }
 
-    PulpTheme(darkTheme = darkTheme) {
+    PulpTheme(
+        darkTheme = darkTheme,
+        accentTheme = preferences.accentTheme,
+        dynamicColor = preferences.dynamicColor,
+        amoledDark = preferences.amoledDark,
+    ) {
         androidx.compose.runtime.CompositionLocalProvider(
             LocalPulpStrings provides strings,
             LocalLayoutDirection provides if (strings.isRtl()) LayoutDirection.Rtl else LayoutDirection.Ltr,

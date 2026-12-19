@@ -76,6 +76,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NearMe
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Style
@@ -130,6 +131,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
 import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
+import dev.pumpkinlabs.pulp.core.common.annotation.ToolDockConfig
 import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationPresets
 import dev.pumpkinlabs.pulp.core.common.model.BrushKind
@@ -154,6 +156,7 @@ import dev.pumpkinlabs.pulp.core.ui.components.SaveIndicatorBadge
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
+import dev.pumpkinlabs.pulp.core.ui.i18n.toolName
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpTokens
 import dev.pumpkinlabs.pulp.core.ui.theme.readingBackgroundColor
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
@@ -194,6 +197,10 @@ fun ReaderScreen(
     val session by vm.sessionFlow.collectAsStateWithLifecycle()
     val strings = LocalPulpStrings.current
     val readerPrefs = state.preferences.reader
+    val quickTools = remember(readerPrefs.quickTools) { ToolDockConfig.resolve(readerPrefs.quickTools) }
+    val selectedAnnotations = remember(annotations, state.selectedIds) {
+        if (state.selectedIds.isEmpty()) emptyList() else annotations.filter { it.id in state.selectedIds }
+    }
     val background = readingBackgroundColor(readerPrefs.readingTheme.name, readerPrefs.customBackgroundArgb)
 
     var readerView by remember { mutableStateOf<ReaderPageView?>(null) }
@@ -517,6 +524,12 @@ fun ReaderScreen(
                                 if (sel != null) openDictionary(context, sel.text) { message -> scope.launch { snackbar.showSnackbar(message) } }
                             },
                             onSpeak = { if (state.ttsSpeaking) vm.stopSpeaking() else vm.speakTextSelection() },
+                            onShare = {
+                                val sel = state.textSelection
+                                if (sel != null) {
+                                    shareText(context, sel.text) { message -> scope.launch { snackbar.showSnackbar(message) } }
+                                }
+                            },
                             onClose = { vm.clearTextSelection() },
                         )
                     }
@@ -527,6 +540,7 @@ fun ReaderScreen(
                     state.mode == AnnotationMode.DRAWING -> {
                         DrawingDock(
                             state = state,
+                            quickTools = quickTools,
                             onColor = { argb -> vm.setActiveColor(argb) },
                             onOpenStyle = {
                                 overlayView?.cancelActiveGesture()
@@ -555,7 +569,7 @@ fun ReaderScreen(
                     state.mode == AnnotationMode.SELECTION || state.mode == AnnotationMode.EDIT -> {
                         SelectionDock(
                             state = state,
-                            annotations = annotations,
+                            selected = selectedAnnotations,
                             onDelete = { vm.deleteSelected() },
                             onDuplicate = { vm.duplicateSelected() },
                             onCopy = { vm.copySelected() },
@@ -734,7 +748,7 @@ fun ReaderScreen(
         )
         ReaderSheet.STYLE -> StyleSheet(
             state = state,
-            selectedAnnotations = annotations.filter { it.id in state.selectedIds },
+            selectedAnnotations = selectedAnnotations,
             onColor = { argb ->
                 if (state.mode != AnnotationMode.DRAWING && state.selectedIds.isNotEmpty()) {
                     vm.applyStyleToSelection { it.copy(colorArgb = argb) }
@@ -1087,41 +1101,7 @@ private fun ReaderDock(state: ReaderUiState, onDisplay: () -> Unit, onTextSelect
 }
 
 @Composable
-private fun toolLabel(tool: Tool): String = when (tool) {
-    Tool.BALLPOINT -> str("Ballpoint")
-    Tool.FINE_PEN -> str("Fine pen")
-    Tool.PENCIL -> str("Pencil")
-    Tool.INK_PEN -> str("Ink pen")
-    Tool.BRUSH -> str("Brush")
-    Tool.MARKER -> str("Marker")
-    Tool.HIGHLIGHTER -> str("Highlighter")
-    Tool.HIGHLIGHTER_TEXT -> str("Text highlight")
-    Tool.HIGHLIGHTER_FREEFORM -> str("Free highlight")
-    Tool.SPRAY -> str("Spray")
-    Tool.CALLIGRAPHY_PEN -> str("Calligraphy pen")
-    Tool.SOFT_BRUSH -> str("Soft brush")
-    Tool.CHISEL_MARKER -> str("Chisel marker")
-    Tool.CHARCOAL -> str("Charcoal")
-    Tool.PASTEL_HIGHLIGHTER -> str("Pastel highlighter")
-    Tool.ERASER_STROKE -> str("Stroke eraser")
-    Tool.ERASER_PIXEL -> str("Pixel eraser")
-    Tool.LINE -> str("Line")
-    Tool.RULER -> str("Ruler")
-    Tool.ARROW -> str("Arrow")
-    Tool.RECTANGLE -> str("Rectangle")
-    Tool.ROUNDED_RECTANGLE -> str("Rounded rectangle")
-    Tool.CIRCLE -> str("Circle")
-    Tool.ELLIPSE -> str("Ellipse")
-    Tool.TRIANGLE -> str("Triangle")
-    Tool.POLYGON -> str("Polygon")
-    Tool.FREEFORM_SHAPE -> str("Freeform shape")
-    Tool.STICKY_NOTE -> str("Sticky note")
-    Tool.TEXT_BOX -> str("Text box tool")
-    Tool.IMAGE -> str("Image")
-    Tool.SIGNATURE -> str("Signature tool")
-    Tool.STAMP -> str("Stamp tool")
-    Tool.LASER_POINTER -> str("Laser pointer")
-}
+private fun toolLabel(tool: Tool): String = toolName(tool)
 
 private fun toolIcon(tool: Tool): ImageVector = when (tool) {
     Tool.BALLPOINT, Tool.FINE_PEN, Tool.INK_PEN, Tool.PENCIL, Tool.CALLIGRAPHY_PEN, Tool.CHARCOAL -> Icons.Outlined.Edit
@@ -1203,6 +1183,7 @@ private fun ToolPickerSheet(activeTool: Tool?, onSelect: (Tool) -> Unit, onDismi
 @Composable
 private fun DrawingDock(
     state: ReaderUiState,
+    quickTools: List<Tool>,
     onColor: (Long) -> Unit,
     onOpenStyle: () -> Unit,
     onOpenToolPicker: () -> Unit,
@@ -1330,7 +1311,7 @@ private fun DrawingDock(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 QuickToolChip(str("All tools"), Icons.Outlined.Category, selected = false, onClick = onOpenToolPicker)
-                ToolStylePolicy.QUICK_TOOLS.forEach { tool ->
+                quickTools.forEach { tool ->
                     QuickToolChip(toolLabel(tool), toolIcon(tool), selected = activeTool == tool, onClick = { onSelectTool(tool) })
                 }
             }
@@ -1360,7 +1341,7 @@ private fun QuickToolChip(label: String, icon: ImageVector, selected: Boolean, o
 @Composable
 private fun SelectionDock(
     state: ReaderUiState,
-    annotations: List<Annotation>,
+    selected: List<Annotation>,
     onDelete: () -> Unit,
     onDuplicate: () -> Unit,
     onCopy: () -> Unit,
@@ -1375,7 +1356,6 @@ private fun SelectionDock(
     onDone: () -> Unit,
 ) {
     val hasSelection = state.selectedIds.isNotEmpty()
-    val selected = annotations.filter { it.id in state.selectedIds }
     var moreOpen by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -1481,6 +1461,7 @@ private fun TextSelectionBar(
     onFlashcard: () -> Unit,
     onDefine: () -> Unit,
     onSpeak: () -> Unit,
+    onShare: () -> Unit,
     onClose: () -> Unit,
 ) {
     Surface(
@@ -1528,6 +1509,7 @@ private fun TextSelectionBar(
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 DockButton(Icons.Outlined.ContentCopy, str("Copy"), onCopy)
+                DockButton(Icons.Outlined.Share, str("Share"), onShare)
                 DockButton(Icons.Outlined.Style, str("Highlight"), { onHighlight(null) })
                 DockButton(Icons.Outlined.BookmarkAdd, str("Save snippet"), onSnippet)
                 DockButton(Icons.Outlined.Add, str("Add note"), onNote)
@@ -1564,6 +1546,18 @@ private fun Context.findActivity(): Activity? {
         c = c.baseContext
     }
     return null
+}
+
+private fun shareText(context: Context, text: String, onError: (String) -> Unit) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    try {
+        context.startActivity(Intent.createChooser(intent, text.take(40)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: Exception) {
+        onError("No app can share this text")
+    }
 }
 
 private fun openDictionary(context: Context, text: String, onError: (String) -> Unit) {

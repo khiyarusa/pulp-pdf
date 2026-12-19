@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.feature.studio.study
 
 import android.content.ClipData
+import android.content.Intent
 import android.content.ClipboardManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +36,10 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.TextSnippet
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -71,6 +76,7 @@ import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
 import dev.pumpkinlabs.pulp.core.common.study.FlashcardScheduler
 import dev.pumpkinlabs.pulp.core.common.study.StudyCalculator
+import dev.pumpkinlabs.pulp.core.common.study.StudyExport
 import dev.pumpkinlabs.pulp.core.common.study.StudyFilters
 import dev.pumpkinlabs.pulp.core.common.study.StudyStatistics
 import dev.pumpkinlabs.pulp.core.ui.components.EmptyState
@@ -112,6 +118,47 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         str("History"),
     )
     val stats = remember(state.sessions) { StudyCalculator.compute(state.sessions) }
+    val dueCards = remember(state.flashcards) {
+        state.flashcards.filter { it.dueAt <= System.currentTimeMillis() }.sortedBy { it.dueAt }
+    }
+    val goalProgress = remember(stats.todaySeconds, state.dailyGoalMinutes) {
+        StudyCalculator.dailyGoalProgress(stats, state.dailyGoalMinutes)
+    }
+    val goalRemaining = remember(stats.todaySeconds, state.dailyGoalMinutes) {
+        StudyCalculator.remainingGoalMinutes(stats, state.dailyGoalMinutes)
+    }
+    var showGoalDialog by remember { mutableStateOf(false) }
+    val contextForShare = LocalContext.current
+    val shareTitle = str("Share study summary")
+    val nothingToExportMsg = str("Nothing to export yet")
+    val noShareAppMsg = str("No app can share text")
+
+    fun shareStudy() {
+        val total = state.notes.size + state.flashcards.size + state.snippets.size +
+            state.highlights.size + state.bookmarks.size
+        if (total == 0) {
+            android.widget.Toast.makeText(contextForShare, nothingToExportMsg, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val summary = StudyExport.buildMarkdown(
+            notes = state.notes,
+            flashcards = state.flashcards,
+            snippets = state.snippets,
+            highlights = state.highlights,
+            bookmarks = state.bookmarks,
+            titleFor = { state.documentTitle(it) },
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "Pulp study export")
+            putExtra(Intent.EXTRA_TEXT, summary)
+        }
+        runCatching {
+            contextForShare.startActivity(Intent.createChooser(send, shareTitle))
+        }.onFailure {
+            android.widget.Toast.makeText(contextForShare, noShareAppMsg, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
 
     fun startReview(queue: List<String>) {
         if (queue.isEmpty()) return
@@ -123,7 +170,15 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        PulpTopBar(title = str("Study"), onBack = onBack)
+        PulpTopBar(
+            title = str("Study"),
+            onBack = onBack,
+            actions = {
+                IconButton(onClick = { shareStudy() }) {
+                    Icon(Icons.Outlined.Share, contentDescription = str("Share study summary"))
+                }
+            },
+        )
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -169,9 +224,13 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             TAB_OVERVIEW -> StudyOverview(
                 state = state,
                 stats = stats,
-                onReview = { startReview(state.dueCards.map { it.id }) },
+                dueCards = dueCards,
+                goalProgress = goalProgress,
+                goalRemainingMinutes = goalRemaining,
+                onReview = { startReview(dueCards.map { it.id }) },
                 onAddNote = { addingNote = true },
                 onAddCard = { addingCard = true },
+                onEditGoal = { showGoalDialog = true },
             )
             TAB_NOTES -> NotesTab(
                 state = state,
@@ -202,13 +261,13 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 FlashcardsTab(
                     state = state,
                     query = query,
+                    dueCount = dueCards.size,
                     onAdd = { addingCard = true },
                     onEdit = { editingCard = it },
                     onDelete = { vm.deleteFlashcard(it.id) },
                     onReview = {
-                        val due = state.dueCards
-                        if (due.isNotEmpty()) {
-                            startReview(due.map { it.id })
+                        if (dueCards.isNotEmpty()) {
+                            startReview(dueCards.map { it.id })
                         } else {
                             startReview(state.flashcards.sortedBy { it.dueAt }.map { it.id })
                         }
@@ -248,15 +307,58 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     editingCard?.let { card ->
         FlashcardEditDialog(card, state.documents, onSave = { vm.saveFlashcard(it); editingCard = null }, onDismiss = { editingCard = null })
     }
+    if (showGoalDialog) {
+        DailyGoalDialog(
+            currentMinutes = state.dailyGoalMinutes,
+            onSelect = { minutes -> vm.setDailyGoal(minutes); showGoalDialog = false },
+            onDismiss = { showGoalDialog = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DailyGoalDialog(currentMinutes: Int, onSelect: (Int) -> Unit, onDismiss: () -> Unit) {
+    val goals = listOf(10, 20, 30, 45, 60, 90)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(str("Daily study goal")) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    str("A gentle target for time spent reading and studying today. Tracked only on this device."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    goals.forEach { minutes ->
+                        FilterChip(
+                            selected = currentMinutes == minutes,
+                            onClick = { onSelect(minutes) },
+                            label = { Text(str("%1\$d min", minutes)) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(str("Close")) } },
+    )
 }
 
 @Composable
 private fun StudyOverview(
     state: StudyUiState,
     stats: StudyStatistics,
+    dueCards: List<Flashcard>,
+    goalProgress: Float,
+    goalRemainingMinutes: Int,
     onReview: () -> Unit,
     onAddNote: () -> Unit,
     onAddCard: () -> Unit,
+    onEditGoal: () -> Unit,
 ) {
     val opened = remember(state.documents) {
         state.documents.filter { it.readingProgress > 0f || it.lastOpenedAt != null }
@@ -273,7 +375,7 @@ private fun StudyOverview(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatCard(str("Flashcards"), state.flashcards.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.tertiaryContainer)
-                    StatCard(str("Due"), state.dueCards.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.surfaceContainerHigh)
+                    StatCard(str("Due"), dueCards.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.surfaceContainerHigh)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatCard(str("Snippets"), state.snippets.size.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -291,20 +393,45 @@ private fun StudyOverview(
             }
         }
         item {
+            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            str("Daily study goal"),
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = onEditGoal) { Text(str("Edit goal")) }
+                    }
+                    Text(
+                        str("%1\$d of %2\$d min today", (stats.todaySeconds / 60).toInt(), state.dailyGoalMinutes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                    )
+                    LinearProgressIndicator(
+                        progress = { goalProgress },
+                        modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Text(
+                        if (goalProgress >= 1f) str("Goal reached — nice work today.")
+                        else str("%1\$d min left to reach today's goal.", goalRemainingMinutes),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+        }
+        item {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (state.dueCards.isEmpty()) str("All caught up") else str("%1\$d flashcards are due for review", state.dueCards.size),
+                        if (dueCards.isEmpty()) str("All caught up") else str("%1\$d flashcards are due for review", dueCards.size),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                     Text(
-                        if (state.dueCards.isEmpty()) {
-                            str("Today: %1\$s · Streak: %2\$d days", Formats.duration(stats.todaySeconds), stats.streakDays)
-                        } else {
-                            str("Today: %1\$s · Streak: %2\$d days", Formats.duration(stats.todaySeconds), stats.streakDays) +
-                                " · " + str("Total study time") + ": " + Formats.duration(stats.totalSeconds)
-                        },
+                        str("Today: %1\$s · Streak: %2\$d days", Formats.duration(stats.todaySeconds), stats.streakDays) +
+                            " · " + str("Total study time") + ": " + Formats.duration(stats.totalSeconds),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                     )
@@ -312,7 +439,7 @@ private fun StudyOverview(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (state.dueCards.isNotEmpty()) {
+                        if (dueCards.isNotEmpty()) {
                             Button(onClick = onReview) { Text(str("Review now")) }
                         }
                         OutlinedButton(onClick = onAddNote) { Text(str("Add note")) }
@@ -502,6 +629,7 @@ private fun NotesTab(
 private fun FlashcardsTab(
     state: StudyUiState,
     query: String,
+    dueCount: Int,
     onAdd: () -> Unit,
     onEdit: (Flashcard) -> Unit,
     onDelete: (Flashcard) -> Unit,
@@ -510,12 +638,12 @@ private fun FlashcardsTab(
     val filtered = remember(state.flashcards, query) { StudyFilters.flashcards(state.flashcards, query) }
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
-            title = if (state.dueCards.isNotEmpty()) str("%1\$d due", state.dueCards.size) else str("No cards due"),
+            title = if (dueCount > 0) str("%1\$d due", dueCount) else str("No cards due"),
             countText = if (query.isNotBlank()) "${filtered.size} / ${state.flashcards.size}" else null,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (state.flashcards.isNotEmpty()) {
-                    OutlinedButton(onClick = onReview) { Text(if (state.dueCards.isNotEmpty()) str("Review now") else str("Practice")) }
+                    OutlinedButton(onClick = onReview) { Text(if (dueCount > 0) str("Review now") else str("Practice")) }
                 }
                 OutlinedButton(onClick = onAdd) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))

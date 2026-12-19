@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.feature.library
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,8 +36,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Check
@@ -54,6 +58,7 @@ import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
@@ -250,6 +255,7 @@ fun LibraryScreen(
                     } else null,
                     actions = {
                         if (showingCollection) {
+                            ViewModeButton(state.viewMode, viewModel::setViewMode)
                             Box {
                                 IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = str("Sort")) }
                                 SortMenu(expanded = sortMenuOpen, current = state.sort, onDismiss = { sortMenuOpen = false }, onSelect = { viewModel.setSort(it); sortMenuOpen = false })
@@ -260,6 +266,7 @@ fun LibraryScreen(
                             }
                         } else if (tab == LibraryTab.ALL || tab == LibraryTab.RECENT) {
                             if (tab == LibraryTab.ALL) {
+                                ViewModeButton(state.viewMode, viewModel::setViewMode)
                                 Box {
                                     IconButton(onClick = { sortMenuOpen = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, contentDescription = str("Sort")) }
                                     SortMenu(expanded = sortMenuOpen, current = state.sort, onDismiss = { sortMenuOpen = false }, onSelect = { viewModel.setSort(it); sortMenuOpen = false })
@@ -344,9 +351,27 @@ fun LibraryScreen(
                         }
                     }
                     val filtering = state.query.isNotBlank() || state.tagFilter != null || state.favoriteOnly || state.statusFilter != null
+                    val resumeDoc = remember(state.allDocuments) {
+                        state.allDocuments
+                            .filter { it.lastOpenedAt != null && it.readingProgress > 0.01f && it.readingProgress < 0.995f }
+                            .maxByOrNull { it.lastOpenedAt ?: 0L }
+                    }
+                    val resumeHeaderDoc = resumeDoc?.takeIf {
+                        tab == LibraryTab.ALL && state.collectionFilter == null && !filtering && !state.selectionMode
+                    }
                     DocumentGrid(
                         docs = state.visible,
+                        viewMode = state.viewMode,
                         coverFile = { graph.documents.coverFile(it.coverFile) },
+                        header = resumeHeaderDoc?.let { doc ->
+                            {
+                                ContinueReadingCard(
+                                    doc = doc,
+                                    coverFile = graph.documents.coverFile(doc.coverFile),
+                                    onClick = { onOpenDocument(doc.id) },
+                                )
+                            }
+                        },
                         selectionMode = state.selectionMode,
                         selectedIds = state.selectedIds,
                         emptyTitle = if (filtering) str("No results") else str("No documents yet"),
@@ -760,9 +785,57 @@ private fun CollectionsContent(
 }
 
 @Composable
+private fun ViewModeButton(viewMode: String, onSetViewMode: (String) -> Unit) {
+    val listMode = viewMode == "list"
+    IconButton(onClick = { onSetViewMode(if (listMode) "grid" else "list") }) {
+        Icon(
+            if (listMode) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.List,
+            contentDescription = if (listMode) str("Grid view") else str("List view"),
+        )
+    }
+}
+
+@Composable
+private fun ContinueReadingCard(doc: DocumentSummary, coverFile: File?, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(modifier = Modifier.width(58.dp).height(78.dp).clip(RoundedCornerShape(12.dp))) {
+                DocumentCover(doc = doc, coverFile = coverFile, compact = true, modifier = Modifier.fillMaxSize())
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(str("Continue reading"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(doc.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    str("Page %1\$d of %2\$d", doc.lastPage + 1, doc.pageCount.coerceAtLeast(1)) + " · ${(doc.readingProgress * 100).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                )
+                LinearProgressIndicator(
+                    progress = { doc.readingProgress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Outlined.OpenInNew, contentDescription = str("Resume"), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
 private fun DocumentGrid(
     docs: List<DocumentSummary>,
+    viewMode: String,
     coverFile: (DocumentSummary) -> File?,
+    header: (@Composable () -> Unit)?,
     selectionMode: Boolean,
     selectedIds: Set<String>,
     emptyTitle: String,
@@ -786,6 +859,30 @@ private fun DocumentGrid(
         }
         return
     }
+    if (viewMode == "list") {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (header != null) {
+                item(key = "library-header") { header() }
+                item(key = "library-header-gap") { Spacer(Modifier.height(2.dp)) }
+            }
+            items(docs, key = { it.id }) { doc ->
+                DocumentListRow(
+                    doc = doc,
+                    coverFile = coverFile(doc),
+                    selectionMode = selectionMode,
+                    selected = doc.id in selectedIds,
+                    onClick = { onClick(doc) },
+                    onLongClick = { onLongClick(doc) },
+                    onDetails = { onDetails(doc.id) },
+                )
+            }
+        }
+        return
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 152.dp),
         modifier = modifier.fillMaxWidth(),
@@ -793,6 +890,9 @@ private fun DocumentGrid(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (header != null) {
+            item(key = "library-header", span = { GridItemSpan(maxLineSpan) }) { header() }
+        }
         items(docs, key = { it.id }) { doc ->
             DocumentCard(
                 doc = doc,
@@ -803,6 +903,76 @@ private fun DocumentGrid(
                 onLongClick = { onLongClick(doc) },
                 onDetails = { onDetails(doc.id) },
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun DocumentListRow(
+    doc: DocumentSummary,
+    coverFile: File?,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onDetails: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        tonalElevation = if (selected) 0.dp else 1.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.width(48.dp).height(64.dp).clip(RoundedCornerShape(10.dp))) {
+                DocumentCover(doc = doc, coverFile = coverFile, compact = true, modifier = Modifier.fillMaxSize())
+                DocumentFormats.badgeLabel(doc.mimeType)?.let { badge ->
+                    Surface(
+                        shape = RoundedCornerShape(5.dp),
+                        color = Color(0xCC1F1B16),
+                        contentColor = Color.White,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(2.dp),
+                    ) {
+                        Text(badge, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 3.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(doc.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (doc.favorite) Icon(Icons.Outlined.Star, contentDescription = str("Favorite"), tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+                }
+                val meta = buildString {
+                    append(str("%1\$d pages", doc.pageCount))
+                    if (doc.author.isNotBlank()) append(" · ").append(doc.author)
+                }
+                Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (doc.readingProgress > 0.005f) {
+                    LinearProgressIndicator(
+                        progress = { doc.readingProgress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).height(4.dp).clip(RoundedCornerShape(4.dp)),
+                    )
+                } else if (doc.tags.isNotEmpty()) {
+                    Text(doc.tags.take(3).joinToString(" ") { "#$it" }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (selectionMode) {
+                Icon(
+                    if (selected) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = str("Select"),
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(start = 6.dp).size(22.dp),
+                )
+            } else {
+                IconButton(onClick = onDetails) {
+                    Icon(Icons.Outlined.MoreVert, contentDescription = str("More"), modifier = Modifier.size(20.dp))
+                }
+            }
         }
     }
 }
@@ -907,19 +1077,40 @@ private fun DocumentCard(
     }
 }
 
+private object CoverCache {
+    private val cache = object : LruCache<String, ImageBitmap>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int =
+            (value.width * value.height * 4).coerceAtLeast(1)
+    }
+
+    fun key(file: File, compact: Boolean): String =
+        "${file.path}:${file.lastModified()}:${if (compact) "compact" else "full"}"
+
+    fun get(key: String): ImageBitmap? = cache.get(key)
+    fun put(key: String, value: ImageBitmap) { cache.put(key, value) }
+}
+
 @Composable
 private fun DocumentCover(doc: DocumentSummary, coverFile: File?, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = coverFile?.path, key2 = coverFile?.lastModified()) {
-        value = if (coverFile != null && coverFile.exists()) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val options = BitmapFactory.Options().apply {
-                        if (compact) inSampleSize = 2
-                    }
-                    BitmapFactory.decodeFile(coverFile.path, options)?.asImageBitmap()
-                }.getOrNull()
-            }
-        } else null
+    val coverKey = remember(coverFile?.path, coverFile?.lastModified(), compact) {
+        coverFile?.let { CoverCache.key(it, compact) }
+    }
+    val bitmap by produceState<ImageBitmap?>(
+        initialValue = coverKey?.let { CoverCache.get(it) },
+        key1 = coverKey,
+    ) {
+        if (value != null) return@produceState
+        val file = coverFile ?: return@produceState
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val options = BitmapFactory.Options().apply {
+                    if (compact) inSampleSize = 2
+                }
+                BitmapFactory.decodeFile(file.path, options)?.asImageBitmap()
+            }.getOrNull()
+        }
+        if (loaded != null && coverKey != null) CoverCache.put(coverKey, loaded)
+        value = loaded
     }
     val image = bitmap
     if (image != null) {
