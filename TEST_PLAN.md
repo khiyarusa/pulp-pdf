@@ -7,8 +7,8 @@
 | JVM unit tests (`core:common`) | **Executed and passing — 156 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 7 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4 touch-ownership tests) and `StyleSheetColorTest` (3 colour-sheet regression tests) |
 | Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.2.0-alpha.3` | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.2.0-alpha.3` runs and artifact verification are recorded in CHANGELOG/README when the release completes; previous alpha.2 CI run `50450130647` and Release run `50451146893` succeeded | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed in CI (`:app:lintDebug`)** for previous alpha.2 releases; alpha.3 lint results are recorded after branch CI completes | `app/build/reports/lint-results-debug.txt`, CI logs |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow — passed** for `v0.2.0-alpha.3`: PR CI `50466593003`, main CI `50468043601`, Release `50468085574`; downloaded assets re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed** in branch CI `50466593003`, main CI `50468043601`, Release `50468085574` and locally (`:app:lintDebug`, BUILD SUCCESSFUL) | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
@@ -39,7 +39,7 @@ Commands:
 ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-19, `0.2.0-alpha.3`): **156 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.2 baseline was 136 JVM + 4 Robolectric/Compose tests; alpha.3 adds 20 pure JVM tests and 3 colour-sheet Compose tests.
+Latest local result (2026-12-19, `0.2.0-alpha.3`): **156 JVM tests + 7 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). The same counts passed in PR CI `50466593003`, main CI `50468043601` and Release `50468085574`. Alpha.2 baseline was 136 JVM + 4 Robolectric/Compose tests; alpha.3 adds 20 pure JVM tests and 3 colour-sheet Compose tests.
 
 Coverage map:
 
@@ -86,6 +86,15 @@ Defects caught and fixed during earlier development (examples):
 - `MinimalPdfWriter` metadata strings needed PDF text-string BOM encoding; PDFBox verification caught raw-hex parsing and drove the fix to UTF-16BE literal strings with octal escapes.
 - `ReaderLayoutEngine.nextPageIndex` briefly mirrored logical progression for RTL; corrected because RTL affects physical placement/scroll, not logical page order.
 - `PageTransformMath` rotation-270 and 90° crop test expectations were corrected against the physical rotation mapping (test-first math review); the math implementation matched the verified corner transforms.
+
+### 3.1 Release artifact verification — `v0.2.0-alpha.3` (executed after download)
+
+- Release URL: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.3>; tag `v0.2.0-alpha.3` → merge commit `a6bcd75381646db2e9171f27c9035cd3cf9b65c4`.
+- Release workflow `50468085574` succeeded with signing secrets detected; PR CI `50466593003` and main CI `50468043601` succeeded.
+- `pulp-0.2.0-alpha.3.apk`: 81,793,239 bytes; `apksigner verify --print-certs` → Verifies (v2); signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; `aapt2 dump badging` → package `dev.pumpkinlabs.pulp`, versionCode 5, versionName `0.2.0-alpha.3`, target 37, ABIs arm64-v8a/armeabi-v7a/x86/x86_64, permissions only WAKE_LOCK/RECEIVE_BOOT_COMPLETED/app-private dynamic receiver (no INTERNET/ACCESS_NETWORK_STATE); SHA-256 `0524f3a9f0a1e90326c8b82fb86adf8e58d57f45e9e8fdf564c507ae9b13fff3`.
+- `pulp-0.2.0-alpha.3.aab`: 56,646,223 bytes; `jarsigner -verify` exit 0 (`jar verified.`; standard certificate-chain warning only); SHA-256 `5aae90a3ff94f03bfd83eb3bf460b8bc28303a6af562acdefaf300736f868c3f`.
+- `pulp-0.2.0-alpha.3-debug.apk`: 91,210,092 bytes; V2 verifies; zipaligned; SHA-256 `f60fb7796d0f5226fe12fc4985434bc0d162830e9320e473fab8b97446d688da`.
+- `sha256sum -c SHA256SUMS.txt` on downloaded assets: all three OK. No physical-device install was performed.
 
 ## 4. Instrumented & UI test plan (not executed yet)
 

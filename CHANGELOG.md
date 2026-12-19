@@ -97,6 +97,8 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
   `:feature:reader:testDebugUnitTest` **7 tests, 0 failures**; `:app:compileDebugKotlin` successful.
   No Android device/emulator/KVM was available; hardware verification remains pending.
 
+- **Verified release `v0.2.0-alpha.3`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.3>; PR CI run [50466593003](https://github.com/khiyarusa/pulp-pdf/actions/runs/50466593003) (PR #3, commit `91402ff`, merged to main as `a6bcd75`), main CI run [50468043601](https://github.com/khiyarusa/pulp-pdf/actions/runs/50468043601) and Release workflow run [50468085574](https://github.com/khiyarusa/pulp-pdf/actions/runs/50468085574) all succeeded with signing secrets detected. Published `pulp-0.2.0-alpha.3.apk` (81,793,239 bytes; V2 signed, zipalign OK, package `dev.pumpkinlabs.pulp` versionCode 5/versionName `0.2.0-alpha.3`, four ABIs, only harmless permissions, no INTERNET/ACCESS_NETWORK_STATE; SHA-256 `0524f3a9f0a1e90326c8b82fb86adf8e58d57f45e9e8fdf564c507ae9b13fff3`; signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`), `pulp-0.2.0-alpha.3.aab` (56,646,223 bytes; `jar verified.`; SHA-256 `5aae90a3ff94f03bfd83eb3bf460b8bc28303a6af562acdefaf300736f868c3f`), `pulp-0.2.0-alpha.3-debug.apk` (91,210,092 bytes; V2 signed and zipaligned; SHA-256 `f60fb7796d0f5226fe12fc4985434bc0d162830e9320e473fab8b97446d688da`) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). Local `:app:lintDebug` also succeeded. No physical-device install/gesture run was performed.
+
 ## [0.2.0-alpha.2] — 2026-12-19 (Reader controls regression fix & low-end hardening)
 
 ### Fixed — critical: almost all reader controls were dead

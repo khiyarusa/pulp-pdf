@@ -106,8 +106,21 @@ files.
   (`ReaderTouchOwnershipTest` 4 + new `StyleSheetColorTest` 3: palette swatch applies opaque
   `Crimson`, Auto color callback, custom hex `#7F123456` applies normalized `#123456` only on Apply,
   palette-only distinct names).
-- **Compile:** `:app:compileDebugKotlin` successful. CI/lint/signed release verification for alpha.3
-  is recorded in `CHANGELOG.md`, `TEST_PLAN.md` and the GitHub release after the workflows run.
+- **Compile/lint:** `:app:compileDebugKotlin` and `:app:lintDebug` both successful locally.
+- **CI/release verification:** PR CI run `50466593003` (PR #3, commit `91402ff`), main CI run
+  `50468043601` (merge commit `a6bcd75`) and Release workflow run `50468085574` all succeeded with
+  signing secrets detected. Published release:
+  <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.2.0-alpha.3> (tag `v0.2.0-alpha.3` →
+  `a6bcd75`). Downloaded artifacts re-verified: signed APK 81,793,239 bytes, APK Signature Scheme
+  v2 valid, `zipalign -c 4` OK, package `dev.pumpkinlabs.pulp` versionCode 5 / versionName
+  `0.2.0-alpha.3`, four ABIs, only `WAKE_LOCK`/`RECEIVE_BOOT_COMPLETED`/app-private dynamic receiver
+  permissions, SHA-256 `0524f3a9f0a1e90326c8b82fb86adf8e58d57f45e9e8fdf564c507ae9b13fff3`, signer
+  cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; AAB 56,646,223
+  bytes, `jarsigner -verify` exit 0 (`jar verified.`), SHA-256
+  `5aae90a3ff94f03bfd83eb3bf460b8bc28303a6af562acdefaf300736f868c3f`; debug APK 91,210,092 bytes,
+  V2 signed and zipaligned, SHA-256
+  `f60fb7796d0f5226fe12fc4985434bc0d162830e9320e473fab8b97446d688da`; downloaded
+  `SHA256SUMS.txt` check all OK.
 - **Not verified on hardware:** no Android device/emulator/KVM/display was available. Therefore
   Android `PdfDocument`/`StaticLayout` text/Markdown conversion and RTL shaping, `BitmapFactory`
   image/CBZ conversion, new brush rendering (including chisel/charcoal/pastel appearance), RGB
