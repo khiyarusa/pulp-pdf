@@ -2,6 +2,75 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.4.0-alpha.1] — 2026-12-19 (Ultra performance: lag-free writing, 24× super-zoom, sharp tiles & instant input)
+
+### Fixed — writing/drawing latency
+
+- **Live strokes are now incremental**: `AnnotationOverlayView` appends one segment per new sampled
+  point to a reusable `Path` and draws a single lightweight paint while writing. Previously every
+  move re-ran iterative smoothing (allocating 2× the points), rebuilt the whole path and, for
+  pressure/pencil/spray tools, issued thousands of per-segment/per-dot draw calls per frame. The
+  committed renderer still applies full smoothing, pressure, taper, pencil grain and spray dots
+  when the stroke is lifted.
+- **Fast transient previews**: moving/resizing/rotating annotations and active shape/box previews
+  now use a lightweight preview path (`fastPreview` in `AnnotationCanvasRenderer`) without
+  smoothing copies, pressure ribbons, pencil jitter or spray dots; the real styled result commits
+  on release.
+- **Committed annotation rendering cache upgrades**: pressure strokes build and cache a filled
+  variable-width ribbon path instead of two `drawLine` calls per segment every frame; pencil grain
+  paths are cached; textured closed-shape paths are cached; StaticLayout text layouts for sticky
+  notes/text boxes/stamps are cached (64-entry bounded LRU); sticky-note blur shadows are replaced
+  with cheap offset shadows.
+- **Lower input latency**: both reader and overlay call `requestUnbufferedDispatch` on
+  `ACTION_DOWN` for immediate stylus/finger delivery, draft snapshots are throttled while a stroke
+  is active, and preview-draft intervals scale down for very long strokes.
+
+### Fixed — zoom stiffness, maximum zoom and quality loss
+
+- **Maximum zoom raised from 8× to 24× (2400%)**, with the internal layout clamp raised from 12× to
+  32× (the old 12× layout clamp could silently cap high zoom). Zoom buttons step by 1.4× and
+  double-tap cycles **fit → 2.5× → 6× → fit**, anchored at the tap point.
+- **Smooth animated zoom** for zoom buttons/reset/double-tap using a 190 ms decelerated
+  `ValueAnimator` that respects the system animation scale; pinch remains direct for lowest latency.
+- **Pinch no longer recomposes the reader**: zoom percentage moved out of the monolithic
+  `ReaderUiState` into an isolated `StateFlow` collected only by a tiny `ReaderZoomPill`. Continuous
+  pinch frames report viewport progress only at the throttled interval instead of forcing Compose
+  state updates on every scale event.
+- **Sharpness-at-zoom fixes:**
+  - `PageRenderManager` cache budgets increased to 30% of memory class (24–96 MB), with **68% reserved
+    for tiles** so every visible high-zoom tile can stay resident. Previously a small tile cache
+    could LRU-thrash during zoom, leaving blurry/missing tiles.
+  - Tile pixel ladder is denser (15 buckets from 128–1536 px) to avoid over-rendering memory waste;
+    page-point grid now shrinks to a **4 pt floor** (was 32 pt), so 24× zoom still renders tiles at
+    ≥ 1:1 displayed pixel resolution on dense screens.
+  - Tile rendering is **prioritized from the viewport center outward** (`orderQualityTilesByFocus`)
+    with deterministic tie-breaks and reduced 16 dp overscan, so text under the reader's focus
+    becomes crisp first.
+  - Tile mode now always resolves/draws the **best cached full-page/preview bucket** at the target
+    size as fallback instead of forcing the tiny preview bitmap, eliminating an avoidable blur
+    fallback while sharper tiles stream in.
+  - Added regression tests for 24× zoom anchoring/clamping, sharp bucket sizing at 24×, full
+    viewport tile coverage at 16×/24× including sharpness assertion, and center-first tile ordering.
+
+### Fixed — typing/search input latency
+
+- **Reader search sheet owns a local query state**: keystrokes render immediately; `ReaderViewModel`
+  no longer updates `ReaderUiState` on each character (which previously recomposed the entire reader
+  screen and its Android views per key). Document scanning is debounced 260 ms, and IME Search
+  submits the local query immediately.
+- **New `PulpSearchField`** (core:ui): local keystroke state + external-reset sync + idle debounce
+  (Library 110 ms, Study 140 ms) used by Library/Recent and Study search, so large libraries,
+  grids and study databases no longer block text input.
+- New Robolectric/Compose `SearchSheetInputTest` proves typed characters appear immediately even
+  when supplied search state does not change.
+
+### Verification and compatibility
+
+- Local tests: **163 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin`
+  successful. CI/lint/signed release results are recorded below after workflows complete.
+- No new permissions, telemetry or cloud dependency; storage/preferences/payload formats unchanged
+  (announcement of viewer zoom up to 24× is UI/rendering only; existing annotations are untouched).
+
 ## [0.3.0-alpha.1] — 2026-12-19 (Personal workspace: accent themes, custom quick tools, library views & study goals)
 
 ### Added — personalization studio

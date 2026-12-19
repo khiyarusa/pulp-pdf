@@ -22,7 +22,7 @@ data class PageRenderConfig(
     /** Target tile edge in PDF points; smaller grids are selected automatically at extreme zoom. */
     val tileSizePt: Float = 256f,
     /** Tile pixel-width ladder; buckets are reused while pinching instead of re-rendering each frame. */
-    val tilePixelLadder: List<Int> = listOf(192, 256, 384, 512, 768, 1024, 1536),
+    val tilePixelLadder: List<Int> = listOf(128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768, 896, 1024, 1280, 1536),
 )
 
 data class DetailTarget(
@@ -154,16 +154,22 @@ object PageRenderPlanner {
         config: PageRenderConfig = PageRenderConfig(),
     ): TileGrid {
         val pxPerPt = pixelsPerPoint.coerceAtLeast(0.01f)
-        var tilePt = config.tileSizePt.coerceIn(32f, 1024f)
         val ladder = config.tilePixelLadder.filter { it > 0 }.sorted().ifEmpty { listOf(512, 1024) }
         val maxTilePx = ladder.last().toFloat()
-        while (tilePt * pxPerPt > maxTilePx && tilePt > 32f) {
-            tilePt = maxOf(32f, tilePt / 2f)
+        var tilePt = config.tileSizePt.coerceIn(MIN_TILE_SIZE_PT, 1024f)
+        // Shrink the page-point grid at extreme zoom so a tile's rendered pixel bucket always
+        // stays at or above its on-screen pixel size. Stopping at 32pt (the old floor) capped sharp
+        // zoom around 8x on dense screens and forced blurry upscaled tiles above that.
+        while (tilePt * pxPerPt > maxTilePx && tilePt > MIN_TILE_SIZE_PT) {
+            tilePt = maxOf(MIN_TILE_SIZE_PT, tilePt / 2f)
         }
         val cols = ceil(baseWidthPt.coerceAtLeast(0.01f) / tilePt).toInt().coerceAtLeast(1)
         val rows = ceil(baseHeightPt.coerceAtLeast(0.01f) / tilePt).toInt().coerceAtLeast(1)
         return TileGrid(tileSizePt = tilePt, columns = cols, rows = rows, pixelLadder = ladder)
     }
+
+    /** A tile is never smaller than this many PDF points, even at very high zoom. */
+    const val MIN_TILE_SIZE_PT: Float = 4f
 
     /** Chooses the smallest ladder bucket that is at least [desiredPx] (clamped to the ends). */
     fun bucketTileWidth(desiredPx: Float, ladder: List<Int>): Int {

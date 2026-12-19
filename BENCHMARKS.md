@@ -2,7 +2,7 @@
 
 ## Important scope statement
 
-`v0.2.0-alpha.2`, `v0.2.0-alpha.3` and `v0.3.0-alpha.1` were developed in an environment with no Android device, emulator, or KVM acceleration. **No on-device startup, frame timing, memory, battery, OCR, or export numbers are reported here, because none were measured.** Fabricating or estimating device numbers would violate the project's reporting rules.
+`v0.2.0-alpha.2` through `v0.4.0-alpha.1` were developed in an environment with no Android device, emulator, or KVM acceleration. **No on-device startup, frame timing, memory, battery, OCR, or export numbers are reported here, because none were measured.** Fabricating or estimating device numbers would violate the project's reporting rules.
 
 Two things are provided instead:
 
@@ -67,6 +67,10 @@ All budgets still pass. Host timing varies with shared-runner load (some layout/
 ### Performance work in `0.3.0-alpha.1`
 
 No new host microbenchmark scenario was added; the same 13-scenario harness remains the regression guard and is re-run in CI. Changes in this release are UI/state/memory oriented rather than codec/layout algorithm changes: remembered theme schemes, `@Immutable` reader/study state, remembered selected-annotation filtering and quick-tool resolution, an 8 MB LRU cover bitmap cache keyed by path/mtime/variant, compact covers in list rows, cached library tag lists, and remembering study due-card/goal/filter derivations. On-device startup, frame-timing and memory effects are **not** measured here and require hardware/emulator verification.
+
+### Performance work in `0.4.0-alpha.1` (writing/zoom/input latency)
+
+This release is about interactive latency rather than pure-JVM algorithm throughput; the existing host harness still guards codec/layout/zoom math including new 24× zoom coverage in unit tests. Changes by construction: live stroke rendering moved from O(n) full smoothing/allocation per frame to O(1) incremental path appends; pressure strokes draw one cached ribbon path instead of 2·n drawLine calls per frame; pencil/text layouts cached; transient previews lightweight; `requestUnbufferedDispatch` reduces event batching latency; zoom percentage isolated from reader Compose state; tile cache enlarged/rebalanced and tile scheduling center-first with dense buckets/4 pt floor; search fields local+debounced. **No on-device latency/frame-time claim is made** — hardware measurement via Macrobenchmark remains required.
 
 ### What changed for performance in `0.2.0-alpha.2`
 

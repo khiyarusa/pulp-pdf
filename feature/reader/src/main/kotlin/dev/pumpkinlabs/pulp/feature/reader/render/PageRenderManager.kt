@@ -46,15 +46,19 @@ class PageRenderManager(context: Context) : ComponentCallbacks2 {
     private val appContext = context.applicationContext
 
     private val memoryClassMb = (appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.memoryClass ?: 128
-    private val totalCacheBytes: Int = (memoryClassMb * 1024L * 1024L * 0.22f).toInt().coerceIn(16 * 1024 * 1024, 72 * 1024 * 1024)
-    private val pageCacheMax: Int = (totalCacheBytes * 0.58f).toInt().coerceAtLeast(8 * 1024 * 1024)
-    private val tileCacheMax: Int = (totalCacheBytes - pageCacheMax).coerceAtLeast(6 * 1024 * 1024)
-    private val perPageBudgetPx: Int = ((pageCacheMax / 4) / 4).coerceIn(900_000, 4_000_000)
+    // Give the tile cache enough headroom to keep every visible high-zoom tile resident at once;
+    // an undersized tile cache causes LRU thrashing during zoom and leaves blurry/missing tiles.
+    private val totalCacheBytes: Int = (memoryClassMb * 1024L * 1024L * 0.30f).toInt().coerceIn(24 * 1024 * 1024, 96 * 1024 * 1024)
+    private val pageCacheMax: Int = (totalCacheBytes * 0.32f).toInt().coerceAtLeast(8 * 1024 * 1024)
+    private val tileCacheMax: Int = (totalCacheBytes - pageCacheMax).coerceAtLeast(8 * 1024 * 1024)
+    private val perPageBudgetPx: Int = ((pageCacheMax / 3) / 4).coerceIn(900_000, 4_000_000)
 
     private val maxTileEdge: Int = sqrt((tileCacheMax / 3).coerceAtLeast(256 * 256 * 4).toDouble() / 4.0).toInt()
-    private val tileLadder: List<Int> = listOf(128, 192, 256, 384, 512, 768, 1024, 1536)
+    private val tileLadder: List<Int> = listOf(
+        128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768, 896, 1024, 1280, 1536,
+    )
         .filter { it <= maxTileEdge }
-        .ifEmpty { listOf(256, 384, 512) }
+        .ifEmpty { listOf(256, 320, 384) }
     val config: PageRenderConfig = PageRenderConfig(tilePixelLadder = tileLadder)
 
     private val directory = LodDirectory()

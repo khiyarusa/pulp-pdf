@@ -87,7 +87,7 @@ object ReaderLayoutEngine {
     ): ReaderLayout {
         val vw = max(viewportWidth, 1f)
         val vh = max(viewportHeight, 1f)
-        val safeZoom = zoom.coerceIn(0.25f, 12f)
+        val safeZoom = zoom.coerceIn(0.25f, 32f)
         val rot = ((rotationSteps % 4) + 4) % 4
         val swapAxes = rot % 2 == 1
         val count = pageSizesPt.size

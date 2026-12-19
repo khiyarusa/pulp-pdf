@@ -80,6 +80,7 @@ import dev.pumpkinlabs.pulp.core.common.study.StudyExport
 import dev.pumpkinlabs.pulp.core.common.study.StudyFilters
 import dev.pumpkinlabs.pulp.core.common.study.StudyStatistics
 import dev.pumpkinlabs.pulp.core.ui.components.EmptyState
+import dev.pumpkinlabs.pulp.core.ui.components.PulpSearchField
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.util.Formats
@@ -203,21 +204,13 @@ fun StudyDashboardScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         if (tab in TAB_NOTES..TAB_HIGHLIGHTS && !reviewing) {
-            OutlinedTextField(
+            PulpSearchField(
                 value = query,
-                onValueChange = { query = it.take(120) },
-                singleLine = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Outlined.Close, contentDescription = str("Clear"))
-                        }
-                    }
-                },
-                placeholder = { Text(str("Search notes, flashcards, snippets and highlights")) },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                shape = RoundedCornerShape(14.dp),
+                onValueChange = { query = it },
+                placeholder = str("Search notes, flashcards, snippets and highlights"),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                debounceMs = 140L,
+                maxLength = 120,
             )
         }
         when (tab) {

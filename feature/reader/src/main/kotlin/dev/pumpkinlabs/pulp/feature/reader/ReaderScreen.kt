@@ -592,28 +592,7 @@ fun ReaderScreen(
                     }
                     else -> {
                         if (chromeVisible) {
-                            if (state.zoomPercent != 100) {
-                                Row(
-                                    modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                                        tonalElevation = 3.dp,
-                                        shadowElevation = 4.dp,
-                                        modifier = Modifier.blockCanvasTouchThrough(),
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
-                                            IconButton(onClick = { readerView?.zoomOut() }) { Icon(Icons.Outlined.ZoomOut, contentDescription = str("Zoom out")) }
-                                            Text("${state.zoomPercent}%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 4.dp))
-                                            IconButton(onClick = { readerView?.zoomIn() }) { Icon(Icons.Outlined.ZoomIn, contentDescription = str("Zoom in")) }
-                                            IconButton(onClick = { readerView?.resetZoom() }) { Icon(Icons.Outlined.FitScreen, contentDescription = str("Reset zoom")) }
-                                        }
-                                    }
-                                }
-                            }
+                            ReaderZoomPill(vm = vm, readerView = readerView)
                             ReaderDock(
                                 state = state,
                                 onDisplay = { sheet = ReaderSheet.DISPLAY },
@@ -668,7 +647,7 @@ fun ReaderScreen(
             search = state.search,
             hasOcrPages = state.ocrPages.isNotEmpty(),
             onQueryChange = { vm.onSearchQueryChanged(it) },
-            onSubmit = { vm.submitSearch() },
+            onSubmit = { query -> vm.submitSearch(query) },
             onSelectResult = { hit ->
                 val v = readerView
                 sheet = null
@@ -886,6 +865,34 @@ fun ReaderScreen(
 }
 
 private enum class ReaderMenuItem { OUTLINE, STUDY, EXPORT, STUDIO }
+
+@Composable
+private fun ReaderZoomPill(vm: ReaderViewModel, readerView: ReaderPageView?) {
+    // Collecting here (instead of reading zoom from ReaderUiState) means pinch/double-tap zoom
+    // only recomposes this tiny pill, never the whole reader screen or its Android views.
+    val zoomPercent by vm.zoomPercent.collectAsStateWithLifecycle()
+    if (zoomPercent == 100) return
+    Row(
+        modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+            tonalElevation = 3.dp,
+            shadowElevation = 4.dp,
+            modifier = Modifier.blockCanvasTouchThrough(),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                IconButton(onClick = { readerView?.zoomOut() }) { Icon(Icons.Outlined.ZoomOut, contentDescription = str("Zoom out")) }
+                Text("$zoomPercent%", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 4.dp))
+                IconButton(onClick = { readerView?.zoomIn() }) { Icon(Icons.Outlined.ZoomIn, contentDescription = str("Zoom in")) }
+                IconButton(onClick = { readerView?.resetZoom() }) { Icon(Icons.Outlined.FitScreen, contentDescription = str("Reset zoom")) }
+            }
+        }
+    }
+}
 
 @Composable
 private fun ReaderTopBar(
