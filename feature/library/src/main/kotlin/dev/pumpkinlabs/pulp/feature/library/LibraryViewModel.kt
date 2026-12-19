@@ -195,6 +195,14 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Warms the native PDF session on click so opening feels immediate. */
+    fun prefetchDocument(documentId: String) {
+        val doc = _state.value.allDocuments.firstOrNull { it.id == documentId } ?: return
+        if (!doc.isEncrypted && doc.deletedAt == null) {
+            graph.documents.prefetchSession(documentId)
+        }
+    }
+
     fun toggleFavorite(doc: DocumentSummary) {
         viewModelScope.launch { graph.documents.setFavorite(doc.id, !doc.favorite) }
     }

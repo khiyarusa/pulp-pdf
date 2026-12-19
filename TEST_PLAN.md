@@ -4,11 +4,11 @@
 
 | Layer | Status in this release | Evidence |
 |---|---|---|
-| JVM unit tests (`core:common`) | **Executed and passing — 163 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
+| JVM unit tests (`core:common`) | **Executed and passing — 164 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 8 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4), `StyleSheetColorTest` (3), `SearchSheetInputTest` (1) |
-| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.4.0-alpha.1` | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow — passed** for `v0.4.0-alpha.1`: PR CI `50527527880`, main CI `50528427015`, Release `50528432128`; downloaded assets re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed** in branch CI `50527527880`, main CI `50528427015` and Release `50528432128` for `0.4.0-alpha.1` | `app/build/reports/lint-results-debug.txt`, CI logs |
+| Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.5.0-alpha.1` | local Gradle compile |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.5.0-alpha.1` links/checksums recorded after release; previous alpha.4 PR CI `50527527880`, main CI `50528427015`, Release `50528432128` passed | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed** for alpha.4 in CI; `0.5.0-alpha.1` lint runs in branch/main CI and Release workflow (recorded after completion) | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
@@ -39,7 +39,7 @@ Commands:
 ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 ```
 
-Latest local result (2026-12-19, `0.4.0-alpha.1`): **163 JVM tests + 8 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (also passed in PR CI `50527527880`, main CI `50528427015` and Release `50528432128`) (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.3 baseline was 156 JVM + 7 Robolectric/Compose tests; alpha.3.0-alpha.1 adds 5 pure JVM tests (`ToolDockConfigTest` 3, `StudyToolsTest` daily-goal/Markdown-export 2).
+Latest local result (2026-12-19, `0.5.0-alpha.1`): **164 JVM tests + 8 Robolectric/Compose tests, 0 failures, 0 errors, 0 skipped** (`BUILD SUCCESSFUL`; reports under `core/common/build/reports/tests/test/` and `feature/reader/build/test-results/testDebugUnitTest/`). Alpha.3 baseline was 156 JVM + 7 Robolectric/Compose tests; alpha.3.0-alpha.1 adds 5 pure JVM tests (`ToolDockConfigTest` 3, `StudyToolsTest` daily-goal/Markdown-export 2).
 
 Coverage map:
 
@@ -72,6 +72,7 @@ Coverage map:
 | `StudyToolsTest` (expanded in alpha.3.0-alpha.1) | Empty statistics; today/total/session counts and 3-day streak; streak grace for yesterday and break after a gap; active session elapsed time and midnight-crossing contribution; case-insensitive note/flashcard/highlight/snippet/bookmark filters; daily goal fraction/remaining with invalid-goal fallback and rounding; `StudyExport.buildMarkdown` empty state, all sections, fallback document titles and multiline snippets |
 | `ToolDockConfigTest` (new in alpha.3.0-alpha.1) | Default quick tools valid/bounded/non-empty; resolve drops unknown/duplicate/non-pinnable names and caps at 12; explicit empty list preserved while corrupted non-empty falls back to defaults; order-preserving toggle add/remove, non-allowed no-op, limit respected |
 | `ViewportMathTest` (expanded in alpha.4.0-alpha.1) | 24× zoom anchoring across all modes/rotations/RTL; internal layout no longer clamps 24× to 12× and clamps >32×; tile floor/bucket sizing at 12–50 px/pt |
+| `StudyToolsTest` (expanded in alpha.5.0-alpha.1) | `recentActivity` day bucketing, oldest→today ordering, isToday flag, out-of-window sessions, midnight-crossing active split, invalid day-count clamping |
 | `LargeDocumentLayoutTest` (expanded in alpha.4.0-alpha.1) | Tile coverage at 16×/24× across rotations; every tile pixel bucket ≥ displayed tile width (sharpness guard); deterministic center-first tile ordering independent of input order; 4 pt floor at extreme zoom |
 | `SearchSheetInputTest` (new in alpha.4.0-alpha.1, `feature:reader`, Robolectric + Compose) | Typing into the reader search sheet renders immediately and calls `onQueryChange` even when the supplied `SearchUiState` is static, guarding the local-query latency architecture |
 
@@ -132,6 +133,10 @@ Defects caught and fixed during earlier development (examples):
 - `pulp-0.4.0-alpha.1.aab`: 56,702,399 bytes; `jarsigner -verify` exit 0 (`jar verified.`); SHA-256 `88a0e7a281f2317ab38201a29a5b92a4f3b3929370c126b2d026073638a0179b`.
 - `pulp-0.4.0-alpha.1-debug.apk`: 91,292,016 bytes; V2 signed, zipaligned; SHA-256 `d11d344f82ce9387ef6b935b91694c97a9c0ce57b7c4ee2214f3dd06c1364fdf`.
 - `sha256sum -c SHA256SUMS.txt` on downloaded assets: all three OK. No physical-device install was performed.
+
+### 3.4 Release artifact verification — `v0.5.0-alpha.1`
+
+Pending release workflow; links, sizes and SHA-256 checksums are appended to CHANGELOG/README after publication.
 
 ## 4. Instrumented & UI test plan (not executed yet)
 

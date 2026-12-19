@@ -61,6 +61,16 @@ executed.
 | BUG-34 | P1 | Typing/search lag | Reader search query updated ReaderUiState per character (full reader + AndroidView recomposition); Library/Study search filtered/recomposed whole screens per keystroke. | **Done** | SearchSheet owns local query and calls ViewModel debounced scan (260 ms); `PulpSearchField` keeps local text with 110–140 ms commit debounce and external reset sync; IME Search submits local query. `SearchSheetInputTest` verifies immediate display/emission with static search state. |
 | BUG-35 | P2 | Verification gap | No hardware available to measure real stylus latency, 24× tile rendering, memory pressure or animation smoothness. | **Open** | Documented as pending hardware verification; do not claim on-device performance numbers. |
 
+## Alpha.5.0-alpha.1 — alive UI, fast opening and study depth (2026-12-19)
+
+| ID | Severity | Area | Finding / work | Status | Verification |
+|---|---|---|---|---|---|
+| BUG-36 | P2 | Opening latency | Opening a PDF bound TextToSpeech service eagerly, loaded annotations/draft after PDFium open serially, did not start native open until after navigation, and showed a bare spinner without document identity. | **Done** | Lazy TTS on first speech; annotation + draft IO launched concurrently with `openSession`; `DocumentRepository.prefetchSession` on Library/Study tap with expiry/cancellation cleanup; early doc title state + pulsing loading skeleton. Compile + existing tests; real-device timing pending. |
+| BUG-37 | P2 | UI liveliness | Static navigation bar/cards/spinners; no loading skeletons or motion feedback; library overview lacked at-a-glance status filters; study visuals flat. | **Done** | Floating animated nav bar, `Motion.kt` spring press/skeleton helpers, nav fade/scale transitions, Library overview filter pills + skeleton grid + animated progress/view icon, Reader loading skeleton + chrome slide, Study animated stats/goal ring/activity chart/review progress. Compile verified; device motion smoothness pending. |
+| BUG-38 | P2 | Study depth | Notes/flashcards/snippets/highlights could not jump to their source page; Again rating never revisited card in session; no review summary; flashcards lacked due/all filter; no study rhythm view. | **Done** | Deep links `reader/{docId}?page=N` with initialPage + session prefetch; Again re-queues (bounded 3) + Review complete summary/actions; All/Due now filter + caught-up state; pure `recentActivity` + animated 14-day chart; tests for activity buckets and midnight split. Device UI pending. |
+| BUG-39 | P2 | Version display | `PulpGraph.APP_VERSION` was stale at `0.2.0-alpha.2` and used by Settings. | **Done** | Now reads package version name dynamically with fallback updated to `0.5.0-alpha.1`. |
+| BUG-40 | P2 | Prefetch lifecycle | Naively cancelling an in-flight native open or overwriting same-document prefetches could leak or close a newer session. | **Done** | Prefetch map bounded to 2 without cancelling in-flight opens; expiry checks deferred identity before removal; `openSession` cancellation closes eventual session off-thread; encrypted docs are not prefetched. Compile reviewed; hardware leak stress not run. |
+
 ## P2 / P3 — remaining and deferred work
 
 | ID | Severity | Area | Finding / proposed work | Status | Notes |

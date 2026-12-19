@@ -10,11 +10,28 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Folder
@@ -26,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,10 +53,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
@@ -59,6 +84,7 @@ import dev.pumpkinlabs.pulp.core.data.PulpGraph
 import dev.pumpkinlabs.pulp.core.data.backup.BackupScheduler
 import dev.pumpkinlabs.pulp.core.data.data.DocumentImportException
 import dev.pumpkinlabs.pulp.core.ui.components.PasswordDialog
+import dev.pumpkinlabs.pulp.core.ui.components.pulpClickable
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
@@ -247,22 +273,17 @@ private fun PulpNavigation(activity: MainActivity, graph: PulpGraph) {
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (topLevel) {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
-                    topItems.forEach { item ->
-                        NavigationBarItem(
-                            selected = currentRoute == item.route,
-                            onClick = {
-                                navController.navigate(item.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(item.icon, contentDescription = str(item.labelKey)) },
-                            label = { Text(str(item.labelKey)) },
-                        )
-                    }
-                }
+                PulpFloatingNavBar(
+                    items = topItems,
+                    currentRoute = currentRoute,
+                    onNavigate = { route ->
+                        navController.navigate(route) {
+                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
             }
         },
     ) { innerPadding ->
@@ -270,7 +291,15 @@ private fun PulpNavigation(activity: MainActivity, graph: PulpGraph) {
             // One shared ViewModel across Library/Recent/Collections so imports, selection state,
             // password prompts and navigation events survive tab switches.
             val libraryVm: LibraryViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-            NavHost(navController = navController, startDestination = "library", modifier = Modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = "library",
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(220)) + scaleIn(tween(240), initialScale = 0.992f) },
+                exitTransition = { fadeOut(tween(140)) },
+                popEnterTransition = { fadeIn(tween(180)) },
+                popExitTransition = { fadeOut(tween(140)) + scaleOut(tween(180), targetScale = 0.992f) },
+            ) {
                 composable("library") {
                     LibraryScreen(tab = LibraryTab.ALL, viewModel = libraryVm, onOpenDocument = { navController.navigate("reader/$it") })
                 }
@@ -303,13 +332,34 @@ private fun PulpNavigation(activity: MainActivity, graph: PulpGraph) {
                     )
                 }
                 composable(
-                    route = "reader/{docId}",
-                    arguments = listOf(navArgument("docId") { type = NavType.StringType }),
+                    route = "reader/{docId}?page={page}",
+                    arguments = listOf(
+                        navArgument("docId") { type = NavType.StringType },
+                        navArgument("page") {
+                            type = NavType.IntType
+                            defaultValue = -1
+                        },
+                    ),
                 ) { entry ->
                     val docId = entry.arguments?.getString("docId").orEmpty()
-                    ReaderScreen(documentId = docId, onBack = { navController.popBackStack() }, onOpenStudio = { navController.navigate("studio/$it") })
+                    val page = entry.arguments?.getInt("page") ?: -1
+                    ReaderScreen(
+                        documentId = docId,
+                        onBack = { navController.popBackStack() },
+                        onOpenStudio = { navController.navigate("studio/$it") },
+                        initialPage = page.takeIf { it >= 0 },
+                    )
                 }
-                composable("study") { StudyDashboardScreen(onBack = { navController.popBackStack() }) }
+                composable("study") {
+                    StudyDashboardScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenDocument = { docId, page ->
+                            graph.documents.prefetchSession(docId)
+                            val target = if (page != null) "reader/$docId?page=${page.coerceAtLeast(0)}" else "reader/$docId"
+                            navController.navigate(target)
+                        },
+                    )
+                }
                 composable("backup") { BackupScreen(onBack = { navController.popBackStack() }) }
                 composable("images-to-pdf") { ImagesToPdfScreen(onBack = { navController.popBackStack() }) }
                 composable(
@@ -357,6 +407,90 @@ private fun PulpNavigation(activity: MainActivity, graph: PulpGraph) {
                 }
             }
             ShareImportHost(activity, graph, navController)
+        }
+    }
+}
+
+/**
+ * Modern floating bottom navigation: a compact rounded surface that floats above content with an
+ * animated accent pill, color cross-fade and subtle icon scale. Keeps full 52dp touch targets.
+ */
+@Composable
+private fun PulpFloatingNavBar(
+    items: List<TopLevelItem>,
+    currentRoute: String?,
+    onNavigate: (String) -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+            tonalElevation = 2.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier.fillMaxWidth().border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                shape = RoundedCornerShape(26.dp),
+            ),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items.forEach { item ->
+                    val selected = currentRoute == item.route
+                    val container by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        animationSpec = androidx.compose.animation.core.tween(220),
+                        label = "navPill",
+                    )
+                    val foreground by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = androidx.compose.animation.core.tween(220),
+                        label = "navFg",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 0.94f,
+                        animationSpec = spring(dampingRatio = 0.65f, stiffness = 600f),
+                        label = "navIcon",
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 52.dp)
+                            .clip(RoundedCornerShape(21.dp))
+                            .background(container)
+                            .pulpClickable(role = Role.Tab, onClick = { if (!selected) onNavigate(item.route) })
+                            .padding(horizontal = 2.dp, vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Icon(
+                            item.icon,
+                            contentDescription = str(item.labelKey),
+                            tint = foreground,
+                            modifier = Modifier.size(21.dp).graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                        )
+                        Text(
+                            str(item.labelKey),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = foreground,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }

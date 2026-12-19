@@ -5,6 +5,12 @@ import android.util.LruCache
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -117,6 +124,10 @@ import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
 import dev.pumpkinlabs.pulp.core.ui.components.PulpChip
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
 import dev.pumpkinlabs.pulp.core.ui.components.PulpSearchField
+import dev.pumpkinlabs.pulp.core.ui.components.PulpSkeleton
+import dev.pumpkinlabs.pulp.core.ui.components.pulpClickable
+import dev.pumpkinlabs.pulp.core.ui.components.pulpCombinedClickable
+import dev.pumpkinlabs.pulp.core.ui.components.rememberPulpPulseAlpha
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
 import dev.pumpkinlabs.pulp.core.ui.components.TextInputDialog
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
@@ -161,6 +172,11 @@ fun LibraryScreen(
 
     val openPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.importUri(uri, pendingPickerMode)
+    }
+    // Prefetch the native PDF session before navigating so opening overlaps with UI transition.
+    val openDocument: (String) -> Unit = { id ->
+        viewModel.prefetchDocument(id)
+        onOpenDocument(id)
     }
 
     LaunchedEffect(Unit) {
@@ -300,9 +316,7 @@ fun LibraryScreen(
             }
 
             if (state.loading) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
-                }
+                LibraryLoadingSkeleton(modifier = Modifier.weight(1f))
             } else when {
                 tab == LibraryTab.COLLECTIONS && state.activeCollection == null -> {
                     CollectionsContent(
@@ -323,7 +337,7 @@ fun LibraryScreen(
                             selectionMode = state.selectionMode,
                             selectedIds = state.selectedIds,
                             onQuery = viewModel::setQuery,
-                            onOpen = onOpenDocument,
+                            onOpen = openDocument,
                             onToggleSelection = { viewModel.toggleSelection(it) },
                             onDetails = { detailDocId = it },
                             onLongPress = { viewModel.startSelection(it) },
@@ -360,19 +374,30 @@ fun LibraryScreen(
                     val resumeHeaderDoc = resumeDoc?.takeIf {
                         tab == LibraryTab.ALL && state.collectionFilter == null && !filtering && !state.selectionMode
                     }
+                    val showHomeHeader = tab == LibraryTab.ALL && state.collectionFilter == null && !filtering && !state.selectionMode
                     DocumentGrid(
                         docs = state.visible,
                         viewMode = state.viewMode,
                         coverFile = { graph.documents.coverFile(it.coverFile) },
-                        header = resumeHeaderDoc?.let { doc ->
+                        header = if (showHomeHeader) {
                             {
-                                ContinueReadingCard(
-                                    doc = doc,
-                                    coverFile = graph.documents.coverFile(doc.coverFile),
-                                    onClick = { onOpenDocument(doc.id) },
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    LibraryOverviewStrip(
+                                        state = state,
+                                        onClearFilters = viewModel::clearFilters,
+                                        onFavoriteOnly = viewModel::setFavoriteOnly,
+                                        onStatus = viewModel::setStatusFilter,
+                                    )
+                                    if (resumeHeaderDoc != null) {
+                                        ContinueReadingCard(
+                                            doc = resumeHeaderDoc,
+                                            coverFile = graph.documents.coverFile(resumeHeaderDoc.coverFile),
+                                            onClick = { openDocument(resumeHeaderDoc.id) },
+                                        )
+                                    }
+                                }
                             }
-                        },
+                        } else null,
                         selectionMode = state.selectionMode,
                         selectedIds = state.selectedIds,
                         emptyTitle = if (filtering) str("No results") else str("No documents yet"),
@@ -380,7 +405,7 @@ fun LibraryScreen(
                         emptyAction = if (!filtering && state.collectionFilter == null) str("Add document") else null,
                         onEmptyAction = { showAddSheet = true },
                         onClick = { doc ->
-                            if (state.selectionMode) viewModel.toggleSelection(doc.id) else onOpenDocument(doc.id)
+                            if (state.selectionMode) viewModel.toggleSelection(doc.id) else openDocument(doc.id)
                         },
                         onLongClick = { doc ->
                             if (state.selectionMode) viewModel.toggleSelection(doc.id) else viewModel.startSelection(doc.id)
@@ -463,7 +488,7 @@ fun LibraryScreen(
                 doc = current,
                 collections = state.collections,
                 onDismiss = { detailDocId = null },
-                onOpen = { detailDocId = null; onOpenDocument(current.id) },
+                onOpen = { detailDocId = null; openDocument(current.id) },
                 onFavorite = { viewModel.toggleFavorite(current) },
                 onRename = { renameDocId = current.id },
                 onMove = { viewModel.moveToCollection(current, it) },
@@ -666,7 +691,7 @@ private fun RecentRow(doc: DocumentSummary, selectionMode: Boolean, selected: Bo
         modifier = Modifier
             .fillMaxWidth()
             .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
+            .pulpCombinedClickable(onClick = onClick, onLongClick = onLongPress),
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(56.dp).height(76.dp).clip(RoundedCornerShape(10.dp))) {
@@ -747,7 +772,7 @@ private fun CollectionsContent(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     tonalElevation = 1.dp,
-                    modifier = Modifier.fillMaxWidth().clickable { onOpen(collection.id) },
+                    modifier = Modifier.fillMaxWidth().pulpClickable { onOpen(collection.id) },
                 ) {
                     Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -784,20 +809,150 @@ private fun CollectionsContent(
 private fun ViewModeButton(viewMode: String, onSetViewMode: (String) -> Unit) {
     val listMode = viewMode == "list"
     IconButton(onClick = { onSetViewMode(if (listMode) "grid" else "list") }) {
-        Icon(
-            if (listMode) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.List,
-            contentDescription = if (listMode) str("Grid view") else str("List view"),
+        AnimatedContent(
+            targetState = listMode,
+            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(110)) },
+            label = "viewModeIcon",
+        ) { isList ->
+            Icon(
+                if (isList) Icons.Outlined.Apps else Icons.AutoMirrored.Outlined.List,
+                contentDescription = if (isList) str("Grid view") else str("List view"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryLoadingSkeleton(modifier: Modifier = Modifier) {
+    val pulse = rememberPulpPulseAlpha()
+    Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(3) { index ->
+                PulpSkeleton(Modifier.height(34.dp).weight(if (index == 0) 1.4f else 1f), pulse, RoundedCornerShape(50))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        PulpSkeleton(Modifier.fillMaxWidth().height(92.dp), pulse, RoundedCornerShape(20.dp))
+        Spacer(Modifier.height(14.dp))
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 152.dp),
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            userScrollEnabled = false,
+        ) {
+            items(6) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PulpSkeleton(Modifier.fillMaxWidth().aspectRatio(0.76f), pulse, RoundedCornerShape(16.dp))
+                    PulpSkeleton(Modifier.fillMaxWidth(0.82f).height(13.dp), pulse, RoundedCornerShape(6.dp))
+                    PulpSkeleton(Modifier.fillMaxWidth(0.52f).height(10.dp), pulse, RoundedCornerShape(6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryOverviewStrip(
+    state: LibraryUiState,
+    onClearFilters: () -> Unit,
+    onFavoriteOnly: (Boolean) -> Unit,
+    onStatus: (ReadingStatus?) -> Unit,
+) {
+    val docs = state.allDocuments
+    val readingCount = remember(docs) { docs.count { it.readingStatus == ReadingStatus.IN_PROGRESS } }
+    val finishedCount = remember(docs) { docs.count { it.readingStatus == ReadingStatus.FINISHED } }
+    val favoriteCount = remember(docs) { docs.count { it.favorite } }
+    val allSelected = !state.favoriteOnly && state.statusFilter == null
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OverviewStatPill(
+            label = str("All"),
+            count = docs.size,
+            selected = allSelected,
+            accent = MaterialTheme.colorScheme.primary,
+            onClick = onClearFilters,
+        )
+        OverviewStatPill(
+            label = str("Reading"),
+            count = readingCount,
+            selected = state.statusFilter == ReadingStatus.IN_PROGRESS,
+            accent = MaterialTheme.colorScheme.tertiary,
+            onClick = { onStatus(if (state.statusFilter == ReadingStatus.IN_PROGRESS) null else ReadingStatus.IN_PROGRESS) },
+        )
+        OverviewStatPill(
+            label = str("Finished"),
+            count = finishedCount,
+            selected = state.statusFilter == ReadingStatus.FINISHED,
+            accent = MaterialTheme.colorScheme.secondary,
+            onClick = { onStatus(if (state.statusFilter == ReadingStatus.FINISHED) null else ReadingStatus.FINISHED) },
+        )
+        OverviewStatPill(
+            label = str("Favorites"),
+            count = favoriteCount,
+            selected = state.favoriteOnly,
+            accent = Color(0xFFD99000),
+            onClick = { onFavoriteOnly(!state.favoriteOnly) },
         )
     }
 }
 
 @Composable
+private fun OverviewStatPill(
+    label: String,
+    count: Int,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    val container by androidx.compose.animation.animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(220),
+        label = "overviewPill",
+    )
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = container,
+        tonalElevation = if (selected) 0.dp else 1.dp,
+        modifier = Modifier
+            .heightIn(min = 62.dp)
+            .then(if (selected) Modifier.border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
+            .pulpClickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                count.toString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else accent,
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ContinueReadingCard(doc: DocumentSummary, coverFile: File?, onClick: () -> Unit) {
+    val animatedProgress by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = doc.readingProgress.coerceIn(0f, 1f),
+        animationSpec = tween(480),
+        label = "resumeProgress",
+    )
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().pulpClickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -816,7 +971,7 @@ private fun ContinueReadingCard(doc: DocumentSummary, coverFile: File?, onClick:
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
                 LinearProgressIndicator(
-                    progress = { doc.readingProgress.coerceIn(0f, 1f) },
+                    progress = { animatedProgress },
                     modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
                 )
             }
@@ -921,7 +1076,7 @@ private fun DocumentListRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(if (selected) Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(18.dp)) else Modifier)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .pulpCombinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.width(48.dp).height(64.dp).clip(RoundedCornerShape(10.dp))) {
@@ -988,7 +1143,7 @@ private fun DocumentCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            .pulpCombinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Box(
             modifier = Modifier

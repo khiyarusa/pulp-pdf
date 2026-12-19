@@ -1,14 +1,37 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `feature/pulp-4.0-ultra-performance` (based on `main` after `v0.3.0-alpha.1`; previous release merged as `34266ac`)
-- **Version:** `0.4.0-alpha.1` (`versionCode 7`), tag `v0.4.0-alpha.1` (supersedes `0.3.0-alpha.1`; earlier releases `0.2.0-alpha.3`, `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
+- **Branch:** `feature/pulp-5.0-alive-ui` (based on `main` after `v0.4.0-alpha.1`; previous release merged as `c4c6c53`)
+- **Version:** `0.5.0-alpha.1` (`versionCode 8`), tag `v0.5.0-alpha.1` (supersedes `0.4.0-alpha.1`; earlier releases `0.3.0-alpha.1`, `0.2.0-alpha.3`, `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.5.0-alpha.1 update — alive animated UI, faster opening and deeper study workspace
+
+### 0.1 Aliveness and UI rewrite (BUG-37)
+
+- New `core:ui/components/Motion.kt`: spring press-scale click/combined-click modifiers, one-transition pulse alpha and `PulpSkeleton` placeholders. Floating rounded bottom navigation replaced the full-width Material bar with animated accent pill/color cross-fade/spring icon scale; NavHost uses subtle fade+scale transitions; key cards, tools, recent/list/collection rows and overview pills use pressable cards.
+- Library gets a pulsing skeleton grid, animated view-mode icon crossfade, animated Continue-reading progress and an overview strip of All/Reading/Finished/Favorites count pills that double as filters. Reader loading screen shows the real document title (published before PDFium completes) with a pulsing page skeleton; top chrome slides/fades. Study dashboard gets animated stat values, progress bars, circular goal ring, 14-day animated activity chart, animated answer reveal, review progress and a polished Review complete summary.
+
+### 0.2 Faster PDF opening (BUG-36, BUG-40)
+
+- `DocumentRepository.prefetchSession` opens non-encrypted documents on a prefetch IO scope as soon as the user taps a document in Library or a Study deep-link; `openSession` consumes the session once. Map is bounded, expiry checks deferred identity, no in-flight open is cancelled, cancellation awaiting closes the eventual session, and encrypted/deleted documents are skipped.
+- `ReaderViewModel.loadDocument` now starts committed-annotation and crash-draft IO concurrently with the native PDFium open, publishes `state.document` early for the loader, and no longer initializes TextToSpeech at open time (lazy first use). Fixed stale `PulpGraph.APP_VERSION` by reading package version dynamically (fallback `0.5.0-alpha.1`).
+
+### 0.3 Deeper study workspace (BUG-38)
+
+- Source deep-links: notes, flashcards, snippets, highlights, important pages and reading-progress cards open `reader/{docId}?page=N`; `ReaderViewModel` accepts `initialPage`, saves progress from it and prefetches on navigation; optional query route defaults to `-1` so existing calls keep working.
+- Review loop: Again re-queues the card later in the session (bounded 3 entries/card); finishing or closing shows Review complete with reviewed/again counts, Practice again and Back to cards. Flashcards tab adds All/Due now filter chips and a caught-up state.
+- Activity rhythm: pure `StudyCalculator.recentActivity` (days clamped 1–60, oldest→today, active sessions crossing midnight split between start day and today) tested in `StudyToolsTest`, rendered by the animated `ActivityCard`. Goal ring animates `dailyGoalProgress`.
+
+### 0.4 Verification and limits
+
+- Local: **164 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed release results are recorded after workflows.
+- **Not hardware-verified:** actual open-time gains from prefetch/overlap/lazy TTS, animation smoothness on low-end devices, deep-link navigation UI, review requeue UX and large-library scrolling require physical-device/emulator testing in this environment (none available). No device performance numbers are claimed.
 
 ## 0. v0.4.0-alpha.1 update — lag-free writing, 24× super-zoom, sharp tiles and instant input
 

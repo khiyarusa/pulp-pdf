@@ -26,7 +26,9 @@ import kotlinx.coroutines.SupervisorJob
  */
 class PulpGraph private constructor(context: Context) {
     val appContext: Context = context.applicationContext
-    val appVersion: String = APP_VERSION
+    val appVersion: String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { APP_VERSION }
     /** Process-wide IO scope for cleanup work that must outlive a cleared ViewModel/activity. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val database: PulpDatabase = PulpDatabase.create(appContext)
@@ -46,7 +48,7 @@ class PulpGraph private constructor(context: Context) {
     val exports: ExportRepository by lazy { ExportRepository(appContext, this) }
 
     companion object {
-        const val APP_VERSION = "0.2.0-alpha.2"
+        const val APP_VERSION = "0.5.0-alpha.1"
         @Volatile
         private var instance: PulpGraph? = null
 

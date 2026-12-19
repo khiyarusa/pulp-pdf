@@ -51,7 +51,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -142,6 +144,7 @@ data class ReaderUiState(
 class ReaderViewModel(
     application: Application,
     private val documentId: String,
+    private val initialPage: Int? = null,
 ) : AndroidViewModel(application), AnnotationOverlayView.Listener {
 
     private val graph = PulpGraph.get(application)
@@ -219,6 +222,7 @@ class ReaderViewModel(
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var ttsConfigured = false
+    private var ttsInitializing = false
     private var pendingSpeech: String? = null
 
     init {
@@ -227,7 +231,8 @@ class ReaderViewModel(
         observeSettings()
         startDraftLoop()
         startStudyLoop()
-        initTts()
+        // Text-to-speech is initialized lazily on first use so opening a PDF never pays the cost
+        // of binding the TTS service (this was a measurable part of the open screen latency).
         loadDocument(null)
     }
 
@@ -242,48 +247,75 @@ class ReaderViewModel(
             _state.update { it.copy(loadState = ReaderLoadState.LOADING, errorMessage = null) }
             try {
                 val doc = graph.documents.getDocument(documentId) ?: error("Document not found")
-                val opened = graph.documents.openSession(documentId, password)
+                // Publish title/cover metadata immediately so the loading screen can render the real
+                // document identity while PDFium opens on the IO thread.
+                _state.update { it.copy(document = doc) }
+                // Start committed-annotation and crash-draft IO immediately so they overlap with the
+                // native PDFium open rather than running serially after it.
+                val loadedDeferred = async(Dispatchers.IO) { graph.annotationStore.loadAll(documentId) }
+                val draftDeferred = async(Dispatchers.IO) {
+                    try {
+                        Result.success(graph.draftStore.load(documentId))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        Result.failure(e)
+                    }
+                }
+                val opened = try {
+                    graph.documents.openSession(documentId, password)
+                } catch (e: Throwable) {
+                    loadedDeferred.cancel()
+                    draftDeferred.cancel()
+                    throw e
+                }
                 try {
                     val sizes = opened.pageSizesPt
-                    val loaded = graph.annotationStore.loadAll(documentId)
+                    val loaded = loadedDeferred.await()
+                    val draftAttempt = draftDeferred.await()
                     var draftNotice: String? = null
                     var recovered = false
                     var mergeMutation: AnnotationMutation? = null
                     var initial = loaded.annotations
-                    try {
-                        val draft = graph.draftStore.load(documentId)
-                        if (draft != null) {
-                            val draftAnnotations = draft.annotations
-                                .filter { it.id != PREVIEW_ID && it.documentId == documentId }
-                            if (draftAnnotations.isNotEmpty()) {
-                                val mergedList = dev.pumpkinlabs.pulp.core.common.annotation.AnnotationRecovery.merge(
-                                    databaseAnnotations = loaded.annotations,
-                                    draftAnnotations = draftAnnotations,
-                                    documentId = documentId,
-                                    previewId = PREVIEW_ID,
-                                )
-                                val diff = graph.annotationStore.mergeRecovery(documentId, mergedList)
-                                if (diff.upserted.isNotEmpty()) {
-                                    initial = mergedList
-                                    mergeMutation = diff
-                                    recovered = true
-                                    draftDirty = true
-                                } else {
-                                    // Draft matches committed state; it is stale and safe to clear.
-                                    runCatching { graph.draftStore.delete(documentId) }
-                                }
-                            } else {
-                                runCatching { graph.draftStore.delete(documentId) }
-                            }
-                        }
-                    } catch (e: dev.pumpkinlabs.pulp.core.common.annotation.DraftCodecException) {
+                    val draftFailure = draftAttempt.exceptionOrNull()
+                    if (draftFailure is dev.pumpkinlabs.pulp.core.common.annotation.DraftCodecException) {
                         runCatching { graph.draftStore.quarantineCorrupt(documentId) }
                         draftNotice = "A damaged crash-recovery draft was set aside; saved annotations were kept."
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
+                    } else if (draftFailure != null) {
                         // Transient read failure: keep the draft on disk for a future attempt.
                         draftNotice = "The crash-recovery draft could not be read and was kept for the next open."
+                    } else {
+                        val draft = draftAttempt.getOrNull()
+                        if (draft != null) {
+                            try {
+                                val draftAnnotations = draft.annotations
+                                    .filter { it.id != PREVIEW_ID && it.documentId == documentId }
+                                if (draftAnnotations.isNotEmpty()) {
+                                    val mergedList = dev.pumpkinlabs.pulp.core.common.annotation.AnnotationRecovery.merge(
+                                        databaseAnnotations = loaded.annotations,
+                                        draftAnnotations = draftAnnotations,
+                                        documentId = documentId,
+                                        previewId = PREVIEW_ID,
+                                    )
+                                    val diff = graph.annotationStore.mergeRecovery(documentId, mergedList)
+                                    if (diff.upserted.isNotEmpty()) {
+                                        initial = mergedList
+                                        mergeMutation = diff
+                                        recovered = true
+                                        draftDirty = true
+                                    } else {
+                                        // Draft matches committed state; it is stale and safe to clear.
+                                        runCatching { graph.draftStore.delete(documentId) }
+                                    }
+                                } else {
+                                    runCatching { graph.draftStore.delete(documentId) }
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                draftNotice = "The crash-recovery draft could not be read and was kept for the next open."
+                            }
+                        }
                     }
                     val newDoc = AnnotationDocument(initial)
                     val old = session
@@ -293,9 +325,18 @@ class ReaderViewModel(
                     document = newDoc
                     pageSizes = sizes
                     corruptIds = loaded.corruptIds
-                    latestPage = doc.lastPage.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0))
-                    latestFraction = doc.lastPageFraction.coerceIn(0f, 1f)
-                    latestProgress = doc.readingProgress.coerceIn(0f, 1f)
+                    val startPage = initialPage
+                        ?.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0))
+                        ?: doc.lastPage.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0))
+                    val startFraction = if (initialPage != null) 0f else doc.lastPageFraction.coerceIn(0f, 1f)
+                    val startProgress = if (initialPage != null) {
+                        ((startPage + startFraction) / opened.pageCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    } else {
+                        doc.readingProgress.coerceIn(0f, 1f)
+                    }
+                    latestPage = startPage
+                    latestFraction = startFraction
+                    latestProgress = startProgress
                     activePreview = null
                     draftDirty = recovered
                     publishSnapshot(initial, queue = false)
@@ -304,9 +345,9 @@ class ReaderViewModel(
                             loadState = ReaderLoadState.READY,
                             document = doc,
                             pageCount = opened.pageCount,
-                            currentPage = doc.lastPage.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0)),
-                            currentFraction = doc.lastPageFraction.coerceIn(0f, 1f),
-                            progress = doc.readingProgress,
+                            currentPage = startPage,
+                            currentFraction = startFraction,
+                            progress = startProgress,
                             saveState = when {
                                 recovered -> PersistenceUiState.RECOVERED
                                 else -> PersistenceUiState.IDLE
@@ -345,6 +386,8 @@ class ReaderViewModel(
                     ensureLinks(_state.value.currentPage)
                     launchOutlineLoad(opened)
                 } catch (e: Exception) {
+                    loadedDeferred.cancel()
+                    draftDeferred.cancel()
                     withContext(Dispatchers.IO) { runCatching { opened.close() } }
                     throw e
                 }
@@ -1162,9 +1205,12 @@ class ReaderViewModel(
         ttsConfigured = true
     }
 
-    private fun initTts() {
+    private fun ensureTts() {
+        if (tts != null || ttsInitializing) return
+        ttsInitializing = true
         try {
             val engine = TextToSpeech(getApplication()) { status ->
+                ttsInitializing = false
                 if (status == TextToSpeech.SUCCESS) {
                     ttsReady = true
                     val engineRef = tts
@@ -1189,13 +1235,19 @@ class ReaderViewModel(
             tts = engine
         } catch (_: Exception) {
             tts = null
+            ttsInitializing = false
         }
     }
 
     private fun speak(text: String) {
+        if (tts == null) ensureTts()
         val engine = tts
         if (engine == null) {
-            _events.trySend(ReaderEvent.Notify("Text-to-speech is not available on this device"))
+            if (ttsInitializing) {
+                pendingSpeech = text
+            } else {
+                _events.trySend(ReaderEvent.Notify("Text-to-speech is not available on this device"))
+            }
             return
         }
         if (!ttsReady) {
@@ -1865,10 +1917,10 @@ class ReaderViewModel(
         private const val MAX_PENDING_QUEUE = 64
         private const val MAX_SEARCH_RESULTS = 300
 
-        fun factory(application: Application, documentId: String): ViewModelProvider.Factory =
+        fun factory(application: Application, documentId: String, initialPage: Int? = null): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T = ReaderViewModel(application, documentId) as T
+                override fun <T : ViewModel> create(modelClass: Class<T>): T = ReaderViewModel(application, documentId, initialPage) as T
             }
     }
 }

@@ -24,7 +24,15 @@ import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfOpenException
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
@@ -53,6 +61,9 @@ class DocumentRepository(
     private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
     private val drafts = DraftStore(appContext)
     private val converter = DocumentImportConverter()
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val prefetchLock = Any()
+    private val prefetchedSessions = HashMap<String, Deferred<PdfSession?>>()
 
     fun observeActive(): Flow<List<DocumentSummary>> =
         database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
@@ -345,9 +356,77 @@ class DocumentRepository(
         return name to size
     }
 
+    /**
+     * Starts opening a non-encrypted document on an IO thread ahead of navigation so the native
+     * PDFium open overlaps with Compose navigation/ViewModel creation. Consumed once by
+     * [openSession]; expires automatically if never used.
+     */
+    fun prefetchSession(documentId: String) {
+        if (documentId.isBlank()) return
+        synchronized(prefetchLock) {
+            if (prefetchedSessions.containsKey(documentId)) return
+            // Keep the prefetch map tiny; never cancel an in-flight native open (its session would
+            // have to be closed on completion), simply skip additional prefetches.
+            if (prefetchedSessions.size >= 2) return
+            val deferred = prefetchScope.async(start = CoroutineStart.LAZY) {
+                val doc = getDocument(documentId) ?: return@async null
+                if (doc.deletedAt != null || doc.isEncrypted) return@async null
+                try {
+                    engine.open(resolveSource(doc), null)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            prefetchedSessions[documentId] = deferred
+            deferred.invokeOnCompletion { cause ->
+                if (cause != null) {
+                    synchronized(prefetchLock) {
+                        if (prefetchedSessions[documentId] === deferred) prefetchedSessions.remove(documentId)
+                    }
+                }
+            }
+            deferred.start()
+            // Expire unused prefetched sessions to avoid holding a native document indefinitely.
+            // Identity check ensures an old expiry task can never evict a newer prefetch.
+            prefetchScope.launch {
+                delay(20_000)
+                val stale = synchronized(prefetchLock) {
+                    if (prefetchedSessions[documentId] !== deferred) return@launch
+                    prefetchedSessions.remove(documentId)
+                    deferred
+                }
+                runCatching { stale.await()?.close() }
+            }
+        }
+    }
+
     suspend fun openSession(documentId: String, password: String? = null): PdfSession {
         val doc = getDocument(documentId) ?: throw PdfOpenException(dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind.NOT_FOUND, "Document not found")
         if (doc.deletedAt != null) throw PdfOpenException(dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind.NOT_FOUND, "This document is in Recently deleted")
+        val prefetched = synchronized(prefetchLock) { prefetchedSessions.remove(documentId) }
+        if (prefetched != null) {
+            val ready = try {
+                prefetched.await()
+            } catch (e: CancellationException) {
+                // If the opener is cancelled while awaiting, close the eventual prefetched session
+                // off-thread rather than leaking a native document.
+                prefetchScope.launch { runCatching { prefetched.await()?.close() } }
+                throw e
+            } catch (_: Exception) {
+                null
+            }
+            if (ready != null) {
+                if (password == null && !doc.isEncrypted) {
+                    database.documentDao().touchOpened(documentId, System.currentTimeMillis())
+                    return ready
+                }
+                // A password was requested or the document changed to encrypted: never reuse a
+                // prefetched unencrypted session.
+                withContext(Dispatchers.IO) { runCatching { ready.close() } }
+            }
+        }
         val session = engine.open(resolveSource(doc), password)
         database.documentDao().touchOpened(documentId, System.currentTimeMillis())
         return session

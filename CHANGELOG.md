@@ -2,6 +2,58 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.5.0-alpha.1] — 2026-12-19 (Alive UI, faster document opening & deeper study workspace)
+
+### Modern, alive interface
+
+- **Floating bottom navigation**: replaced the full-width Material bar with a compact rounded floating
+  surface, animated accent pill, color cross-fade and spring icon scale, keeping 48dp+ targets.
+- **Motion system** (`core/ui/components/Motion.kt`): spring press-scale feedback for cards/chips/rows
+  (`pulpClickable`/`pulpCombinedClickable`), shared pulse alpha and `PulpSkeleton` placeholders for
+  loading states, subtle scale/fade navigation transitions between destinations.
+- **Library redesign**: pulsing skeleton grid while Room emits, animated **overview stat pills**
+  (All / Reading / Finished / Favorites) that double as filters, animated Continue-reading progress,
+  animated grid/list icon crossfade, pressable cards/rows/collections.
+- **Reader loading & chrome**: branded loading screen now shows the real document title published
+  immediately and a pulsing page skeleton instead of a bare spinner; top chrome slides/fades in.
+- **Study dashboard**: animated stat values, animated reading-progress bars, circular animated goal
+  ring, 14-day animated activity bar chart, animated flashcard answer reveal and review progress bar.
+
+### Faster document opening
+
+- **Session prefetch on document tap**: library and study deep-links start opening the native PDF on
+  an IO thread before navigation, overlapping with Compose navigation/ViewModel creation; consumed
+  once by `openSession` with expiry cleanup and safe cancellation handling.
+- **Overlapped startup IO**: committed-annotation load and crash-draft load now run concurrently
+  with the native PDFium open (previously serial after open), cutting cold-open latency on files
+  with annotations or drafts.
+- **Lazy text-to-speech**: TTS service binding is deferred until Read aloud is first used instead of
+  running on every PDF open.
+- **Early document identity**: title metadata is published before PDFium finishes so the loader
+  shows the real document name immediately.
+- Fixed stale app version string in `PulpGraph` (now reads package version with updated fallback
+  `0.5.0-alpha.1`).
+
+### Deeper study workspace
+
+- **Jump straight to the source**: notes, flashcards, snippets, highlights, important pages and
+  reading-progress cards now open the document at the relevant page (`reader/{docId}?page=N`), with
+  ReaderViewModel supporting initial-page deep links and prefetching the session.
+- **Real spaced-review loop**: rating **Again** re-queues the card later in the same session (bounded
+  to 3 entries per card), and completing or closing a session shows a **Review complete** summary
+  with reviewed/again counts, Practice again and Back to cards actions.
+- **Flashcard filter**: All cards / Due now chips with counts and a dedicated “All caught up” state.
+- **14-day activity rhythm** computed by pure `StudyCalculator.recentActivity` (handles midnight-crossing
+  active sessions by splitting elapsed time across days), rendered as an animated bar chart.
+
+### Verification
+
+- Tests: **164 JVM tests** (`core:common`, including new `recentActivity` tests) + **8
+  Robolectric/Compose tests** (`feature:reader`), 0 failures; `:app:compileDebugKotlin` successful.
+  CI/lint/signed release evidence is recorded below after workflows complete.
+- No new network permission, telemetry, account or cloud dependency; existing data/preference/payload
+  formats remain backward compatible.
+
 ## [0.4.0-alpha.1] — 2026-12-19 (Ultra performance: lag-free writing, 24× super-zoom, sharp tiles & instant input)
 
 ### Fixed — writing/drawing latency
