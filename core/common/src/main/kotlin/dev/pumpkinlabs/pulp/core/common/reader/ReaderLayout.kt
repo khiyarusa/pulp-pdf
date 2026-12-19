@@ -61,7 +61,8 @@ data class ReaderLayout(
     val rtl: Boolean,
 ) {
     val pageCount: Int get() = slots.size
-    val slotsByGroup: Map<Int, List<PageSlot>> = slots.groupBy { it.groupIndex }
+    /** Number of physical page groups (page count for continuous, groups for paged modes). */
+    val groupCount: Int = if (slots.isEmpty()) 0 else slots.maxOf { it.groupIndex } + 1
 }
 
 /**
@@ -88,9 +89,22 @@ object ReaderLayoutEngine {
         val vh = max(viewportHeight, 1f)
         val safeZoom = zoom.coerceIn(0.25f, 12f)
         val rot = ((rotationSteps % 4) + 4) % 4
-        val rotated = pageSizesPt.map { it.rotated(rot) }
-        val maxW = rotated.maxOfOrNull { it.width } ?: 1f
-        val maxH = rotated.maxOfOrNull { it.height } ?: 1f
+        val swapAxes = rot % 2 == 1
+        val count = pageSizesPt.size
+        if (count == 0) {
+            return ReaderLayout(emptyList(), vw, vh, 1f, 1f, mode, fitMode, safeZoom, rot, vw, vh, padding, gap, rtl)
+        }
+
+        // Compute maximum rotated page dimensions in one allocation-free pass.
+        var maxW = 1f
+        var maxH = 1f
+        for (i in 0 until count) {
+            val size = pageSizesPt[i]
+            val rw = if (swapAxes) size.height else size.width
+            val rh = if (swapAxes) size.width else size.height
+            if (rw > maxW) maxW = rw
+            if (rh > maxH) maxH = rh
+        }
 
         val fitScale = when (fitMode) {
             FitMode.WIDTH -> ((vw - 2f * padding) / maxW).coerceAtLeast(0.01f)
@@ -99,22 +113,18 @@ object ReaderLayoutEngine {
         }
         val scale = if (fitMode == FitMode.CUSTOM) customScale ?: 1f else fitScale * safeZoom
         val effectiveScale = scale.coerceAtLeast(0.01f)
-
-        if (pageSizesPt.isEmpty()) {
-            return ReaderLayout(emptyList(), vw, vh, fitScale, effectiveScale, mode, fitMode, safeZoom, rot, vw, vh, padding, gap, rtl)
-        }
-
-        val pxSizes = rotated.map { Pair(it.width * effectiveScale, it.height * effectiveScale) }
-        val maxPageWpx = pxSizes.maxOf { it.first }
-        val maxPageHpx = pxSizes.maxOf { it.second }
+        val maxPageWpx = maxW * effectiveScale
+        val maxPageHpx = maxH * effectiveScale
 
         return when (mode) {
             ReaderLayoutMode.CONTINUOUS -> {
                 val slotWidth = max(vw, maxPageWpx + 2f * padding)
                 var y = padding
-                val slots = ArrayList<PageSlot>(pageSizesPt.size)
-                for ((index, size) in pageSizesPt.withIndex()) {
-                    val (pw, ph) = pxSizes[index]
+                val slots = ArrayList<PageSlot>(count)
+                for (index in 0 until count) {
+                    val size = pageSizesPt[index]
+                    val pw = (if (swapAxes) size.height else size.width) * effectiveScale
+                    val ph = (if (swapAxes) size.width else size.height) * effectiveScale
                     val x = (slotWidth - pw) / 2f
                     slots.add(
                         PageSlot(
@@ -151,27 +161,30 @@ object ReaderLayoutEngine {
             ReaderLayoutMode.SINGLE_PAGE -> {
                 val slotWidth = max(vw, maxPageWpx + 2f * padding)
                 val slotHeight = max(vh, maxPageHpx + 2f * padding)
-                val slots = arrayOfNulls<PageSlot>(pageSizesPt.size)
-                for ((index, size) in pageSizesPt.withIndex()) {
-                    val (pw, ph) = pxSizes[index]
-                    val physical = if (rtl) pageSizesPt.size - 1 - index else index
+                val slots = ArrayList<PageSlot>(count)
+                for (index in 0 until count) {
+                    val size = pageSizesPt[index]
+                    val pw = (if (swapAxes) size.height else size.width) * effectiveScale
+                    val ph = (if (swapAxes) size.width else size.height) * effectiveScale
+                    val physical = if (rtl) count - 1 - index else index
                     val slotLeft = physical * slotWidth
                     val x = slotLeft + (slotWidth - pw) / 2f
                     val y = (slotHeight - ph) / 2f
-                    slots[index] = PageSlot(
-                        pageIndex = index,
-                        rect = PixelRect(x, y, pw, ph),
-                        baseWidthPt = size.width,
-                        baseHeightPt = size.height,
-                        rotationSteps = rot,
-                        scale = effectiveScale,
-                        groupIndex = physical,
+                    slots.add(
+                        PageSlot(
+                            pageIndex = index,
+                            rect = PixelRect(x, y, pw, ph),
+                            baseWidthPt = size.width,
+                            baseHeightPt = size.height,
+                            rotationSteps = rot,
+                            scale = effectiveScale,
+                            groupIndex = physical,
+                        ),
                     )
                 }
-                val contentWidth = slotWidth * pageSizesPt.size
                 ReaderLayout(
-                    slots = slots.filterNotNull(),
-                    contentWidth = contentWidth,
+                    slots = slots,
+                    contentWidth = slotWidth * count,
                     contentHeight = slotHeight,
                     fitScale = fitScale,
                     effectiveScale = effectiveScale,
@@ -188,43 +201,70 @@ object ReaderLayoutEngine {
             }
 
             ReaderLayoutMode.TWO_PAGE -> {
-                val groups = mutableListOf<List<Int>>()
-                var i = 0
-                while (i < pageSizesPt.size) {
-                    val pair = if (i + 1 < pageSizesPt.size) listOf(i, i + 1) else listOf(i)
-                    groups.add(if (rtl) pair.reversed() else pair)
-                    i += 2
-                }
-                val physicalGroups = if (rtl) groups.reversed() else groups
-                val maxGroupWpx = physicalGroups.maxOf { group ->
-                    group.sumOf { pxSizes[it].first.toDouble() }.toFloat() + gap * (group.size - 1)
+                val groupCount = (count + 1) / 2
+                var maxGroupWpx = 1f
+                var g = 0
+                while (g < groupCount) {
+                    val first = g * 2
+                    val second = first + 1
+                    val firstW = (if (swapAxes) pageSizesPt[first].height else pageSizesPt[first].width) * effectiveScale
+                    val groupW = if (second < count) {
+                        val secondW = (if (swapAxes) pageSizesPt[second].height else pageSizesPt[second].width) * effectiveScale
+                        firstW + gap + secondW
+                    } else firstW
+                    if (groupW > maxGroupWpx) maxGroupWpx = groupW
+                    g++
                 }
                 val slotWidth = max(vw, maxGroupWpx + 2f * padding)
                 val slotHeight = max(vh, maxPageHpx + 2f * padding)
-                val slots = arrayOfNulls<PageSlot>(pageSizesPt.size)
-                for ((physicalGroupIndex, group) in physicalGroups.withIndex()) {
+                val slots = arrayOfNulls<PageSlot>(count)
+                for (physicalGroupIndex in 0 until groupCount) {
+                    val originalGroup = if (rtl) groupCount - 1 - physicalGroupIndex else physicalGroupIndex
+                    val firstPage = originalGroup * 2
+                    val hasSecond = firstPage + 1 < count
+                    val firstIsSecond = rtl && hasSecond
+                    val displayFirst = if (firstIsSecond) firstPage + 1 else firstPage
+                    val displaySecond = if (firstIsSecond) firstPage else firstPage + 1
+                    val firstW = (if (swapAxes) pageSizesPt[displayFirst].height else pageSizesPt[displayFirst].width) * effectiveScale
+                    val secondW = if (hasSecond) {
+                        (if (swapAxes) pageSizesPt[displaySecond].height else pageSizesPt[displaySecond].width) * effectiveScale
+                    } else 0f
+                    val groupWidth = if (hasSecond) firstW + gap + secondW else firstW
                     val groupStart = physicalGroupIndex * slotWidth
-                    val groupWidth = group.sumOf { pxSizes[it].first.toDouble() }.toFloat() + gap * (group.size - 1)
                     var x = groupStart + (slotWidth - groupWidth) / 2f
-                    for (pageIndex in group) {
-                        val size = pageSizesPt[pageIndex]
-                        val (pw, ph) = pxSizes[pageIndex]
-                        val y = (slotHeight - ph) / 2f
-                        slots[pageIndex] = PageSlot(
-                            pageIndex = pageIndex,
-                            rect = PixelRect(x, y, pw, ph),
-                            baseWidthPt = size.width,
-                            baseHeightPt = size.height,
+                    val firstSize = pageSizesPt[displayFirst]
+                    val firstPh = (if (swapAxes) firstSize.width else firstSize.height) * effectiveScale
+                    val firstY = (slotHeight - firstPh) / 2f
+                    slots[displayFirst] = PageSlot(
+                        pageIndex = displayFirst,
+                        rect = PixelRect(x, firstY, firstW, firstPh),
+                        baseWidthPt = firstSize.width,
+                        baseHeightPt = firstSize.height,
+                        rotationSteps = rot,
+                        scale = effectiveScale,
+                        groupIndex = physicalGroupIndex,
+                    )
+                    x += firstW + gap
+                    if (hasSecond) {
+                        val secondSize = pageSizesPt[displaySecond]
+                        val secondPh = (if (swapAxes) secondSize.width else secondSize.height) * effectiveScale
+                        val secondY = (slotHeight - secondPh) / 2f
+                        slots[displaySecond] = PageSlot(
+                            pageIndex = displaySecond,
+                            rect = PixelRect(x, secondY, secondW, secondPh),
+                            baseWidthPt = secondSize.width,
+                            baseHeightPt = secondSize.height,
                             rotationSteps = rot,
                             scale = effectiveScale,
                             groupIndex = physicalGroupIndex,
                         )
-                        x += pw + gap
                     }
                 }
+                val ordered = ArrayList<PageSlot>(count)
+                for (slot in slots) if (slot != null) ordered.add(slot)
                 ReaderLayout(
-                    slots = slots.filterNotNull(),
-                    contentWidth = slotWidth * physicalGroups.size,
+                    slots = ordered,
+                    contentWidth = slotWidth * groupCount,
                     contentHeight = slotHeight,
                     fitScale = fitScale,
                     effectiveScale = effectiveScale,
@@ -271,14 +311,14 @@ object ReaderLayoutEngine {
             return result
         }
         // Paged modes: only one or two page groups can intersect the viewport horizontally.
-        val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+        val groupCount = layout.groupCount
         val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
         if (slotWidth > 0.5f) {
             val minGroup = kotlin.math.floor(viewport.left / slotWidth).toInt() - 1
             val maxGroup = kotlin.math.floor(viewport.right / slotWidth).toInt() + 1
             val result = ArrayList<PageSlot>(4)
             for (g in minGroup..maxGroup) {
-                layout.slotsByGroup[g]?.forEach { if (it.rect.intersects(viewport)) result.add(it) }
+                for (slot in slotsForGroup(layout, g)) if (slot.rect.intersects(viewport)) result.add(slot)
             }
             if (result.isNotEmpty()) return result.sortedBy { it.rect.top }
         }
@@ -306,11 +346,11 @@ object ReaderLayoutEngine {
             }
             return layout.slots.lastOrNull { it.rect.contains(contentX, contentY) }
         }
-        val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+        val groupCount = layout.groupCount
         val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
         if (slotWidth > 0.5f) {
-            val group = kotlin.math.floor(contentX / slotWidth).toInt().coerceIn(0, groupCount - 1)
-            layout.slotsByGroup[group]?.lastOrNull { it.rect.contains(contentX, contentY) }?.let { return it }
+            val group = kotlin.math.floor(contentX / slotWidth).toInt().coerceIn(0, (groupCount - 1).coerceAtLeast(0))
+            slotsForGroup(layout, group).lastOrNull { it.rect.contains(contentX, contentY) }?.let { return it }
         }
         return layout.slots.lastOrNull { it.rect.contains(contentX, contentY) }
     }
@@ -321,6 +361,33 @@ object ReaderLayoutEngine {
         // Layout builders store slots in page-index order.
         return layout.slots.getOrNull(index)?.takeIf { it.pageIndex == index }
             ?: layout.slots.firstOrNull { it.pageIndex == index }
+    }
+
+    /**
+     * Returns the one or two slots belonging to a physical page group without building a map of
+     * every page. Layout builders always store slots in page-index order, so paged modes can be
+     * indexed arithmetically even for very large documents.
+     */
+    fun slotsForGroup(layout: ReaderLayout, groupIndex: Int): List<PageSlot> {
+        val count = layout.slots.size
+        if (count == 0 || groupIndex !in 0 until layout.groupCount) return emptyList()
+        return when (layout.mode) {
+            ReaderLayoutMode.CONTINUOUS -> layout.slots.getOrNull(groupIndex)?.let { listOf(it) } ?: emptyList()
+            ReaderLayoutMode.SINGLE_PAGE -> {
+                val page = if (layout.rtl) count - 1 - groupIndex else groupIndex
+                layout.slots.getOrNull(page)?.let { listOf(it) } ?: emptyList()
+            }
+            ReaderLayoutMode.TWO_PAGE -> {
+                val originalGroup = if (layout.rtl) layout.groupCount - 1 - groupIndex else groupIndex
+                val firstPage = originalGroup * 2
+                val result = ArrayList<PageSlot>(2)
+                layout.slots.getOrNull(firstPage)?.takeIf { it.groupIndex == groupIndex }?.let { result.add(it) }
+                if (firstPage + 1 < count) {
+                    layout.slots.getOrNull(firstPage + 1)?.takeIf { it.groupIndex == groupIndex }?.let { result.add(it) }
+                }
+                result
+            }
+        }
     }
 
     /**
@@ -343,11 +410,11 @@ object ReaderLayoutEngine {
                 }?.pageIndex ?: 0
             }
             ReaderLayoutMode.SINGLE_PAGE, ReaderLayoutMode.TWO_PAGE -> {
-                val groupCount = (layout.slots.maxOfOrNull { it.groupIndex } ?: 0) + 1
+                val groupCount = layout.groupCount
                 val slotWidth = layout.contentWidth / groupCount.coerceAtLeast(1)
                 if (slotWidth > 0.5f) {
-                    val group = kotlin.math.floor(cx / slotWidth).toInt().coerceIn(0, groupCount - 1)
-                    val inGroup = layout.slotsByGroup[group].orEmpty()
+                    val group = kotlin.math.floor(cx / slotWidth).toInt().coerceIn(0, (groupCount - 1).coerceAtLeast(0))
+                    val inGroup = slotsForGroup(layout, group)
                     if (inGroup.isNotEmpty()) return inGroup.minOf { it.pageIndex }
                 }
                 val inGroup = layout.slots.filter { slot ->
@@ -385,15 +452,15 @@ object ReaderLayoutEngine {
             }
             ReaderLayoutMode.SINGLE_PAGE, ReaderLayoutMode.TWO_PAGE -> {
                 // Group physical start = page rect left minus half of any leading partner.
-                val groupSlots = layout.slots.filter { it.groupIndex == slot.groupIndex }
-                val groupLeft = groupSlots.minOf { it.rect.left }
-                val groupRight = groupSlots.maxOf { it.rect.right }
+                val groupSlots = slotsForGroup(layout, slot.groupIndex)
+                val groupLeft = groupSlots.minOfOrNull { it.rect.left } ?: slot.rect.left
+                val groupRight = groupSlots.maxOfOrNull { it.rect.right } ?: slot.rect.right
                 val targetX = when {
                     layout.contentWidth <= layout.viewportWidth + 0.5f -> 0f
                     // Anchor to the slot containing the group. Slot width = contentWidth / group count.
                     else -> {
                         val physicalGroup = slot.groupIndex
-                        val slotWidth = layout.contentWidth / max(1, layout.slots.map { it.groupIndex }.distinct().size)
+                        val slotWidth = layout.contentWidth / max(1, layout.groupCount)
                         physicalGroup * slotWidth
                     }
                 }

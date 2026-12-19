@@ -12,8 +12,8 @@ android {
         applicationId = "dev.pumpkinlabs.pulp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.2.0-alpha.1"
+        versionCode = 4
+        versionName = "0.2.0-alpha.2"
         vectorDrawables { useSupportLibrary = true }
     }
 

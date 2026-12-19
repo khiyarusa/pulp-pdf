@@ -66,7 +66,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             graph.documents.observeActive().collect { docs ->
                 _state.update { s ->
-                    recompute(s.copy(allDocuments = docs, loading = false))
+                    val tag = s.tagFilter
+                    val nextTag = if (tag != null && docs.none { tag in it.tags }) null else tag
+                    recompute(s.copy(allDocuments = docs, loading = false, tagFilter = nextTag))
                 }
             }
         }
@@ -86,15 +88,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             graph.documents.observeDeleted().collect { deleted ->
                 _state.update { it.copy(deleted = deleted) }
-            }
-        }
-        viewModelScope.launch {
-            // Remove tag filter if no visible document still carries the tag.
-            graph.documents.observeActive().collect { docs ->
-                _state.update { s ->
-                    val tag = s.tagFilter
-                    if (tag != null && docs.none { tag in it.tags }) recompute(s.copy(tagFilter = null)) else s
-                }
             }
         }
     }

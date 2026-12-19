@@ -98,7 +98,7 @@ object ViewportMath {
         rtl: Boolean,
     ): Pair<Float, Float> {
         val slot = ReaderLayoutEngine.slotForPage(layout, pageIndex) ?: return scrollX to scrollY
-        val group = layout.slots.filter { it.groupIndex == slot.groupIndex }
+        val group = ReaderLayoutEngine.slotsForGroup(layout, slot.groupIndex)
         if (group.isEmpty()) return scrollX to scrollY
         val groupLeft = group.minOf { it.rect.left }
         val groupRight = group.maxOf { it.rect.right }
@@ -109,7 +109,7 @@ object ViewportMath {
             scrollX.coerceIn(0f, maxX)
         } else {
             val slotWidth = if (layout.slots.isEmpty()) layout.viewportWidth
-            else layout.contentWidth / maxOf(1, layout.slots.map { it.groupIndex }.distinct().size)
+            else layout.contentWidth / maxOf(1, layout.groupCount)
             (slot.groupIndex * slotWidth).coerceIn(0f, maxX)
         }
         val targetY = if (zoom > 1.02f || slot.rect.height > layout.viewportHeight - 0.5f) {

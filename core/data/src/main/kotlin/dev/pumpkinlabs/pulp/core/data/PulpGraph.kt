@@ -31,20 +31,22 @@ class PulpGraph private constructor(context: Context) {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val database: PulpDatabase = PulpDatabase.create(appContext)
     val settings: SettingsRepository = SettingsRepository(appContext)
-    val pdfEngine: PdfEngine = PdfiumEngine(appContext)
-    val documentEditor: PdfDocumentEditor = PdfDocumentEditor(appContext)
     val annotationStore: AnnotationStore = AnnotationStore(appContext, database)
     val draftStore: DraftStore = DraftStore(appContext)
-    val documents: DocumentRepository = DocumentRepository(appContext, database, pdfEngine, annotationStore)
     val study: StudyRepository = StudyRepository(database)
-    val backup: BackupManager = BackupManager(appContext, database, annotationStore, settings, APP_VERSION)
-    val rasterExports: RasterExportManager = RasterExportManager(appContext, pdfEngine)
-    val ocrEngine: OcrEngine = TesseractOcrEngine(appContext)
-    val searchablePdf: SearchablePdfBuilder = SearchablePdfBuilder(appContext)
-    val exports: ExportRepository = ExportRepository(appContext, this)
+    // Native PDFium/Tesseract/PDFBox initialization is deferred until a document or export needs
+    // it, keeping cold startup light on low-end devices.
+    val pdfEngine: PdfEngine by lazy { PdfiumEngine(appContext) }
+    val documentEditor: PdfDocumentEditor by lazy { PdfDocumentEditor(appContext) }
+    val documents: DocumentRepository by lazy { DocumentRepository(appContext, database, pdfEngine, annotationStore) }
+    val backup: BackupManager by lazy { BackupManager(appContext, database, annotationStore, settings, APP_VERSION) }
+    val rasterExports: RasterExportManager by lazy { RasterExportManager(appContext, pdfEngine) }
+    val ocrEngine: OcrEngine by lazy { TesseractOcrEngine(appContext) }
+    val searchablePdf: SearchablePdfBuilder by lazy { SearchablePdfBuilder(appContext) }
+    val exports: ExportRepository by lazy { ExportRepository(appContext, this) }
 
     companion object {
-        const val APP_VERSION = "0.2.0-alpha.1"
+        const val APP_VERSION = "0.2.0-alpha.2"
         @Volatile
         private var instance: PulpGraph? = null
 

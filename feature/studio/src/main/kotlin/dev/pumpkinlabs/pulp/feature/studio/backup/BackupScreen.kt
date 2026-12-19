@@ -205,12 +205,12 @@ fun BackupScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                         if (prefs.backupFolderUri != null) TextButton(onClick = { vm.clearBackupFolder() }) { Text(str("Clear")) }
                         OutlinedButton(onClick = { folderPicker.launch(null) }) { Text(str("Choose")) }
                     }
-                    var retentionDraft by remember(prefs.backupRetention) { mutableFloatStateOf(prefs.backupRetention.toFloat()) }
+                    var retentionDraft by remember(prefs.backupRetention) { mutableFloatStateOf(prefs.backupRetention.coerceIn(1, 20).toFloat()) }
                     Text("${str("Retention")}: ${retentionDraft.toInt()} " + str("snapshots"), style = MaterialTheme.typography.bodyMedium)
                     Slider(
-                        value = retentionDraft.coerceIn(1f, 10f),
-                        onValueChange = { retentionDraft = it.coerceIn(1f, 10f) },
-                        onValueChangeFinished = { vm.setRetention(retentionDraft.toInt().coerceIn(1, 10)) },
+                        value = retentionDraft.coerceIn(1f, 20f),
+                        onValueChange = { retentionDraft = it.coerceIn(1f, 20f) },
+                        onValueChangeFinished = { vm.setRetention(retentionDraft.toInt().coerceIn(1, 20)) },
                         valueRange = 1f..20f,
                         steps = 18,
                         modifier = Modifier.fillMaxWidth(),

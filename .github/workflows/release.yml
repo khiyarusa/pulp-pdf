@@ -65,7 +65,7 @@ jobs:
           fi
 
       - name: Unit tests
-        run: ./gradlew :core:common:test --console=plain
+        run: ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
 
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain

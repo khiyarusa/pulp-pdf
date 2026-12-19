@@ -307,7 +307,7 @@ private fun FormFieldCard(field: FormFieldInfo, value: String, onChange: (String
                     } else {
                         Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             field.options.forEach { option ->
-                                PulpChip(option.take(28), selected = value == option, onClick = { if (!field.readOnly) onChange(option) })
+                                PulpChip(option.take(28), selected = value == option, onClick = { if (!field.readOnly) onChange(option) }, enabled = !field.readOnly)
                             }
                         }
                     }

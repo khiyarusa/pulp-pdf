@@ -183,7 +183,12 @@ class ReaderViewModel(
     private var loadJob: Job? = null
     private var searchJob: Job? = null
     private var progressSaveJob: Job? = null
+    private var zoomReportJob: Job? = null
     private var linksJob: Job? = null
+    @Volatile private var latestPage: Int = 0
+    @Volatile private var latestFraction: Float = 0f
+    @Volatile private var latestProgress: Float = 0f
+    private var pendingZoomPercent: Int = 100
     private val loadedLinkPages = HashSet<Int>()
     private val linkJobs = HashMap<Int, Job>()
 
@@ -207,6 +212,8 @@ class ReaderViewModel(
     // Text to speech
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var ttsConfigured = false
+    private var pendingSpeech: String? = null
 
     init {
         startPersistenceConsumer()
@@ -279,6 +286,9 @@ class ReaderViewModel(
                     document = newDoc
                     pageSizes = sizes
                     corruptIds = loaded.corruptIds
+                    latestPage = doc.lastPage.coerceIn(0, (opened.pageCount - 1).coerceAtLeast(0))
+                    latestFraction = doc.lastPageFraction.coerceIn(0f, 1f)
+                    latestProgress = doc.readingProgress.coerceIn(0f, 1f)
                     activePreview = null
                     draftDirty = recovered
                     publishSnapshot(initial, queue = false)
@@ -809,7 +819,8 @@ class ReaderViewModel(
         _state.update { it.copy(dialogRequest = null) }
         if (clean.isEmpty()) return
         val doc = document ?: return
-        val style = (toolStyles[Tool.STAMP.name] ?: AnnotationPresets.defaultStyle(Tool.STAMP)).copy(brush = BrushKind.SHAPE, fontSizePt = 14f, alpha = 0.9f)
+        val style = (toolStyles[Tool.STAMP.name] ?: AnnotationPresets.defaultStyle(Tool.STAMP))
+            .copy(brush = BrushKind.SHAPE, alpha = 0.9f)
         val lines = maxOf(1, (clean.length + 15) / 16)
         val textW = clean.length.coerceAtMost(20) * style.fontSizePt * 0.68f
         val maxW = maxOf(80f, request.pageW * 0.85f)
@@ -1069,6 +1080,7 @@ class ReaderViewModel(
     }
 
     fun stopSpeaking() {
+        pendingSpeech = null
         tts?.stop()
         _state.update { it.copy(ttsSpeaking = false) }
     }
@@ -1077,17 +1089,32 @@ class ReaderViewModel(
         _state.update { it.copy(ttsRate = rate.coerceIn(0.5f, 2f)) }
     }
 
+    private fun configureTtsLanguage(engine: TextToSpeech) {
+        if (ttsConfigured) return
+        val prefs = _state.value.preferences
+        val locale = if (prefs.languageTag == "fa") Locale.forLanguageTag("fa-IR") else Locale.getDefault()
+        val res = runCatching { engine.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+            runCatching { engine.setLanguage(Locale.getDefault()) }
+        }
+        ttsConfigured = true
+    }
+
     private fun initTts() {
         try {
             val engine = TextToSpeech(getApplication()) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     ttsReady = true
-                    val prefs = _state.value.preferences
-                    val locale = if (prefs.languageTag == "fa") Locale("fa", "IR") else Locale.getDefault()
-                    val res = tts?.setLanguage(locale)
-                    if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        tts?.setLanguage(Locale.getDefault())
+                    val engineRef = tts
+                    if (engineRef != null) {
+                        configureTtsLanguage(engineRef)
+                        val pending = pendingSpeech
+                        pendingSpeech = null
+                        if (pending != null) speak(pending)
                     }
+                } else {
+                    pendingSpeech = null
+                    _events.trySend(ReaderEvent.Notify("Text-to-speech is not available on this device"))
                 }
             }
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -1105,12 +1132,24 @@ class ReaderViewModel(
 
     private fun speak(text: String) {
         val engine = tts
-        if (engine == null || !ttsReady) {
+        if (engine == null) {
             _events.trySend(ReaderEvent.Notify("Text-to-speech is not available on this device"))
             return
         }
+        if (!ttsReady) {
+            // TTS engine initialization is asynchronous; honor an early tap once it is ready.
+            pendingSpeech = text
+            return
+        }
+        configureTtsLanguage(engine)
         engine.setSpeechRate(_state.value.ttsRate)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pulp-${System.currentTimeMillis()}")
+        val queued = runCatching {
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "pulp-${System.currentTimeMillis()}")
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (queued == TextToSpeech.ERROR) {
+            _state.update { it.copy(ttsSpeaking = false) }
+            _events.trySend(ReaderEvent.Notify("Text-to-speech could not read this text"))
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1177,7 +1216,12 @@ class ReaderViewModel(
                 pageWidthPt = size.width, pageHeightPt = size.height, zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
             )
             doc.add(listOf(annotation))?.let { publishAndEnqueue(it) }
-            _state.update { it.copy(mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id)) }
+            _state.update {
+                it.copy(
+                    mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id),
+                    textSelection = null, textSelectEnabled = false, polygonActive = false,
+                )
+            }
             _events.trySend(ReaderEvent.Notify("Image added"))
         }
     }
@@ -1199,7 +1243,12 @@ class ReaderViewModel(
             pageWidthPt = size.width, pageHeightPt = size.height, zIndex = doc.nextZIndex(), createdAt = now, updatedAt = now,
         )
         doc.add(listOf(annotation))?.let { publishAndEnqueue(it) }
-        _state.update { it.copy(mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id)) }
+        _state.update {
+            it.copy(
+                mode = AnnotationMode.SELECTION, activeTool = null, selectedIds = setOf(annotation.id),
+                textSelection = null, textSelectEnabled = false, polygonActive = false,
+            )
+        }
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1209,24 +1258,40 @@ class ReaderViewModel(
     fun onViewportChanged(pageIndex: Int, fraction: Float, progress: Float) {
         val s = _state.value
         if (s.loadState != ReaderLoadState.READY) return
-        if (s.currentPage != pageIndex || kotlin.math.abs(s.currentFraction - fraction) > 0.005f || kotlin.math.abs(s.progress - progress) > 0.002f) {
+        latestPage = pageIndex
+        latestFraction = fraction
+        latestProgress = progress
+        // Only page transitions need to invalidate Compose chrome. Sub-page fractions feed the
+        // debounced progress save without recomposing the whole reader at 10+ fps while scrolling.
+        if (s.currentPage != pageIndex) {
             _state.update { it.copy(currentPage = pageIndex, currentFraction = fraction, progress = progress) }
+            ensureLinks(pageIndex)
         }
         pagesVisited.add(pageIndex)
-        ensureLinks(pageIndex)
         progressSaveJob?.cancel()
         progressSaveJob = viewModelScope.launch {
             delay(650)
-            graph.documents.saveProgress(documentId, pageIndex, fraction, progress)
+            graph.documents.saveProgress(documentId, latestPage, latestFraction, latestProgress)
         }
     }
 
     fun onZoomChanged(zoom: Float) {
-        _state.update { it.copy(zoomPercent = (zoom * 100f).roundToInt()) }
+        pendingZoomPercent = (zoom * 100f).roundToInt()
+        if (zoomReportJob?.isActive == true) return
+        zoomReportJob = viewModelScope.launch {
+            // Coalesce pinch-zoom frames so the percentage pill updates smoothly without forcing a
+            // full reader recomposition on every scale event.
+            delay(80)
+            val percent = pendingZoomPercent
+            _state.update { if (it.zoomPercent == percent) it else it.copy(zoomPercent = percent) }
+        }
     }
 
     fun onPageJumped(pageIndex: Int, fraction: Float = 0f) {
-        _state.update { it.copy(currentPage = pageIndex.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0)), currentFraction = fraction) }
+        val safePage = pageIndex.coerceIn(0, (pageSizes.size - 1).coerceAtLeast(0))
+        latestPage = safePage
+        latestFraction = fraction
+        _state.update { it.copy(currentPage = safePage, currentFraction = fraction) }
     }
 
     private fun ensureLinks(pageIndex: Int) {
@@ -1489,6 +1554,7 @@ class ReaderViewModel(
     suspend fun flushPending(timeoutMs: Long = 4000): Boolean {
         flushStyles()
         val doc = document ?: return true
+        runCatching { graph.documents.saveProgress(documentId, latestPage, latestFraction, latestProgress) }
         if (!isPersistenceIdle()) queueSignal.trySend(Unit)
         val ok = withContext(Dispatchers.IO) { awaitPending(timeoutMs) }
         draftMutex.withLock {
@@ -1594,9 +1660,14 @@ class ReaderViewModel(
         }
     }
 
-    fun exportProjectPackage(uri: Uri) {
+    fun exportProjectPackage(uri: Uri, includeDocuments: Boolean = false) {
         runExport {
-            val history = graph.backup.writeManualBackupToUri(uri, null, false, note = "Project package exported from reader")
+            val history = graph.backup.writeManualBackupToUri(
+                uri = uri,
+                passphrase = null,
+                includeDocuments = includeDocuments,
+                note = if (includeDocuments) "Project package exported from reader (with managed PDFs)" else "Project package exported from reader",
+            )
             ExportOutcome(dev.pumpkinlabs.pulp.core.common.export.ExportKind.PULP_PROJECT, _state.value.pageCount, warnings = emptyList(), byteCount = history.sizeBytes)
         }
     }
@@ -1627,15 +1698,17 @@ class ReaderViewModel(
         super.onCleared()
         searchJob?.cancel()
         progressSaveJob?.cancel()
+        zoomReportJob?.cancel()
         stylePersistJob?.cancel()
         linkJobs.values.forEach { it.cancel() }
+        pendingSpeech = null
         tts?.let { engine -> runCatching { engine.stop(); engine.shutdown() } }
         tts = null
         val docRef = document
         val sess = session
-        val page = _state.value.currentPage
-        val fraction = _state.value.currentFraction
-        val progress = _state.value.progress
+        val page = latestPage
+        val fraction = latestFraction
+        val progress = latestProgress
         val draftWasDirty = draftDirty
         val styleDirtyAtClear = styleDirty
         val styleVersion = stylePersistVersion

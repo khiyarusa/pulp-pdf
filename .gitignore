@@ -18,3 +18,5 @@ secret.properties
 !testing/corpus/**/*.jpg
 !testing/corpus/**/*.png
 /releases/
+
+.kotlin/

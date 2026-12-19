@@ -42,6 +42,21 @@ class AnnotationCanvasRenderer(
     private val imageCache = object : LinkedHashMap<String, CachedImage>(8, 0.75f, true) {}
     private var imageCacheBytes = 0
 
+    private class StrokeGeometry(
+        val pointsRef: List<StrokePoint>,
+        val pointCount: Int,
+        val smoothed: List<StrokePoint>,
+    ) {
+        var path: Path? = null
+    }
+
+    /**
+     * Committed annotations keep the same immutable points list across frames. Cache their
+     * smoothed points and Path so scrolling/zooming does not re-allocate or re-smooth long strokes
+     * on every draw. Preview/active strokes use a new list (or the preview id) and bypass reuse.
+     */
+    private val strokeGeometryCache = object : LinkedHashMap<String, StrokeGeometry>(32, 0.75f, true) {}
+
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -68,7 +83,8 @@ class AnnotationCanvasRenderer(
 
     /** Draws annotations with the canvas currently mapped to page points (1 unit = 1 PDF point). */
     fun drawAnnotations(canvas: Canvas, annotations: List<Annotation>) {
-        for (annotation in annotations.sortedWith(compareBy<Annotation> { it.zIndex }.thenBy { it.createdAt })) {
+        val ordered = if (isDrawOrdered(annotations)) annotations else annotations.sortedWith(DRAW_ORDER)
+        for (annotation in ordered) {
             try {
                 drawAnnotation(canvas, annotation)
             } catch (_: RuntimeException) {
@@ -76,6 +92,43 @@ class AnnotationCanvasRenderer(
             }
         }
     }
+
+    private fun isDrawOrdered(annotations: List<Annotation>): Boolean {
+        for (i in 1 until annotations.size) {
+            val previous = annotations[i - 1]
+            val current = annotations[i]
+            if (previous.zIndex > current.zIndex) return false
+            if (previous.zIndex == current.zIndex && previous.createdAt > current.createdAt) return false
+        }
+        return true
+    }
+
+    private fun geometryFor(id: String, points: List<StrokePoint>, smoothing: Float, closed: Boolean): StrokeGeometry {
+        if (id == PREVIEW_ID || points.size < 3 || smoothing <= 0.01f) {
+            return StrokeGeometry(points, points.size, smoothPoints(points, smoothing, closed))
+        }
+        val key = buildString(24) {
+            append(id).append('|').append(closed).append('|').append((smoothing * 10000f).roundToInt())
+        }
+        val cached = strokeGeometryCache[key]
+        if (cached != null && cached.pointsRef === points && cached.pointCount == points.size) {
+            return cached
+        }
+        val geometry = StrokeGeometry(points, points.size, smoothPoints(points, smoothing, closed))
+        strokeGeometryCache[key] = geometry
+        if (strokeGeometryCache.size > MAX_CACHED_STROKES) {
+            val iterator = strokeGeometryCache.entries.iterator()
+            val target = (MAX_CACHED_STROKES * 3) / 4
+            while (iterator.hasNext() && strokeGeometryCache.size > target) {
+                iterator.next()
+                iterator.remove()
+            }
+        }
+        return geometry
+    }
+
+    private fun pathFor(geometry: StrokeGeometry): Path =
+        geometry.path ?: buildSmoothPath(geometry.smoothed).also { geometry.path = it }
 
     fun renderPageBitmap(
         annotations: List<Annotation>,
@@ -103,6 +156,7 @@ class AnnotationCanvasRenderer(
         imageCache.values.forEach { it.bitmap.recycle() }
         imageCache.clear()
         imageCacheBytes = 0
+        strokeGeometryCache.clear()
     }
 
     private fun drawAnnotation(canvas: Canvas, a: Annotation) {
@@ -159,7 +213,8 @@ class AnnotationCanvasRenderer(
         paint.color = color
         paint.strokeWidth = a.style.widthPt.coerceAtLeast(0.2f)
         val brush = a.style.brush
-        val smoothed = smoothPoints(a.points, a.style.smoothing)
+        val geometry = geometryFor(a.id, a.points, a.style.smoothing, closed = false)
+        val smoothed = geometry.smoothed
         when (brush) {
             BrushKind.PENCIL -> drawPencil(canvas, a, smoothed, paint)
             BrushKind.SPRAY -> drawSpray(canvas, a)
@@ -167,7 +222,7 @@ class AnnotationCanvasRenderer(
                 if (brush == BrushKind.BRUSH || (brush == BrushKind.INK_PEN)) {
                     drawPressureStroke(canvas, a, smoothed, paint)
                 } else {
-                    val path = buildSmoothPath(smoothed)
+                    val path = pathFor(geometry)
                     if (brush == BrushKind.MARKER) {
                         paint.strokeCap = Paint.Cap.SQUARE
                         paint.strokeJoin = Paint.Join.ROUND
@@ -185,7 +240,7 @@ class AnnotationCanvasRenderer(
                 if (a.style.pressureEnabled && a.points.any { it.pressure != 0.5f }) {
                     drawPressureStroke(canvas, a, smoothed, paint)
                 } else {
-                    canvas.drawPath(buildSmoothPath(smoothed), paint)
+                    canvas.drawPath(pathFor(geometry), paint)
                 }
             }
         }
@@ -255,12 +310,13 @@ class AnnotationCanvasRenderer(
         paint.strokeWidth = a.style.widthPt.coerceAtLeast(1f)
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeJoin = Paint.Join.ROUND
-        val pts = smoothPoints(a.points, max(a.style.smoothing, 0.25f))
-        canvas.drawPath(buildSmoothPath(pts), paint)
+        val geometry = geometryFor(a.id, a.points, max(a.style.smoothing, 0.25f), closed = false)
+        val path = pathFor(geometry)
+        canvas.drawPath(path, paint)
         // Soft inner pass to give the marker a slightly translucent, layered edge.
         paint.color = (paint.color and 0x00FFFFFF) or ((Color.alpha(paint.color) * 0.55f).roundToInt() shl 24)
         paint.strokeWidth *= 0.7f
-        canvas.drawPath(buildSmoothPath(pts), paint)
+        canvas.drawPath(path, paint)
     }
 
     private fun drawTextHighlight(canvas: Canvas, a: Annotation) {
@@ -661,5 +717,8 @@ class AnnotationCanvasRenderer(
 
     companion object {
         private const val MAX_OVERLAY_PIXELS = 24_000_000L
+        private const val MAX_CACHED_STROKES = 192
+        private const val PREVIEW_ID = "__pulp_preview__"
+        private val DRAW_ORDER: Comparator<Annotation> = compareBy<Annotation> { it.zIndex }.thenBy { it.createdAt }
     }
 }

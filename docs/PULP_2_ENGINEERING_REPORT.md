@@ -2,13 +2,100 @@
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
 - **Branch:** `quality/pulp-2-reconstruction` (PR #1 merged into `main` as commit `3edd410`)
-- **Version:** `0.2.0-alpha.1` (`versionCode 3`), tagged `v0.2.0-alpha.1` at release commit `3edd410545a2ac6d673ff936492cb0b4f9c47e9f`
+- **Version:** `0.2.0-alpha.2` (`versionCode 4`), tag `v0.2.0-alpha.2` (supersedes `0.2.0-alpha.1`, `versionCode 3`, tag `v0.2.0-alpha.1` at `3edd410545a2ac6d673ff936492cb0b4f9c47e9f`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.2.0-alpha.2 update — critical reader-control regression fix and low-end hardening
+
+### 0.1 Root cause of the user-reported dead buttons (BUG-18, P0)
+
+On a physical device the user reported that pinch/double-tap zoom worked while almost all other
+buttons and controls were unresponsive. Investigation of the Compose/Android interop touch path
+found the cause in v0.2.0-alpha.1's `Modifier.consumeCanvasTouches()` used on every Compose surface
+layered over the full-screen `ReaderPageView`/`AnnotationOverlayView` (top bar, banners, reader
+dock, drawing dock, selection dock, presentation bar, text-selection bar, zoom pill). The modifier
+ran a parent `pointerInput` loop that consumed every unconsumed change. Because Compose dispatches
+Main-pass events from child to parent, the parent consumed changes after a child gesture began;
+Compose's tap/clickable detectors then observe a consumed change in the Final pass and cancel the
+gesture. Result: every Material `Button`, `IconButton`, `clickable` row/chip, switch, slider and
+tool chip under those surfaces cancelled its own tap, while `ReaderPageView`'s direct
+`ScaleGestureDetector`/`GestureDetector` zoom/pan continued to work.
+
+Fix: `Modifier.blockCanvasTouchThrough()` is a hit-testable `pointerInput` node that waits for
+pointer events **without consuming them**. Claiming the Compose hit-test hit prevents touches on
+chrome from passing through to the Android canvas views underneath, while children receive and
+consume their own gestures normally.
+
+Regression coverage added in `feature/reader/src/test/kotlin/.../ReaderTouchOwnershipTest.kt`
+(Robolectric + Compose, executed in CI and Release workflows):
+
+1. `oldConsumingParentBreaksButtonAndClickableChildren` — reproduces the alpha.1 bug: Button clicks
+   and clickable-row clicks are both 0 with the old consuming parent.
+2. `buttonInsideBlockingSurfaceReceivesClick` — new blocker: Button fires (1 click) and the
+   underlying AndroidView receives 0 touch events.
+3. `blankChromeAreaBlocksTouchesFromUnderlyingCanvasView` — tapping a blank part of chrome does not
+   reach the canvas view below.
+4. `topNonConsumingAndroidViewFallsThroughToReaderViewBelow` — a top non-consuming AndroidView
+   dispatches touch down to the AndroidView beneath (reader reading-mode architecture).
+
+### 0.2 Additional controls/state fixes found in the app-wide audit (BUG-19)
+
+- Language → System now resets `Locale.setDefault` to the base configuration locale, so returning
+  from Persian/English no longer leaves the old locale active until process kill (`PulpApp.kt`).
+- SignaturePad requires a real ≥2-point stroke before enabling “Use signature”; `onDragCancel`
+  updates stroke state so the confirm button cannot look enabled and then do nothing.
+- Stamp tool now uses font size as its primary size control (with stamp font presets) and
+  `confirmStampDialog` honors the configured font size instead of forcing 14 pt; selection style
+  policy allows font edits on stamps while preserving their border width.
+- Reader top bar title + page label is one 48 dp Go-to-page target; `GoToPageSheet` hides the
+  Slider when a document has one page (no degenerate 1..1 range).
+- Project package export has an “Include managed PDF copies” toggle wired through
+  `ExportSheet → ReaderViewModel.exportProjectPackage → BackupManager`.
+- TTS queues an early Read-aloud tap until asynchronous engine initialization completes and
+  surfaces engine init/speak failures.
+- Library: selection resets on tab switches, works in Recent rows, long-press in selection mode
+  toggles; document dialogs close via effects instead of state mutation during composition;
+  compact covers decode at half resolution; collection color row scrolls on narrow screens.
+- OCR disables language/page range and both export actions while recognition is running.
+- Backup retention slider commits the full 1–20 range allowed by the model.
+- Metadata screen loads/preserves PDF keywords when exporting metadata.
+- Forms disables read-only choice chips; Images-to-PDF deduplicates before the 2000 limit and
+  disables Remove while busy; image/signature insertion clears transient polygon/text-selection
+  state; overlay sorts annotations once and cancels stale gestures on text-select toggle.
+
+### 0.3 Low-end performance (BUG-20)
+
+- `ReaderLayoutEngine.layout`: no intermediate rotated/`Pair` lists; one-pass max dimensions;
+  `ReaderLayout.groupCount` stored once; arithmetic `slotsForGroup()` replaces layout-wide
+  `slots.groupBy` maps; visible-page/page-at/current-page/snap/paged scroll lookups no longer scan
+  all pages per call. Host benchmarks: two-page RTL 1,000 pages × 20 layout 27.5→12.2 ms; anchor
+  zoom 60× on 1,000 pages 44.9→18.5 ms (same shared container; host noise caveat).
+- Reader UI recomposition: sub-page scroll fractions update throttled private latest values and no
+  longer touch `ReaderUiState`; pinch zoom percent is coalesced at 80 ms; links load on page
+  transitions; progress flushes on stop/clear.
+- Annotation redraw: committed strokes cache smoothed points and `Path` in a bounded LRU keyed by
+  immutable points-list identity; draw-order check skips per-frame sorting (overlay pre-sorts);
+  live input sampling is scaled to sub-pixel screen spacing by zoom and long-stroke preview
+  snapshots are throttled.
+- Startup/memory: `PdfiumCore` lazy-loads native library on the first IO-thread `open()`; heavy
+  `PulpGraph` components lazy; Room flow mappings use `Dispatchers.Default`; compact covers sample
+  2×; per-export annotation renderers remove a cross-export bitmap-cache race.
+
+### 0.4 Tests / verification for alpha.2
+
+- `:core:common:test`: **136 tests, 0 failures, 0 errors, 0 skipped** (added two `ReaderLayoutTest`
+  cases for `slotsForGroup` equivalence and paged visible-page brute-force equivalence; updated
+  `ToolStylePolicyTest` for stamp font control).
+- `:feature:reader:testDebugUnitTest`: **4 tests, 0 failures** (Robolectric + Compose).
+- `:app:compileDebugKotlin`: successful for all modules after changes; CI runs Lint and builds.
+- Host benchmarks: 13 scenarios, all within regression budgets; values in `BENCHMARKS.md`.
+- No Android device/emulator/KVM available: the alpha.1 bug was user-reported on hardware and is
+  reproduced in Robolectric, but physical-device confirmation of the fix is still required.
 
 ## 1. Audit method
 
@@ -177,8 +264,10 @@ Fixes:
 - Drawing/selection docks and sheets redesigned (see §2.1); selection dock keeps primary actions
   visible and groups z-order/group/rotate into an overflow menu; live preview in settings; explicit
   Done buttons.
-- Compose chrome surfaces consume touches so the canvas never receives accidental gestures from
-  docks/bars; reader navigation input is disabled outside reading mode; tool sheets cancel active
+- Compose chrome surfaces claim the hit-test path with a non-consuming `blockCanvasTouchThrough`
+  blocker so the canvas never receives accidental gestures from docks/bars while child controls
+  still receive taps (see §0; the earlier consuming version caused the alpha.1 dead-controls
+  regression); reader navigation input is disabled outside reading mode; tool sheets cancel active
   overlay gestures on open.
 - Library: shared `LibraryViewModel` across tabs (imports/navigation survive tab switches), event
   Channel so events aren't dropped, loading state shown instead of empty-state flash, Empty Trash
@@ -222,7 +311,8 @@ Fixes:
    tiles; correctness is designed via PDFium display-size APIs and coordinate transforms, but a
    device visual check is required.
 4. **Pinch zoom on very large documents** still recomputes full layout per scale event
-   (`ViewportMath.zoomAnchored`); 1,000-page host benchmark is acceptable, 10k+ pages may jank.
+   (`ViewportMath.zoomAnchored`); intermediate allocations and O(pages) group scans were removed
+   (anchor zoom 60× on 1,000 pages ≈18.5 ms host), but 10k+ pages may still jank on low-end phones.
 5. **Crash-draft deletion corner case:** union recovery favors never losing committed data; a
    deletion after the last draft checkpoint and before the next one could be resurrected on crash
    recovery (documented in backlog).
@@ -230,9 +320,8 @@ Fixes:
    remain English; full typed-resource migration is future work.
 7. **Page Studio/Redaction previews** remain diagrammatic placeholders; OCR result list is still
    non-lazy for very large page sets; Forms required-field validation UI is incomplete.
-8. **Robolectric/Compose instrumentation suites** are not in CI yet; pure JVM tests cover geometry,
-   rendering policy, recovery, tool state and codecs, while actual gesture dispatch tests remain
-   device/emulator work.
+8. **Robolectric/Compose UI coverage** now includes 4 reader touch-ownership tests in CI; full
+   screen/gesture instrumentation and screenshot regression still require a device/emulator.
 
 ## 6. Deliverables & links
 

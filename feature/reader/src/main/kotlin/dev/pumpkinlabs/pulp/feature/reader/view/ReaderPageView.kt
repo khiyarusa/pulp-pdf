@@ -198,6 +198,7 @@ class ReaderPageView @JvmOverloads constructor(
         } else {
             invalidateViews(forceReport = false)
         }
+        onZoomChanged?.invoke(zoom)
     }
 
     fun detachDocument() {
@@ -250,7 +251,7 @@ class ReaderPageView @JvmOverloads constructor(
         }
         val page = pageIndex.coerceIn(0, (l.pageCount - 1).coerceAtLeast(0))
         stopAnimations()
-        scrollToPageFraction(page, fraction, smooth = prefs.pageTransition == PageTransition.SLIDE, center = true)
+        scrollToPageFraction(page, fraction, smooth = prefs.pageTransition != PageTransition.NONE, center = true)
         invalidateViews(forceReport = true)
     }
 
@@ -539,10 +540,12 @@ class ReaderPageView @JvmOverloads constructor(
         val l = readerLayout ?: return
         if (l.pageCount == 0) return
         val now = SystemClock.uptimeMillis()
-        if (!force && now - lastReportAt < REPORT_INTERVAL_MS) return
         val page = ReaderLayoutEngine.currentPage(l, contentX, contentY)
         val frac = fractionAtAnchor(l, page)
-        if (!force && page == lastReportedPage && abs(frac - lastReportedFraction) < 0.0008f) return
+        val pageChanged = page != lastReportedPage
+        // Page number changes are reported immediately; sub-page fraction changes are throttled.
+        if (!force && !pageChanged && now - lastReportAt < REPORT_INTERVAL_MS) return
+        if (!force && !pageChanged && abs(frac - lastReportedFraction) < 0.004f) return
         lastReportAt = now
         lastReportedPage = page
         lastReportedFraction = frac
@@ -807,6 +810,6 @@ class ReaderPageView @JvmOverloads constructor(
         const val MIN_ZOOM = 0.5f
         const val MAX_ZOOM = 8f
         private const val FRACTION_ANCHOR = 0.30f
-        private const val REPORT_INTERVAL_MS = 48L
+        private const val REPORT_INTERVAL_MS = 90L
     }
 }

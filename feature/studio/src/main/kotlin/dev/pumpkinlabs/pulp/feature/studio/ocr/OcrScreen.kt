@@ -91,7 +91,7 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                     IconButton(onClick = {
                         val name = (state.document?.title ?: "document").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60).ifBlank { "document" }
                         exportLauncher.launch("$name-searchable.pdf")
-                    }, enabled = state.pages.isNotEmpty() && !state.exporting) {
+                    }, enabled = state.pages.isNotEmpty() && !state.exporting && !state.running) {
                         Icon(Icons.Outlined.PictureAsPdf, contentDescription = str("Export"), tint = MaterialTheme.colorScheme.primary)
                     }
                 },
@@ -114,7 +114,12 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                             Text(str("Language"), style = MaterialTheme.typography.labelLarge)
                             Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OcrLanguages.ALL.forEach { lang ->
-                                    PulpChip("${lang.nativeName} · ${lang.displayName}", state.language == lang.code, { vm.selectLanguage(lang.code) })
+                                    PulpChip(
+                                        "${lang.nativeName} · ${lang.displayName}",
+                                        state.language == lang.code,
+                                        { vm.selectLanguage(lang.code) },
+                                        enabled = !state.running,
+                                    )
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -125,6 +130,7 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                                         startText.toIntOrNull()?.let { vm.setPageStart(it) }
                                     },
                                     label = { Text(str("From page")) }, singleLine = true,
+                                    enabled = !state.running,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
                                 )
@@ -135,6 +141,7 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                                         endText.toIntOrNull()?.let { vm.setPageEnd(it) }
                                     },
                                     label = { Text(str("To page")) }, singleLine = true,
+                                    enabled = !state.running,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
                                 )
@@ -173,7 +180,7 @@ fun OcrScreen(documentId: String, onBack: () -> Unit, modifier: Modifier = Modif
                         Button(onClick = {
                             val name = (state.document?.title ?: "document").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(60).ifBlank { "document" }
                             exportLauncher.launch("$name-searchable.pdf")
-                        }, enabled = !state.exporting, modifier = Modifier.fillMaxWidth()) {
+                        }, enabled = !state.exporting && !state.running, modifier = Modifier.fillMaxWidth()) {
                             Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(str("Searchable OCR PDF"))

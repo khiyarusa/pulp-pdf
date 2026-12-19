@@ -307,16 +307,18 @@ fun PulpChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
 ) {
-    val bg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val alpha = if (enabled) 1f else 0.45f
+    val bg = (if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface).copy(alpha = alpha)
+    val fg = (if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface).copy(alpha = alpha)
     Row(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(50))
             .background(bg)
-            .border(1.dp, if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(50))
-            .clickable(role = Role.Tab, onClick = onClick)
+            .border(1.dp, if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant.copy(alpha = alpha), RoundedCornerShape(50))
+            .clickable(enabled = enabled, role = Role.Tab, onClick = onClick)
             .semantics { this.selected = selected }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -363,7 +365,7 @@ fun SaveIndicatorBadge(
 }
 
 @Composable
-fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit, size: Dp = 34.dp) {
+fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit, size: Dp = 36.dp) {
     val colorLabel = str("Color")
     Box(
         modifier = Modifier
