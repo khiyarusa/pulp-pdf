@@ -30,7 +30,8 @@
 
 ### 0.4 Verification and limits
 
-- Local: **164 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed release results are recorded after workflows.
+- Local: **164 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful.
+- **CI/release:** PR CI run `50545193372` (PR #6, commit `0777eda`), main CI run `50546245338` (merge commit `78b9f0f`) and Release workflow run `50546250492` all succeeded with signing secrets detected. Release: <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.5.0-alpha.1> (tag `v0.5.0-alpha.1` → `78b9f0f`). Downloaded artifacts re-verified: signed APK 81,891,539 bytes, V2 valid, zipalign OK, versionCode 8 / versionName `0.5.0-alpha.1`, four ABIs, only harmless permissions, SHA-256 `04f8a5d34583e80f2ad0195a8aabb2dab046bb35c1862853064aac5ccdc1ae39`, cert `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; AAB 56,750,453 bytes `jar verified.` SHA-256 `1770759adc6e9d384020ce766381ac8ad55f7897964eccefa80eb9144b381e6f`; debug APK 91,373,932 bytes SHA-256 `c00e01ac26f947e8ce815503d31f63296f96a20470babb998b1f878371f45ca5`; `SHA256SUMS.txt` check all OK.
 - **Not hardware-verified:** actual open-time gains from prefetch/overlap/lazy TTS, animation smoothness on low-end devices, deep-link navigation UI, review requeue UX and large-library scrolling require physical-device/emulator testing in this environment (none available). No device performance numbers are claimed.
 
 ## 0. v0.4.0-alpha.1 update — lag-free writing, 24× super-zoom, sharp tiles and instant input

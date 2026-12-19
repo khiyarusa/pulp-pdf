@@ -54,6 +54,8 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 - No new network permission, telemetry, account or cloud dependency; existing data/preference/payload
   formats remain backward compatible.
 
+- **Verified release `v0.5.0-alpha.1`:** <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.5.0-alpha.1>; PR CI run [50545193372](https://github.com/khiyarusa/pulp-pdf/actions/runs/50545193372) (PR #6, commit `0777eda`, merged to main as `78b9f0f`), main CI run [50546245338](https://github.com/khiyarusa/pulp-pdf/actions/runs/50546245338) and Release workflow run [50546250492](https://github.com/khiyarusa/pulp-pdf/actions/runs/50546250492) all succeeded with signing secrets detected. Published `pulp-0.5.0-alpha.1.apk` (81,891,539 bytes; V2 signed, zipalign OK, package `dev.pumpkinlabs.pulp` versionCode 8/versionName `0.5.0-alpha.1`, four ABIs, only harmless permissions, no INTERNET/ACCESS_NETWORK_STATE; SHA-256 `04f8a5d34583e80f2ad0195a8aabb2dab046bb35c1862853064aac5ccdc1ae39`; signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`), `pulp-0.5.0-alpha.1.aab` (56,750,453 bytes; `jar verified.`; SHA-256 `1770759adc6e9d384020ce766381ac8ad55f7897964eccefa80eb9144b381e6f`), `pulp-0.5.0-alpha.1-debug.apk` (91,373,932 bytes; V2 signed and zipaligned; SHA-256 `c00e01ac26f947e8ce815503d31f63296f96a20470babb998b1f878371f45ca5`) and `SHA256SUMS.txt`; downloaded assets re-verified locally (`sha256sum -c` OK). No physical-device install/gesture run was performed.
+
 ## [0.4.0-alpha.1] — 2026-12-19 (Ultra performance: lag-free writing, 24× super-zoom, sharp tiles & instant input)
 
 ### Fixed — writing/drawing latency
