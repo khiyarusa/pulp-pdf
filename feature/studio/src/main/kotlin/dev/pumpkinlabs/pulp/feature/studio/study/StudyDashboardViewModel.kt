@@ -32,6 +32,7 @@ data class StudyUiState(
     val documents: List<DocumentSummary> = emptyList(),
     val snippets: List<TextSnippet> = emptyList(),
     val dailyGoalMinutes: Int = AppPreferences().dailyGoalMinutes,
+    val loading: Boolean = true,
 ) {
     val dueCards: List<Flashcard> get() = flashcards.filter { it.dueAt <= System.currentTimeMillis() }.sortedBy { it.dueAt }
     val totalStudySeconds: Long get() = sessions.sumOf { it.durationSeconds }
@@ -61,6 +62,7 @@ class StudyDashboardViewModel(application: Application) : AndroidViewModel(appli
             documents = docs,
             snippets = snippets,
             dailyGoalMinutes = prefs.dailyGoalMinutes.coerceIn(5, 240),
+            loading = false,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyUiState())
 

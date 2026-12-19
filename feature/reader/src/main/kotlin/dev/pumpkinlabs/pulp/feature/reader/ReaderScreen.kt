@@ -14,6 +14,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -152,7 +155,9 @@ import dev.pumpkinlabs.pulp.core.pdf.editor.ExportOutcome
 import dev.pumpkinlabs.pulp.core.ui.components.ColorDot
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
 import dev.pumpkinlabs.pulp.core.ui.components.PulpBottomSheet
+import dev.pumpkinlabs.pulp.core.ui.components.PulpSkeleton
 import dev.pumpkinlabs.pulp.core.ui.components.SaveIndicatorBadge
+import dev.pumpkinlabs.pulp.core.ui.components.rememberPulpPulseAlpha
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
@@ -187,11 +192,15 @@ fun ReaderScreen(
     onBack: () -> Unit,
     onOpenStudio: (String) -> Unit,
     modifier: Modifier = Modifier,
+    initialPage: Int? = null,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
     val app = remember(context) { context.applicationContext as android.app.Application }
-    val vm: ReaderViewModel = viewModel(key = "reader-$documentId", factory = ReaderViewModel.factory(app, documentId))
+    val vm: ReaderViewModel = viewModel(
+        key = "reader-$documentId-${initialPage ?: -1}",
+        factory = ReaderViewModel.factory(app, documentId, initialPage),
+    )
     val state by vm.state.collectAsStateWithLifecycle()
     val annotations by vm.annotations.collectAsStateWithLifecycle()
     val session by vm.sessionFlow.collectAsStateWithLifecycle()
@@ -350,8 +359,7 @@ fun ReaderScreen(
         if (v != null && s != null && state.loadState == ReaderLoadState.READY) {
             val sizes = vm.getPageSizes()
             if (sizes.isNotEmpty()) {
-                val doc = state.document
-                v.attachDocument(s, sizes, doc?.lastPage ?: 0, doc?.lastPageFraction ?: 0f)
+                v.attachDocument(s, sizes, state.currentPage, state.currentFraction)
             }
         }
     }
@@ -421,8 +429,8 @@ fun ReaderScreen(
             // Top app bar overlay
             AnimatedVisibility(
                 visible = state.mode != AnnotationMode.PRESENTATION && (chromeVisible || state.mode != AnnotationMode.READING),
-                enter = fadeIn(),
-                exit = fadeOut(),
+                enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { -it / 4 },
+                exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { -it / 4 },
                 modifier = Modifier.align(Alignment.TopCenter),
             ) {
                 ReaderTopBar(
@@ -978,10 +986,54 @@ private fun ReaderLoadOverlay(
             }
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 when (state.loadState) {
-                    ReaderLoadState.LOADING -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        PulpMark(size = 56.dp)
-                        CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
-                        Text(str("Loading…"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ReaderLoadState.LOADING -> {
+                        val pulse = rememberPulpPulseAlpha()
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            PulpMark(size = 46.dp)
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    state.document?.title ?: str("Pulp"),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    str("Loading…"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 1.dp,
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.widthIn(max = 250.dp).fillMaxWidth().height(280.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxSize().padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(11.dp),
+                                ) {
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.62f).height(17.dp), pulse, RoundedCornerShape(6.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth().height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.92f).height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.78f).height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                    Spacer(Modifier.height(4.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.55f).height(17.dp), pulse, RoundedCornerShape(6.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth().height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.88f).height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                    PulpSkeleton(Modifier.fillMaxWidth(0.7f).height(11.dp), pulse, RoundedCornerShape(5.dp))
+                                }
+                            }
+                        }
                     }
                     ReaderLoadState.PASSWORD_REQUIRED, ReaderLoadState.INVALID_PASSWORD -> Column(
                         modifier = Modifier.padding(28.dp),

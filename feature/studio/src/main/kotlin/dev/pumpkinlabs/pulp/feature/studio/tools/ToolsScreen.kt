@@ -54,6 +54,7 @@ import dev.pumpkinlabs.pulp.core.data.PulpGraph
 import dev.pumpkinlabs.pulp.core.ui.components.EmptyState
 import dev.pumpkinlabs.pulp.core.ui.components.PulpMark
 import dev.pumpkinlabs.pulp.core.ui.components.PulpTopBar
+import dev.pumpkinlabs.pulp.core.ui.components.pulpClickable
 import dev.pumpkinlabs.pulp.core.ui.i18n.str
 import kotlinx.coroutines.flow.flowOf
 
@@ -105,7 +106,7 @@ private fun ToolCard(tool: ToolDestination, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(18.dp),
         tonalElevation = 1.dp,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().pulpClickable(onClick = onClick),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Box(
@@ -144,7 +145,7 @@ fun DocumentPickerScreen(title: String, subtitle: String, onBack: () -> Unit, on
 
 @Composable
 private fun DocumentPickRow(doc: DocumentSummary, onClick: () -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+    Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth().pulpClickable(onClick = onClick)) {
         Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Description, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(21.dp))

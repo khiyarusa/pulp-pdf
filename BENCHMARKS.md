@@ -72,6 +72,10 @@ No new host microbenchmark scenario was added; the same 13-scenario harness rema
 
 This release is about interactive latency rather than pure-JVM algorithm throughput; the existing host harness still guards codec/layout/zoom math including new 24× zoom coverage in unit tests. Changes by construction: live stroke rendering moved from O(n) full smoothing/allocation per frame to O(1) incremental path appends; pressure strokes draw one cached ribbon path instead of 2·n drawLine calls per frame; pencil/text layouts cached; transient previews lightweight; `requestUnbufferedDispatch` reduces event batching latency; zoom percentage isolated from reader Compose state; tile cache enlarged/rebalanced and tile scheduling center-first with dense buckets/4 pt floor; search fields local+debounced. **No on-device latency/frame-time claim is made** — hardware measurement via Macrobenchmark remains required.
 
+### Performance work in `0.5.0-alpha.1` (opening latency + alive UI)
+
+Opening path: session prefetch on tap overlaps native PDFium open with navigation/ViewModel setup; annotation and crash-draft IO now run concurrently with the PDF open instead of serially after it; TTS service binding moved off the open path (lazy on first speech); loader publishes document identity immediately with GPU-light pulse skeletons. UI motion uses GPU `graphicsLayer` scale, shared per-screen pulse alpha, `animate*AsState`/spring and only visible items; Library cover cache, 24× tile cache tuning and incremental stroke rendering from 0.3/0.4 are preserved. **No on-device open-time or frame-rate numbers are claimed**; hardware measurement remains pending.
+
 ### What changed for performance in `0.2.0-alpha.2`
 
 - **Layout allocation reduction:** `ReaderLayoutEngine.layout` computes rotated dimensions without intermediate lists; paged group members are found arithmetically via `slotsForGroup` with a stored `groupCount` instead of building a page-group map for every layout; visible-page and snap lookups no longer scan all pages.

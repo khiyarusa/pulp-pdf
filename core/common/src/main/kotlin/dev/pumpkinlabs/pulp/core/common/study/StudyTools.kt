@@ -11,6 +11,12 @@ import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
 
+data class DayActivity(
+    val dayStartMs: Long,
+    val seconds: Long,
+    val isToday: Boolean,
+)
+
 data class StudyStatistics(
     val totalSeconds: Long = 0,
     val todaySeconds: Long = 0,
@@ -85,6 +91,55 @@ object StudyCalculator {
             streakDays = streak,
             sessionsToday = todaySessions,
         )
+    }
+
+    /**
+     * Per-day study seconds for the last [days] calendar days in [timeZone], ordered oldest to
+     * newest with the last entry being today. Active sessions that cross midnight contribute their
+     * elapsed portion to today and the remainder to their starting day.
+     */
+    fun recentActivity(
+        sessions: List<StudySessionRecord>,
+        days: Int = 14,
+        nowMs: Long = System.currentTimeMillis(),
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): List<DayActivity> {
+        val count = days.coerceIn(1, 60)
+        val todayStart = startOfDay(nowMs, timeZone)
+        val starts = LongArray(count)
+        var cursor = todayStart
+        for (i in count - 1 downTo 0) {
+            starts[i] = cursor
+            cursor = previousDayStart(cursor, timeZone)
+        }
+        if (sessions.isEmpty()) {
+            return List(count) { i -> DayActivity(starts[i], 0L, i == count - 1) }
+        }
+        val seconds = LongArray(count)
+        val todayIndex = count - 1
+        for (session in sessions) {
+            val duration = durationOf(session, nowMs)
+            if (duration <= 0L) continue
+            val startDay = startOfDay(session.startedAt, timeZone)
+            var idx = -1
+            for (i in 0 until count) {
+                if (starts[i] == startDay) {
+                    idx = i
+                    break
+                }
+            }
+            if (idx < 0) continue
+            if (idx == todayIndex) {
+                seconds[todayIndex] += duration
+                continue
+            }
+            val todayPart = if (session.endedAt == null && session.startedAt < todayStart) {
+                ((nowMs - todayStart) / 1000L).coerceAtLeast(0L).coerceAtMost(duration)
+            } else 0L
+            seconds[idx] += (duration - todayPart).coerceAtLeast(0L)
+            if (todayPart > 0L) seconds[todayIndex] += todayPart
+        }
+        return List(count) { i -> DayActivity(starts[i], seconds[i], i == todayIndex) }
     }
 
     /** Fraction (0..1) of today's study goal completed. Invalid goals fall back to the default 20 min. */

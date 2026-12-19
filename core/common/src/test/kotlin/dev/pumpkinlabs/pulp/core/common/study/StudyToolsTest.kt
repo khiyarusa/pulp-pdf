@@ -139,6 +139,42 @@ class StudyToolsTest {
     }
 
     @Test
+    fun recentActivityBucketsSessionsAcrossDaysAndHandlesMidnight() {
+        val empty = StudyCalculator.recentActivity(emptyList(), days = 7, nowMs = at(10, 12), timeZone = utc)
+        assertEquals(7, empty.size)
+        assertTrue(empty.all { it.seconds == 0L })
+        assertTrue(empty.last().isToday)
+        assertTrue(empty.dropLast(1).none { it.isToday })
+        assertTrue(empty.zipWithNext().all { (a, b) -> a.dayStartMs < b.dayStartMs })
+
+        val sessions = listOf(
+            ended("d8", 8, 600),
+            ended("d9", 9, 900),
+            ended("d10", 10, 300),
+            ended("old", 1, 120),
+        )
+        val activity = StudyCalculator.recentActivity(sessions, days = 7, nowMs = at(10, 15), timeZone = utc)
+        assertEquals(7, activity.size)
+        // Day 8 is 3 days before day 10: index 3 (indices 0..6 end at day 10).
+        assertEquals(600, activity[4].seconds)
+        assertEquals(900, activity[5].seconds)
+        assertEquals(300, activity[6].seconds)
+        assertTrue(activity[6].isToday)
+        // The session from day 1 is outside the 7-day window.
+        assertEquals(0L, activity.sumOf { it.seconds } - 1800L)
+
+        val active = StudySessionRecord(id = "live", startedAt = at(9, 23, 50), endedAt = null, durationSeconds = 20)
+        val live = StudyCalculator.recentActivity(listOf(active), days = 3, nowMs = at(10, 0, 0) + 30_000, timeZone = utc)
+        assertEquals(30, live[2].seconds)
+        // The active session started 10m10s before midnight+30s: 600s stay on the starting day
+        // and the 30s elapsed after midnight count toward today.
+        assertEquals(600, live[1].seconds)
+        // Day ranges are clamped safely.
+        assertEquals(1, StudyCalculator.recentActivity(emptyList(), days = 0, nowMs = at(10, 12), timeZone = utc).size)
+        assertEquals(60, StudyCalculator.recentActivity(emptyList(), days = 999, nowMs = at(10, 12), timeZone = utc).size)
+    }
+
+    @Test
     fun filtersAreCaseInsensitiveAndIgnoreBlankQueries() {
         val notes = listOf(
             StudyNote(id = "1", title = "Biology chapter", body = "Cells and mitochondria", tags = listOf("science")),
