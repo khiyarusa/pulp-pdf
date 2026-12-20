@@ -175,6 +175,54 @@ class StudyToolsTest {
     }
 
     @Test
+    fun filtersCanScopeToASingleDocument() {
+        val notes = listOf(
+            StudyNote(id = "n1", documentId = "d1", title = "Physics", body = "Force"),
+            StudyNote(id = "n2", documentId = "d2", title = "Physics", body = "Optics"),
+            StudyNote(id = "n3", documentId = null, title = "General", body = ""),
+        )
+        assertEquals(listOf("n1"), StudyFilters.notes(notes, "", "d1").map { it.id })
+        assertEquals(listOf("n2"), StudyFilters.notes(notes, "optics", "d2").map { it.id })
+        assertTrue(StudyFilters.notes(notes, "", "missing").isEmpty())
+        assertEquals(3, StudyFilters.notes(notes, "", null).size)
+
+        val cards = listOf(
+            Flashcard(id = "c1", documentId = "d1", front = "Q1", back = "A1"),
+            Flashcard(id = "c2", documentId = "d2", front = "Q2", back = "A2"),
+        )
+        assertEquals(listOf("c1"), StudyFilters.flashcards(cards, "", "d1").map { it.id })
+        val highlights = listOf(
+            AnnotationSummary("h1", "d1", 0, AnnotationType.HIGHLIGHT_TEXT, "one", 0xFFFFD43B, 0, 0, PageBox(0f, 0f, 1f, 1f)),
+            AnnotationSummary("h2", "d2", 0, AnnotationType.HIGHLIGHT_TEXT, "two", 0xFFFFD43B, 0, 0, PageBox(0f, 0f, 1f, 1f)),
+        )
+        assertEquals(listOf("h1"), StudyFilters.highlights(highlights, "", "d1").map { it.id })
+        val snippets = listOf(
+            TextSnippet("s1", "d1", 0, "alpha"),
+            TextSnippet("s2", "d2", 0, "beta"),
+        )
+        assertEquals(listOf("s2"), StudyFilters.snippets(snippets, "", "d2").map { it.id })
+        val bookmarks = listOf(
+            Bookmark("b1", "d1", 0, "one"),
+            Bookmark("b2", "d2", 0, "two"),
+        )
+        assertEquals(listOf("b1"), StudyFilters.bookmarks(bookmarks, "", "d1").map { it.id })
+    }
+
+    @Test
+    fun flashcardCsvEscapesCommasQuotesAndNewlines() {
+        val cards = listOf(
+            Flashcard(id = "c1", documentId = "d1", pageIndex = 2, front = "What is \"force\"?", back = "Mass, times\nacceleration", tags = listOf("physics", "unit 1"), dueAt = 1000, intervalDays = 2.5f, reviews = 4),
+            Flashcard(id = "c2", documentId = null, front = "Simple", back = "", dueAt = 0),
+        )
+        val csv = FlashcardCsvExport.build(cards) { id -> if (id == "d1") "Physics, 101" else "General" }
+        assertTrue(csv.startsWith("Front,Back,Tags,Document,Page,DueEpochMs,IntervalDays,Reviews\n"))
+        assertTrue(csv.contains("\"What is \"\"force\"\"?\",\"Mass, times\nacceleration\",physics unit 1,\"Physics, 101\",3,1000,2.5,4\n"))
+        assertTrue(csv.contains("Simple,,,General,,0,0.0,0"))
+        val csvEmpty = FlashcardCsvExport.build(emptyList()) { "General" }
+        assertEquals("Front,Back,Tags,Document,Page,DueEpochMs,IntervalDays,Reviews", csvEmpty.trim())
+    }
+
+    @Test
     fun filtersAreCaseInsensitiveAndIgnoreBlankQueries() {
         val notes = listOf(
             StudyNote(id = "1", title = "Biology chapter", body = "Cells and mitochondria", tags = listOf("science")),

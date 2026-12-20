@@ -2,6 +2,53 @@
 
 All notable changes to Pulp are documented here. Format follows Keep a Changelog; versions use Semantic Versioning.
 
+## [0.6.0-alpha.1] — 2026-12-20 (EPUB/DOCX/HTML import, study document scope, page comfort filters & CSV export)
+
+### Added — richer format support: EPUB, DOCX and HTML
+
+- **EPUB import** (`EpubExtractor`, pure JVM + unit-tested): follows
+  `META-INF/container.xml` → OPF package → manifest → spine order, extracts
+  `dc:title`/`dc:creator` as document heading, parses each XHTML chapter into headings, paragraphs,
+  lists, quotes and code blocks, and converts the result into a private managed PDF copy with full
+  Persian/Arabic RTL shaping. ZIP memory/entry/size caps protect low-end devices; unreadable/empty
+  EPUBs fail with clear messages.
+- **DOCX import** (`DocxExtractor` + `TextDocumentBlocks.fromWordXml`): reads `word/document.xml`
+  offline, extracts paragraph runs, headings (`Title`/`Heading1`/`Heading2+`/`Subtitle`), numbered
+  bullet paragraphs, line breaks, tabs and XML entities, then lays them out as a managed PDF.
+- **HTML/XHTML import** (`TextDocumentBlocks.fromHtml`): strips head/style/script/svg content,
+  parses headings, paragraphs, lists, blockquotes, preformatted blocks, `<br>`/`<td>` boundaries and
+  common named/numeric HTML entities (including Persian ZWNJ code points), then converts to PDF.
+- Format detection, picker MIME filters, share/open intent filters, Library badges (`EPUB`, `DOCX`,
+  `HTML`), title handling and Add-document copy updated. Text-only conversion intentionally does not
+  embed book images; unsupported archives remain XML/ODT/APK/XLSX/PPTX as before.
+
+### Added — page comfort filters
+
+- New persisted `ReaderPreferences.pageFilter`: **Normal / Night soft / Invert / Grayscale / Sepia
+  pages**, exposed in the reader Display sheet. `PageColorFilters` (pure, tested) provides 4×5 color
+  matrices applied only to rendered PDF page bitmaps (annotations keep true colors), giving comfortable
+  night/low-light and paper-like reading without re-rendering the PDF.
+- Supports both full inversion and a softer dark `NIGHT` filter that maps white paper to ~#030303 and
+  black ink to ~#DCD6CC, plus grayscale and warm sepia.
+
+### Added — deeper study controls & portability
+
+- **Per-document study scope**: Study dashboard Notes/Flashcards/Snippets/Highlights can now be
+  filtered to a single document via a chip row (appears when more than one document has study items).
+  Counts, empty states, review queue and Review-complete “Practice again” all respect the scope.
+  Pure `StudyFilters` functions accept an optional `documentId` (backward-compatible default).
+- **Flashcard CSV export**: new Study top-bar menu action **Share flashcards CSV** exports
+  RFC-4180-escaped `Front,Back,Tags,Document,Page,DueEpochMs,IntervalDays,Reviews` rows via Android's
+  share sheet (`FlashcardCsvExport` pure helper, tested with quotes/commas/newlines/empty cards).
+
+### Verification
+
+- `:core:common:test` expanded with `OfficeDocumentsTest`, `StudyToolsTest` scope/CSV cases and
+  `PageColorFiltersTest` — **174 JVM tests, 0 failures**; existing **8 Robolectric/Compose tests**
+  remain green. `:app:compileDebugKotlin` successful. CI/lint/signed release results recorded below
+  after workflows complete.
+- All existing offline/privacy guarantees preserved: no new permissions, telemetry, accounts or cloud.
+
 ## [0.5.0-alpha.1] — 2026-12-19 (Alive UI, faster document opening & deeper study workspace)
 
 ### Modern, alive interface

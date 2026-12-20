@@ -12,6 +12,8 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import dev.pumpkinlabs.pulp.core.common.pdf.ImagePdfPage
 import dev.pumpkinlabs.pulp.core.common.pdf.MinimalPdfWriter
+import dev.pumpkinlabs.pulp.core.common.reader.DocxExtractor
+import dev.pumpkinlabs.pulp.core.common.reader.EpubExtractor
 import dev.pumpkinlabs.pulp.core.common.reader.TextBlock
 import dev.pumpkinlabs.pulp.core.common.reader.TextBlockKind
 import dev.pumpkinlabs.pulp.core.common.reader.TextDocumentBlocks
@@ -42,7 +44,24 @@ class DocumentImportConverter {
     }
 
     fun writeTextPdf(text: String, markdown: Boolean, out: OutputStream) {
-        val rawBlocks = if (markdown) TextDocumentBlocks.fromMarkdown(text) else TextDocumentBlocks.fromPlainText(text)
+        val blocks = if (markdown) TextDocumentBlocks.fromMarkdown(text) else TextDocumentBlocks.fromPlainText(text)
+        writeBlocksPdf(blocks, out)
+    }
+
+    fun writeHtmlPdf(html: String, out: OutputStream) {
+        writeBlocksPdf(TextDocumentBlocks.fromHtml(html), out)
+    }
+
+    fun writeEpubPdf(input: InputStream, out: OutputStream) {
+        val content = EpubExtractor.extract(input)
+        writeBlocksPdf(content.blocks, out)
+    }
+
+    fun writeDocxPdf(input: InputStream, out: OutputStream) {
+        writeBlocksPdf(DocxExtractor.extract(input), out)
+    }
+
+    private fun writeBlocksPdf(rawBlocks: List<TextBlock>, out: OutputStream) {
         val blocks = rawBlocks.ifEmpty { listOf(TextBlock(TextBlockKind.BODY, " ")) }
         val document = PdfDocument()
         var pageNumber = 1

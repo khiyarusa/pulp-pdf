@@ -33,6 +33,8 @@ data class ReaderPreferences(
     val smoothing: Float = 0.35f,
     val brightness: Float = -1f,
     val cropMargins: Boolean = false,
+    /** Comfort filter applied to rendered PDF pages: NONE, NIGHT, INVERT, GRAYSCALE or SEPIA. */
+    val pageFilter: String = "NONE",
     val tapTurnsPage: Boolean = false,
     val defaultZoom: Float = 1f,
     /** Last active annotation tool; restored when re-entering drawing mode or reopening a file. */

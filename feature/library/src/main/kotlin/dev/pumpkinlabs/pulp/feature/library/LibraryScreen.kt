@@ -401,7 +401,7 @@ fun LibraryScreen(
                         selectionMode = state.selectionMode,
                         selectedIds = state.selectedIds,
                         emptyTitle = if (filtering) str("No results") else str("No documents yet"),
-                        emptyBody = if (filtering) str("Try a different filter, title, author or tag.") else str("Add PDFs, text, Markdown, images or CBZ comics from your device — everything stays on this device."),
+                        emptyBody = if (filtering) str("Try a different filter, title, author or tag.") else str("Add PDFs, text, Markdown, HTML, EPUB, DOCX, images or CBZ comics from your device — everything stays on this device."),
                         emptyAction = if (!filtering && state.collectionFilter == null) str("Add document") else null,
                         onEmptyAction = { showAddSheet = true },
                         onClick = { doc ->
@@ -1303,7 +1303,7 @@ private fun AddDocumentSheet(onDismiss: () -> Unit, onPick: (DocumentMode) -> Un
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
         )
         Text(
-            str("Supported: PDF, TXT, Markdown, images and CBZ comics. Text and images are converted into a private managed PDF copy; original files are never modified."),
+            str("Supported: PDF, TXT, Markdown, HTML, EPUB, DOCX, images and CBZ comics. Text and documents are converted into a private managed PDF copy; original files are never modified."),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
@@ -1318,7 +1318,7 @@ private fun AddDocumentSheet(onDismiss: () -> Unit, onPick: (DocumentMode) -> Un
         AddOption(
             icon = Icons.Outlined.UploadFile,
             title = str("Import a managed copy"),
-            body = str("Copy a PDF into Pulp's private library, or convert TXT, Markdown, images and CBZ comics into a managed PDF."),
+            body = str("Copy a PDF into Pulp's private library, or convert TXT, Markdown, HTML, EPUB, DOCX, images and CBZ comics into a managed PDF."),
             onClick = { onPick(DocumentMode.MANAGED) },
         )
         Spacer(Modifier.height(8.dp))

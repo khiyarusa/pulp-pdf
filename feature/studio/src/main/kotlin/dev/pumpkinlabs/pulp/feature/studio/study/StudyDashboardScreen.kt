@@ -47,6 +47,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Search
@@ -55,6 +56,8 @@ import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material.icons.outlined.TextSnippet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +69,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +97,7 @@ import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
 import dev.pumpkinlabs.pulp.core.common.study.DayActivity
 import dev.pumpkinlabs.pulp.core.common.study.FlashcardScheduler
 import dev.pumpkinlabs.pulp.core.common.study.StudyCalculator
+import dev.pumpkinlabs.pulp.core.common.study.FlashcardCsvExport
 import dev.pumpkinlabs.pulp.core.common.study.StudyExport
 import dev.pumpkinlabs.pulp.core.common.study.StudyFilters
 import dev.pumpkinlabs.pulp.core.common.study.StudyStatistics
@@ -126,6 +131,7 @@ fun StudyDashboardScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     var tab by remember { mutableIntStateOf(TAB_OVERVIEW) }
     var query by remember { mutableStateOf("") }
+    var documentFilter by remember { mutableStateOf<String?>(null) }
     var editingNote by remember { mutableStateOf<StudyNote?>(null) }
     var addingNote by remember { mutableStateOf(false) }
     var editingCard by remember { mutableStateOf<Flashcard?>(null) }
@@ -149,6 +155,25 @@ fun StudyDashboardScreen(
     val dueCards = remember(state.flashcards) {
         state.flashcards.filter { it.dueAt <= System.currentTimeMillis() }.sortedBy { it.dueAt }
     }
+    val scopedAllCards = remember(state.flashcards, documentFilter) {
+        if (documentFilter == null) state.flashcards else state.flashcards.filter { it.documentId == documentFilter }
+    }
+    val scopedDueCards = remember(dueCards, documentFilter) {
+        if (documentFilter == null) dueCards else dueCards.filter { it.documentId == documentFilter }
+    }
+    val studyDocumentOptions = remember(state.documents, state.notes, state.flashcards, state.highlights, state.snippets, state.bookmarks) {
+        val ids = HashSet<String>()
+        state.notes.forEach { n -> n.documentId?.let(ids::add) }
+        state.flashcards.forEach { c -> c.documentId?.let(ids::add) }
+        state.highlights.forEach { h -> ids.add(h.documentId) }
+        state.snippets.forEach { sn -> ids.add(sn.documentId) }
+        state.bookmarks.forEach { b -> ids.add(b.documentId) }
+        state.documents.filter { it.id in ids }.map { it.id to it.title }
+    }
+    LaunchedEffect(state.documents) {
+        val current = documentFilter
+        if (current != null && state.documents.none { it.id == current }) documentFilter = null
+    }
     val goalProgress = remember(stats.todaySeconds, state.dailyGoalMinutes) {
         StudyCalculator.dailyGoalProgress(stats, state.dailyGoalMinutes)
     }
@@ -157,7 +182,9 @@ fun StudyDashboardScreen(
     }
     val activity = remember(state.sessions) { StudyCalculator.recentActivity(state.sessions, days = 14) }
     var showGoalDialog by remember { mutableStateOf(false) }
+    var exportMenuOpen by remember { mutableStateOf(false) }
     val contextForShare = LocalContext.current
+    val csvShareTitle = str("Share flashcards CSV")
     val shareTitle = str("Share study summary")
     val nothingToExportMsg = str("Nothing to export yet")
     val noShareAppMsg = str("No app can share text")
@@ -189,6 +216,24 @@ fun StudyDashboardScreen(
         }
     }
 
+    fun shareFlashcardsCsv() {
+        if (state.flashcards.isEmpty()) {
+            android.widget.Toast.makeText(contextForShare, nothingToExportMsg, android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val csv = FlashcardCsvExport.build(state.flashcards) { state.documentTitle(it) }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/csv"
+            putExtra(Intent.EXTRA_SUBJECT, "Pulp flashcards.csv")
+            putExtra(Intent.EXTRA_TEXT, csv)
+        }
+        runCatching {
+            contextForShare.startActivity(Intent.createChooser(send, csvShareTitle))
+        }.onFailure {
+            android.widget.Toast.makeText(contextForShare, noShareAppMsg, android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun startReview(queue: List<String>) {
         if (queue.isEmpty()) return
         reviewQueue = queue
@@ -206,8 +251,22 @@ fun StudyDashboardScreen(
             title = str("Study"),
             onBack = onBack,
             actions = {
-                IconButton(onClick = { shareStudy() }) {
-                    Icon(Icons.Outlined.Share, contentDescription = str("Share study summary"))
+                Box {
+                    IconButton(onClick = { exportMenuOpen = true }) {
+                        Icon(Icons.Outlined.Share, contentDescription = str("Share study summary"))
+                    }
+                    DropdownMenu(expanded = exportMenuOpen, onDismissRequest = { exportMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(str("Share study summary")) },
+                            leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
+                            onClick = { exportMenuOpen = false; shareStudy() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(str("Share flashcards CSV")) },
+                            leadingIcon = { Icon(Icons.Outlined.PictureAsPdf, contentDescription = null) },
+                            onClick = { exportMenuOpen = false; shareFlashcardsCsv() },
+                        )
+                    }
                 }
             },
         )
@@ -243,6 +302,26 @@ fun StudyDashboardScreen(
                 debounceMs = 140L,
                 maxLength = 120,
             )
+            if (studyDocumentOptions.size > 1) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = documentFilter == null,
+                        onClick = { documentFilter = null },
+                        label = { Text(str("All documents")) },
+                    )
+                    studyDocumentOptions.forEach { (id, title) ->
+                        FilterChip(
+                            selected = documentFilter == id,
+                            onClick = { documentFilter = id },
+                            label = { Text(title.take(22), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        )
+                    }
+                }
+            }
         }
         if (state.loading) {
             StudyLoadingSkeleton(modifier = Modifier.weight(1f))
@@ -263,6 +342,7 @@ fun StudyDashboardScreen(
             TAB_NOTES -> NotesTab(
                 state = state,
                 query = query,
+                documentFilter = documentFilter,
                 onAdd = { addingNote = true },
                 onEdit = { editingNote = it },
                 onDelete = { vm.deleteNote(it.id) },
@@ -311,9 +391,9 @@ fun StudyDashboardScreen(
                         reviewed = summary.first,
                         againCount = summary.second,
                         onPracticeAgain = {
-                            val due = dueCards
+                            val due = scopedDueCards
                             if (due.isNotEmpty()) startReview(due.map { it.id })
-                            else startReview(state.flashcards.sortedBy { it.dueAt }.map { it.id })
+                            else startReview(scopedAllCards.sortedBy { it.dueAt }.map { it.id })
                         },
                         onDone = { reviewSummary = null },
                     )
@@ -321,15 +401,16 @@ fun StudyDashboardScreen(
                 else -> FlashcardsTab(
                     state = state,
                     query = query,
-                    dueCount = dueCards.size,
+                    documentFilter = documentFilter,
+                    dueCount = scopedDueCards.size,
                     onAdd = { addingCard = true },
                     onEdit = { editingCard = it },
                     onDelete = { vm.deleteFlashcard(it.id) },
                     onReview = {
-                        if (dueCards.isNotEmpty()) {
-                            startReview(dueCards.map { it.id })
+                        if (scopedDueCards.isNotEmpty()) {
+                            startReview(scopedDueCards.map { it.id })
                         } else {
-                            startReview(state.flashcards.sortedBy { it.dueAt }.map { it.id })
+                            startReview(scopedAllCards.sortedBy { it.dueAt }.map { it.id })
                         }
                     },
                     onOpen = { card -> card.documentId?.let { onOpenDocument(it, card.pageIndex) } },
@@ -338,12 +419,14 @@ fun StudyDashboardScreen(
             TAB_SNIPPETS -> SnippetsTab(
                 state = state,
                 query = query,
+                documentFilter = documentFilter,
                 onDelete = { vm.deleteSnippet(it.id) },
                 onOpen = { snippet -> onOpenDocument(snippet.documentId, snippet.pageIndex) },
             )
             TAB_HIGHLIGHTS -> HighlightsTab(
                 state = state,
                 query = query,
+                documentFilter = documentFilter,
                 onDelete = { vm.deleteHighlight(it.id) },
                 onOpen = { highlight -> onOpenDocument(highlight.documentId, highlight.pageIndex) },
             )
@@ -654,16 +737,20 @@ private fun ListHeader(title: String, countText: String?, action: (@Composable (
 private fun NotesTab(
     state: StudyUiState,
     query: String,
+    documentFilter: String?,
     onAdd: () -> Unit,
     onEdit: (StudyNote) -> Unit,
     onDelete: (StudyNote) -> Unit,
     onOpen: (StudyNote) -> Unit,
 ) {
-    val filtered = remember(state.notes, query) { StudyFilters.notes(state.notes, query) }
+    val scoped = remember(state.notes, documentFilter) {
+        if (documentFilter == null) state.notes else state.notes.filter { it.documentId == documentFilter }
+    }
+    val filtered = remember(scoped, query) { StudyFilters.notes(scoped, query) }
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
             title = str("Notes"),
-            countText = if (query.isNotBlank()) "${filtered.size} / ${state.notes.size}" else null,
+            countText = if (query.isNotBlank()) "${filtered.size} / ${scoped.size}" else if (documentFilter != null) "${scoped.size}" else null,
         ) {
             OutlinedButton(onClick = onAdd) {
                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -676,6 +763,12 @@ private fun NotesTab(
                 Icons.Outlined.Notes,
                 str("No notes yet"),
                 str("Write notes from the reader, from selected text, or right here."),
+                modifier = Modifier.weight(1f),
+            )
+            scoped.isEmpty() -> EmptyState(
+                Icons.Outlined.Notes,
+                str("No notes for this document"),
+                str("Add a note for this document or switch back to All documents."),
                 modifier = Modifier.weight(1f),
             )
             filtered.isEmpty() -> EmptyState(
@@ -747,6 +840,7 @@ private fun NotesTab(
 private fun FlashcardsTab(
     state: StudyUiState,
     query: String,
+    documentFilter: String?,
     dueCount: Int,
     onAdd: () -> Unit,
     onEdit: (Flashcard) -> Unit,
@@ -755,17 +849,20 @@ private fun FlashcardsTab(
     onOpen: (Flashcard) -> Unit,
 ) {
     var dueOnly by remember { mutableStateOf(false) }
-    val filtered = remember(state.flashcards, query, dueOnly) {
-        val base = StudyFilters.flashcards(state.flashcards, query)
+    val scoped = remember(state.flashcards, documentFilter) {
+        if (documentFilter == null) state.flashcards else state.flashcards.filter { it.documentId == documentFilter }
+    }
+    val filtered = remember(scoped, query, dueOnly) {
+        val base = StudyFilters.flashcards(scoped, query)
         if (dueOnly) base.filter { it.dueAt <= System.currentTimeMillis() } else base
     }
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
             title = if (dueCount > 0) str("%1\$d due", dueCount) else str("No cards due"),
-            countText = if (query.isNotBlank()) "${filtered.size} / ${state.flashcards.size}" else null,
+            countText = if (query.isNotBlank()) "${filtered.size} / ${scoped.size}" else if (documentFilter != null) "${scoped.size}" else null,
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.flashcards.isNotEmpty()) {
+                if (scoped.isNotEmpty()) {
                     OutlinedButton(onClick = onReview) { Text(if (dueCount > 0) str("Review now") else str("Practice")) }
                 }
                 OutlinedButton(onClick = onAdd) {
@@ -775,7 +872,7 @@ private fun FlashcardsTab(
                 }
             }
         }
-        if (state.flashcards.isNotEmpty()) {
+        if (scoped.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -783,7 +880,7 @@ private fun FlashcardsTab(
                 FilterChip(
                     selected = !dueOnly,
                     onClick = { dueOnly = false },
-                    label = { Text(str("All cards") + " (${state.flashcards.size})") },
+                    label = { Text(str("All cards") + " (${scoped.size})") },
                 )
                 FilterChip(
                     selected = dueOnly,
@@ -797,6 +894,14 @@ private fun FlashcardsTab(
                 Icons.Outlined.Style,
                 str("No flashcards yet"),
                 str("Turn key facts into flashcards and review them at a calm, spaced pace."),
+                modifier = Modifier.weight(1f),
+                actionLabel = str("Create flashcard"),
+                onAction = onAdd,
+            )
+            scoped.isEmpty() -> EmptyState(
+                Icons.Outlined.Style,
+                str("No flashcards for this document"),
+                str("Create a flashcard for this document or switch back to All documents."),
                 modifier = Modifier.weight(1f),
                 actionLabel = str("Create flashcard"),
                 onAction = onAdd,
@@ -1131,22 +1236,32 @@ private fun ReviewSummaryCard(
 private fun SnippetsTab(
     state: StudyUiState,
     query: String,
+    documentFilter: String?,
     onDelete: (TextSnippet) -> Unit,
     onOpen: (TextSnippet) -> Unit,
 ) {
     val context = LocalContext.current
     val copiedLabel = str("Copied")
-    val filtered = remember(state.snippets, query) { StudyFilters.snippets(state.snippets, query) }
+    val scoped = remember(state.snippets, documentFilter) {
+        if (documentFilter == null) state.snippets else state.snippets.filter { it.documentId == documentFilter }
+    }
+    val filtered = remember(scoped, query) { StudyFilters.snippets(scoped, query) }
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
             title = str("Snippets"),
-            countText = if (query.isNotBlank()) "${filtered.size} / ${state.snippets.size}" else null,
+            countText = if (query.isNotBlank()) "${filtered.size} / ${scoped.size}" else if (documentFilter != null) "${scoped.size}" else null,
         )
         when {
             state.snippets.isEmpty() -> EmptyState(
                 Icons.Outlined.TextSnippet,
                 str("No snippets yet"),
                 str("Select text in a document and tap Save snippet to keep key passages for review."),
+                modifier = Modifier.weight(1f),
+            )
+            scoped.isEmpty() -> EmptyState(
+                Icons.Outlined.TextSnippet,
+                str("No snippets for this document"),
+                str("Select text in this document and tap Save snippet, or switch back to All documents."),
                 modifier = Modifier.weight(1f),
             )
             filtered.isEmpty() -> EmptyState(
@@ -1193,20 +1308,30 @@ private fun SnippetsTab(
 private fun HighlightsTab(
     state: StudyUiState,
     query: String,
+    documentFilter: String?,
     onDelete: (AnnotationSummary) -> Unit,
     onOpen: (AnnotationSummary) -> Unit,
 ) {
-    val filtered = remember(state.highlights, query) { StudyFilters.highlights(state.highlights, query) }
+    val scoped = remember(state.highlights, documentFilter) {
+        if (documentFilter == null) state.highlights else state.highlights.filter { it.documentId == documentFilter }
+    }
+    val filtered = remember(scoped, query) { StudyFilters.highlights(scoped, query) }
     Column(modifier = Modifier.fillMaxSize()) {
         ListHeader(
             title = str("Highlights"),
-            countText = if (query.isNotBlank()) "${filtered.size} / ${state.highlights.size}" else null,
+            countText = if (query.isNotBlank()) "${filtered.size} / ${scoped.size}" else if (documentFilter != null) "${scoped.size}" else null,
         )
         when {
             state.highlights.isEmpty() -> EmptyState(
                 Icons.Outlined.AutoStories,
                 str("No highlights yet"),
                 str("Select text or use a highlighter while reading, and highlights will appear here."),
+                modifier = Modifier.weight(1f),
+            )
+            scoped.isEmpty() -> EmptyState(
+                Icons.Outlined.AutoStories,
+                str("No highlights for this document"),
+                str("Highlight text in this document or switch back to All documents."),
                 modifier = Modifier.weight(1f),
             )
             filtered.isEmpty() -> EmptyState(
