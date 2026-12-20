@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import dev.pumpkinlabs.pulp.core.common.annotation.ColorPalette
 import dev.pumpkinlabs.pulp.core.common.annotation.NamedColor
 import dev.pumpkinlabs.pulp.core.common.annotation.SizeControl
+import dev.pumpkinlabs.pulp.core.common.reader.PageColorFilters
 import dev.pumpkinlabs.pulp.core.common.annotation.ToolStylePolicy
 import dev.pumpkinlabs.pulp.core.common.model.Annotation
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationMode
@@ -415,6 +416,22 @@ fun DisplaySheet(
                             label = Formats.hex(argb),
                         )
                     }
+                }
+            }
+            SettingLabel(str("Page filter"))
+            ChipRow {
+                listOf(
+                    PageColorFilters.NONE to str("Normal"),
+                    PageColorFilters.NIGHT to str("Night soft"),
+                    PageColorFilters.INVERT to str("Invert"),
+                    PageColorFilters.GRAYSCALE to str("Grayscale"),
+                    PageColorFilters.SEPIA to str("Sepia pages"),
+                ).forEach { (value, label) ->
+                    PulpChip(
+                        label,
+                        PageColorFilters.normalize(prefs.pageFilter) == value,
+                        { onUpdate { it.copy(pageFilter = value) } },
+                    )
                 }
             }
             SettingLabel(str("Brightness"))

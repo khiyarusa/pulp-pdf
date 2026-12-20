@@ -76,6 +76,10 @@ This release is about interactive latency rather than pure-JVM algorithm through
 
 Opening path: session prefetch on tap overlaps native PDFium open with navigation/ViewModel setup; annotation and crash-draft IO now run concurrently with the PDF open instead of serially after it; TTS service binding moved off the open path (lazy on first speech); loader publishes document identity immediately with GPU-light pulse skeletons. UI motion uses GPU `graphicsLayer` scale, shared per-screen pulse alpha, `animate*AsState`/spring and only visible items; Library cover cache, 24× tile cache tuning and incremental stroke rendering from 0.3/0.4 are preserved. **No on-device open-time or frame-rate numbers are claimed**; hardware measurement remains pending.
 
+### Performance notes for `0.6.0-alpha.1`
+
+New format extractors are pure JVM with strict caps (EPUB/DOCX ZIP entries ≤4,000, per-entry ≤16 MB, total ≤48 MB; blocks ≤50,000) before PDF layout; they run on the existing import IO dispatcher and atomically write managed PDFs. Page comfort filters are a single precomputed `ColorMatrixColorFilter` on the existing bitmap paint (no shader/extra pass). Study document scoping reuses the same pure filter pass already used for search. No device benchmark claims; hardware verification pending.
+
 ### What changed for performance in `0.2.0-alpha.2`
 
 - **Layout allocation reduction:** `ReaderLayoutEngine.layout` computes rotated dimensions without intermediate lists; paged group members are found arithmetically via `slotsForGroup` with a stored `groupCount` instead of building a page-group map for every layout; visible-page and snap lookups no longer scan all pages.

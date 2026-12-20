@@ -1,14 +1,37 @@
 # Pulp 2.0 — Engineering, Bug-Fix & Quality Report
 
 - **Repository:** <https://github.com/khiyarusa/pulp-pdf>
-- **Branch:** `feature/pulp-5.0-alive-ui` (based on `main` after `v0.4.0-alpha.1`; previous release merged as `c4c6c53`)
-- **Version:** `0.5.0-alpha.1` (`versionCode 8`), tag `v0.5.0-alpha.1` (supersedes `0.4.0-alpha.1`; earlier releases `0.3.0-alpha.1`, `0.2.0-alpha.3`, `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
+- **Branch:** `feature/pulp-6.0-global` (based on `main` after `v0.5.0-alpha.1`; previous release merged as `78b9f0f`)
+- **Version:** `0.6.0-alpha.1` (`versionCode 9`), tag `v0.6.0-alpha.1` (supersedes `0.5.0-alpha.1`; earlier releases `0.4.0-alpha.1`, `0.3.0-alpha.1`, `0.2.0-alpha.3`, `0.2.0-alpha.2`, `0.2.0-alpha.1`, `0.1.0-alpha.*`)
 - **Product constraints preserved:** free, open source (Apache-2.0), ad-free, account-free, fully
   offline, no network permissions, no telemetry/cloud; original PDFs are never modified; no
   secrets/keystores/user documents in git.
 - **Verification environment:** Linux container, OpenJDK 17, 2 vCPUs, ~2 GB RAM, **no Android
   device, emulator, KVM or display**. Static Android SDK tools + host JVM tests + GitHub Actions
   (lint/build/signing) were used. No physical-device interaction or on-device benchmark was run.
+
+## 0. v0.6.0-alpha.1 update — EPUB/DOCX/HTML import, page comfort filters and study scoping
+
+### 0.1 Additional study formats: EPUB, DOCX, HTML (BUG-41, BUG-44)
+
+- Added `ImportFormat.HTML/EPUB/DOCX`, picker/manifest/share MIME filters and Library badges. `DocumentImportConverter` now delegates block layout to `writeBlocksPdf` and exposes `writeHtmlPdf`, `writeEpubPdf`, `writeDocxPdf`.
+- `TextDocumentBlocks.fromHtml` strips head/script/style/svg/comments, tokenizes block elements (h1–h6, p/div/section/list/quote/pre/table cells/br) and decodes named/numeric HTML entities incl. Persian ZWNJ. `fromWordXml` extracts `w:p` paragraphs with style-based heading mapping, `w:numPr` lists, `w:t` runs, tabs/breaks and entities.
+- `EpubExtractor` follows `META-INF/container.xml` → OPF package → manifest (`id`/`href`/`media-type`) → spine (`itemref idref`) order with relative path normalization and URL decoding; `DocxExtractor` reads `word/document.xml`. Both use `OfficeArchiveReaders` with caps (4,000 entries, 16 MB/entry, 48 MB total, blocks ≤50,000), skip binary assets, and fail with explicit messages on missing/empty content.
+- Tests: `OfficeDocumentsTest` builds synthetic HTML/Word XML/ZIP EPUB/DOCX archives and verifies parsing/order/errors/size caps; `DocumentFormatsTest` updated for new detections/badges. Conversion emits text-focused PDFs (book images/tables-as-graphics not embedded), documented honestly.
+
+### 0.2 Page comfort filters (BUG-42)
+
+- `ReaderPreferences.pageFilter` (NONE/NIGHT/INVERT/GRAYSCALE/SEPIA) + pure `PageColorFilters` defining 4×5 matrices. `ReaderPageView` applies a precomputed `ColorMatrixColorFilter` to the page bitmap paint only; annotation colors stay authentic. `DisplaySheet` exposes chips; `PageColorFiltersTest` verifies matrix dimensions, night soft inversion (~white→#030303, black→~#DCD6CC), invert/grayscale/sepia shapes and unknown filter fallback.
+
+### 0.3 Study document scope and CSV export (BUG-43)
+
+- `StudyFilters` notes/flashcards/highlights/snippets/bookmarks accept optional `documentId`; Study dashboard shows document filter chips when >1 document has study content, scopes tab lists/counts/empty states, review queue, `Practice again` and hides/revalidates deleted filter. `StudyToolsTest` covers per-type scoping.
+- `FlashcardCsvExport.build` emits `Front,Back,Tags,Document,Page,DueEpochMs,IntervalDays,Reviews` with RFC-4180 quote/comma/newline escaping; Study top bar menu adds Share flashcards CSV (`text/csv`). Tests cover escaping and empty input.
+
+### 0.4 Verification and limits
+
+- Local: **174 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed artifact results recorded after workflows.
+- **Not hardware-verified:** Android layout/render output of converted EPUB/DOCX/HTML, page color filter visual quality on PDFium bitmaps, Study scope chip UI and CSV share sheet have not been exercised on a device/emulator (none available). Conversion is text-focused; unsupported binary containers still reject clearly.
 
 ## 0. v0.5.0-alpha.1 update — alive animated UI, faster opening and deeper study workspace
 

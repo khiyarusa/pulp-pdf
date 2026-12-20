@@ -49,6 +49,9 @@
                 <data android:scheme="content" android:mimeType="application/pdf" />
                 <data android:scheme="content" android:mimeType="text/plain" />
                 <data android:scheme="content" android:mimeType="text/markdown" />
+                <data android:scheme="content" android:mimeType="text/html" />
+                <data android:scheme="content" android:mimeType="application/epub+zip" />
+                <data android:scheme="content" android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:scheme="content" android:mimeType="image/*" />
                 <data android:scheme="content" android:mimeType="application/zip" />
                 <data android:scheme="content" android:mimeType="application/vnd.comicbook+zip" />
@@ -56,6 +59,9 @@
                 <data android:scheme="file" android:mimeType="application/pdf" />
                 <data android:scheme="file" android:mimeType="text/plain" />
                 <data android:scheme="file" android:mimeType="text/markdown" />
+                <data android:scheme="file" android:mimeType="text/html" />
+                <data android:scheme="file" android:mimeType="application/epub+zip" />
+                <data android:scheme="file" android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:scheme="file" android:mimeType="image/*" />
                 <data android:scheme="file" android:mimeType="application/zip" />
                 <data android:scheme="file" android:mimeType="application/vnd.comicbook+zip" />
@@ -67,6 +73,9 @@
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="text/markdown" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
                 <data android:mimeType="image/*" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/vnd.comicbook+zip" />

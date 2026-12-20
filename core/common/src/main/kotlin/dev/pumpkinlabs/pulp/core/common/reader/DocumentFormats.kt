@@ -1,7 +1,7 @@
 package dev.pumpkinlabs.pulp.core.common.reader
 
 /** File types Pulp can import. Non-PDF formats are converted into a managed PDF copy. */
-enum class ImportFormat { PDF, TEXT, MARKDOWN, IMAGE, COMIC_ARCHIVE, UNSUPPORTED }
+enum class ImportFormat { PDF, TEXT, MARKDOWN, HTML, EPUB, DOCX, IMAGE, COMIC_ARCHIVE, UNSUPPORTED }
 
 object DocumentFormats {
     /** MIME filters for the Android document picker. */
@@ -12,6 +12,9 @@ object DocumentFormats {
         "image/*",
         "application/vnd.comicbook+zip",
         "application/zip",
+        "text/html",
+        "application/epub+zip",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "application/octet-stream",
     )
 
@@ -19,7 +22,8 @@ object DocumentFormats {
     private val markdownExtensions = setOf("md", "markdown", "mdown", "mkd")
     private val textExtensions = setOf("txt", "text", "log", "csv", "tsv", "json", "xml", "ini", "conf", "yaml", "yml")
     private val comicExtensions = setOf("cbz", "zip")
-    private val nonComicZipExtensions = setOf("epub", "docx", "xlsx", "pptx", "odt", "ods", "odp", "apk", "jar")
+    private val htmlExtensions = setOf("html", "htm", "xhtml")
+    private val nonComicZipExtensions = setOf("xlsx", "pptx", "odt", "ods", "odp", "apk", "jar")
 
     /** Detects the import format from filename, MIME type and optional content header bytes. */
     fun detect(displayName: String?, mimeType: String?, header: ByteArray? = null): ImportFormat {
@@ -33,7 +37,18 @@ object DocumentFormats {
             header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
         // Other ZIP-based office/e-book containers are not comic archives; reject them explicitly
         // instead of failing later with a confusing "no images" message.
-        if (mime == "application/epub+zip" || ext in nonComicZipExtensions) return ImportFormat.UNSUPPORTED
+        if (mime in setOf("application/epub+zip", "application/vnd.openxmlformats-officedocument.wordprocessingml.document") ||
+            ext == "epub" || ext == "docx"
+        ) {
+            return when {
+                mime == "application/epub+zip" || ext == "epub" -> ImportFormat.EPUB
+                else -> ImportFormat.DOCX
+            }
+        }
+        if (mime == "text/html" || mime == "application/xhtml+xml" || ext in htmlExtensions) {
+            return ImportFormat.HTML
+        }
+        if (ext in nonComicZipExtensions) return ImportFormat.UNSUPPORTED
 
         return when {
             mime == "application/pdf" || ext == "pdf" -> ImportFormat.PDF
@@ -54,6 +69,9 @@ object DocumentFormats {
             ImportFormat.PDF -> "application/pdf"
             ImportFormat.TEXT -> "text/plain"
             ImportFormat.MARKDOWN -> "text/markdown"
+            ImportFormat.HTML -> "text/html"
+            ImportFormat.EPUB -> "application/epub+zip"
+            ImportFormat.DOCX -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             ImportFormat.IMAGE -> if (clean.startsWith("image/")) clean else "image/*"
             ImportFormat.COMIC_ARCHIVE -> "application/vnd.comicbook+zip"
             ImportFormat.UNSUPPORTED -> clean
@@ -65,7 +83,10 @@ object DocumentFormats {
         val mime = mimeType.orEmpty().lowercase()
         return when {
             mime == "text/markdown" -> "MD"
+            mime == "text/html" -> "HTML"
             mime == "text/plain" || mime.startsWith("text/") -> "TXT"
+            mime == "application/epub+zip" -> "EPUB"
+            mime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "DOCX"
             mime.startsWith("image/") -> "IMG"
             mime == "application/vnd.comicbook+zip" || mime == "application/x-cbz" -> "CBZ"
             else -> null

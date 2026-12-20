@@ -163,39 +163,87 @@ object StudyFilters {
     private fun contains(text: String?, needle: String): Boolean =
         !text.isNullOrEmpty() && text.lowercase(Locale.ROOT).contains(needle)
 
-    fun notes(notes: List<StudyNote>, query: String): List<StudyNote> {
+    fun notes(notes: List<StudyNote>, query: String, documentId: String? = null): List<StudyNote> {
         val needle = q(query)
-        if (needle.isEmpty()) return notes
         return notes.filter { n ->
-            contains(n.title, needle) || contains(n.body, needle) || contains(n.chapter, needle) ||
-                n.tags.any { contains(it, needle) }
+            (documentId == null || n.documentId == documentId) && (
+                needle.isEmpty() || contains(n.title, needle) || contains(n.body, needle) ||
+                    contains(n.chapter, needle) || n.tags.any { contains(it, needle) }
+                )
         }
     }
 
-    fun flashcards(cards: List<Flashcard>, query: String): List<Flashcard> {
+    fun flashcards(cards: List<Flashcard>, query: String, documentId: String? = null): List<Flashcard> {
         val needle = q(query)
-        if (needle.isEmpty()) return cards
         return cards.filter { c ->
-            contains(c.front, needle) || contains(c.back, needle) || c.tags.any { contains(it, needle) }
+            (documentId == null || c.documentId == documentId) && (
+                needle.isEmpty() || contains(c.front, needle) || contains(c.back, needle) ||
+                    c.tags.any { contains(it, needle) }
+                )
         }
     }
 
-    fun highlights(highlights: List<dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary>, query: String): List<dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary> {
+    fun highlights(
+        highlights: List<dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary>,
+        query: String,
+        documentId: String? = null,
+    ): List<dev.pumpkinlabs.pulp.core.common.model.AnnotationSummary> {
         val needle = q(query)
-        if (needle.isEmpty()) return highlights
-        return highlights.filter { h -> contains(h.text, needle) || contains(h.type.name, needle) }
+        return highlights.filter { h ->
+            (documentId == null || h.documentId == documentId) && (
+                needle.isEmpty() || contains(h.text, needle) || contains(h.type.name, needle)
+                )
+        }
     }
 
-    fun snippets(snippets: List<dev.pumpkinlabs.pulp.core.common.model.TextSnippet>, query: String): List<dev.pumpkinlabs.pulp.core.common.model.TextSnippet> {
+    fun snippets(
+        snippets: List<dev.pumpkinlabs.pulp.core.common.model.TextSnippet>,
+        query: String,
+        documentId: String? = null,
+    ): List<dev.pumpkinlabs.pulp.core.common.model.TextSnippet> {
         val needle = q(query)
-        if (needle.isEmpty()) return snippets
-        return snippets.filter { s -> contains(s.text, needle) }
+        return snippets.filter { s ->
+            (documentId == null || s.documentId == documentId) && (needle.isEmpty() || contains(s.text, needle))
+        }
     }
 
-    fun bookmarks(bookmarks: List<dev.pumpkinlabs.pulp.core.common.model.Bookmark>, query: String): List<dev.pumpkinlabs.pulp.core.common.model.Bookmark> {
+    fun bookmarks(
+        bookmarks: List<dev.pumpkinlabs.pulp.core.common.model.Bookmark>,
+        query: String,
+        documentId: String? = null,
+    ): List<dev.pumpkinlabs.pulp.core.common.model.Bookmark> {
         val needle = q(query)
-        if (needle.isEmpty()) return bookmarks
-        return bookmarks.filter { b -> contains(b.label, needle) || contains(b.kind.name, needle) || contains((b.pageIndex + 1).toString(), needle) }
+        return bookmarks.filter { b ->
+            (documentId == null || b.documentId == documentId) && (
+                needle.isEmpty() || contains(b.label, needle) || contains(b.kind.name, needle) ||
+                    contains((b.pageIndex + 1).toString(), needle)
+                )
+        }
+    }
+}
+
+/** Pure CSV formatter for portable flashcard export (spreadsheet/Anki-friendly, RFC-4180 quoting). */
+object FlashcardCsvExport {
+    fun build(flashcards: List<Flashcard>, titleFor: (String?) -> String): String {
+        val out = StringBuilder()
+        out.append("Front,Back,Tags,Document,Page,DueEpochMs,IntervalDays,Reviews\n")
+        for (card in flashcards) {
+            out.append(csv(card.front)).append(',')
+            out.append(csv(card.back)).append(',')
+            out.append(csv(card.tags.joinToString(" ") { it.trim() })).append(',')
+            out.append(csv(titleFor(card.documentId))).append(',')
+            out.append(card.pageIndex?.let { (it + 1).toString() }.orEmpty()).append(',')
+            out.append(card.dueAt).append(',')
+            out.append(card.intervalDays).append(',')
+            out.append(card.reviews).append('\n')
+        }
+        return out.toString()
+    }
+
+    private fun csv(value: String): String {
+        val clean = value.replace("\r\n", "\n").replace('\r', '\n').trim()
+        val needsQuotes = clean.any { it == ',' || it == '"' || it == '\n' }
+        return if (needsQuotes) "\"" + clean.replace("\"", "\"\"") + "\"" else clean
     }
 }
 

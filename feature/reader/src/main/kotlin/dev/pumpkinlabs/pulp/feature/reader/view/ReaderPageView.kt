@@ -7,6 +7,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
@@ -25,6 +28,7 @@ import dev.pumpkinlabs.pulp.core.common.model.PageTransition
 import dev.pumpkinlabs.pulp.core.common.model.PdfLinkInfo
 import dev.pumpkinlabs.pulp.core.common.model.ReaderLayoutMode
 import dev.pumpkinlabs.pulp.core.common.model.ReaderPreferences
+import dev.pumpkinlabs.pulp.core.common.reader.PageColorFilters
 import dev.pumpkinlabs.pulp.core.common.reader.PageCoordinateMapper
 import dev.pumpkinlabs.pulp.core.common.reader.PageSlot
 import dev.pumpkinlabs.pulp.core.common.reader.ReaderLayout
@@ -62,6 +66,8 @@ class ReaderPageView @JvmOverloads constructor(
     private var prefs: ReaderPreferences = ReaderPreferences()
     private var rtl: Boolean = false
     private var backgroundArgb: Int = 0xFFF4EFE7.toInt()
+    private var pageFilterName: String = PageColorFilters.NONE
+    private var pageColorFilter: ColorFilter? = null
 
     private var zoom: Float = 1f
     private var rotationSteps: Int = 0
@@ -225,9 +231,11 @@ class ReaderPageView @JvmOverloads constructor(
         val layoutChanged = newPrefs.layoutMode != prefs.layoutMode || newPrefs.fitMode != prefs.fitMode
         val rtlChanged = isRtl != rtl
         val backgroundChanged = background != backgroundArgb
+        val filterChanged = PageColorFilters.normalize(newPrefs.pageFilter) != pageFilterName
         prefs = newPrefs
         rtl = isRtl
         backgroundArgb = background
+        if (filterChanged) updatePageColorFilter()
         if (layoutChanged || rtlChanged) {
             if (sizeReady && pageSizes.isNotEmpty()) {
                 val page = currentPage()
@@ -237,9 +245,19 @@ class ReaderPageView @JvmOverloads constructor(
                 scrollToPageFraction(page, fraction, smooth = false)
                 invalidateViews(forceReport = true)
             }
-        } else if (backgroundChanged) {
+        } else if (backgroundChanged || filterChanged) {
             invalidateViews(forceReport = false)
         }
+    }
+
+    private fun updatePageColorFilter() {
+        pageFilterName = PageColorFilters.normalize(prefs.pageFilter)
+        val matrix = PageColorFilters.matrixFor(pageFilterName)
+        pageColorFilter = matrix?.let { values ->
+            ColorMatrixColorFilter(ColorMatrix(values))
+        }
+        bitmapPaint.colorFilter = pageColorFilter
+        pagePlaceholderPaint.colorFilter = pageColorFilter
     }
 
     fun rotateClockwise() {

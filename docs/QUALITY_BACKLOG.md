@@ -71,6 +71,15 @@ executed.
 | BUG-39 | P2 | Version display | `PulpGraph.APP_VERSION` was stale at `0.2.0-alpha.2` and used by Settings. | **Done** | Now reads package version name dynamically with fallback updated to `0.5.0-alpha.1`. |
 | BUG-40 | P2 | Prefetch lifecycle | Naively cancelling an in-flight native open or overwriting same-document prefetches could leak or close a newer session. | **Done** | Prefetch map bounded to 2 without cancelling in-flight opens; expiry checks deferred identity before removal; `openSession` cancellation closes eventual session off-thread; encrypted docs are not prefetched. Compile reviewed; hardware leak stress not run. |
 
+## Alpha.6.0-alpha.1 — formats, comfort reading and study scoping (2026-12-20)
+
+| ID | Severity | Area | Finding / work | Status | Verification |
+|---|---|---|---|---|---|
+| BUG-41 | P2 | Formats | Only TXT/Markdown/images/CBZ beyond PDF; EPUB/DOCX/HTML were rejected, limiting study material imports. | **Done** | Pure HTML/WordprocessingML parsers, EPUB container→OPF→spine extractor and DOCX extractor with ZIP caps; conversion refactored to `writeBlocksPdf`; detection/picker/manifest/badges/strings updated. Tests: `OfficeDocumentsTest`, expanded `DocumentFormatsTest`. Android PDF layout not device-tested; text-focused conversion (no embedded images/tables as graphics). |
+| BUG-42 | P2 | Reading comfort | Reading themes only changed the backdrop; pages stayed white with no night/invert/grayscale/sepia option. | **Done** | `ReaderPreferences.pageFilter` + pure `PageColorFilters` matrices + `ReaderPageView` bitmap color filter + Display sheet chips. Tests: `PageColorFiltersTest`; native filter visual unverified on device. |
+| BUG-43 | P2 | Study scope & portability | Study tabs mixed all documents; users could not focus on one source or export flashcards interoperably. | **Done** | Document chip scope across tabs/review with pure `StudyFilters(documentId)`; flashcard CSV export (RFC-4180) via Study top-bar menu. Tests: `StudyToolsTest`. UI/share unverified on device. |
+| BUG-44 | P2 | Parsing safety | ZIP-based document extractors must not allow zip bombs/unbounded entries or path traversal. | **Done** | Entry count (4,000), per-entry (16 MB) and total (48 MB) caps, normalized relative paths, binary assets skipped; tests cover oversize rejection and path normalization. |
+
 ## P2 / P3 — remaining and deferred work
 
 | ID | Severity | Area | Finding / proposed work | Status | Notes |

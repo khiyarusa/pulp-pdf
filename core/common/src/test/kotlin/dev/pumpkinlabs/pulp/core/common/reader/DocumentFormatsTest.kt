@@ -43,15 +43,22 @@ class DocumentFormatsTest {
         assertEquals(ImportFormat.COMIC_ARCHIVE, DocumentFormats.detect("download", "application/octet-stream", zip))
         val binary = byteArrayOf(0, 1, 2, 3, 4, 5, 6, 7)
         assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("file.bin", "application/octet-stream", binary))
-        assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("file.docx", null))
-        assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("book.docx", null, zip))
-        assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("book.epub", "application/epub+zip", zip))
+        assertEquals(ImportFormat.DOCX, DocumentFormats.detect("file.docx", null))
+        assertEquals(ImportFormat.DOCX, DocumentFormats.detect("book.docx", null, zip))
+        assertEquals(ImportFormat.EPUB, DocumentFormats.detect("book.epub", "application/epub+zip", zip))
+        assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("sheet.xlsx", null, zip))
+        assertEquals(ImportFormat.UNSUPPORTED, DocumentFormats.detect("slides.pptx", null, zip))
+        assertEquals(ImportFormat.HTML, DocumentFormats.detect("page.html", null))
+        assertEquals(ImportFormat.HTML, DocumentFormats.detect("page", "text/html"))
     }
 
     @Test
     fun mimeBadgeAndTitleHelpers() {
         assertEquals("application/pdf", DocumentFormats.mimeFor(ImportFormat.PDF, "text/plain"))
         assertEquals("text/markdown", DocumentFormats.mimeFor(ImportFormat.MARKDOWN, null))
+        assertEquals("text/html", DocumentFormats.mimeFor(ImportFormat.HTML, null))
+        assertEquals("application/epub+zip", DocumentFormats.mimeFor(ImportFormat.EPUB, null))
+        assertEquals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", DocumentFormats.mimeFor(ImportFormat.DOCX, null))
         assertEquals("image/jpeg", DocumentFormats.mimeFor(ImportFormat.IMAGE, "image/jpeg; charset=binary"))
         assertEquals("image/*", DocumentFormats.mimeFor(ImportFormat.IMAGE, "text/plain"))
         assertEquals("application/vnd.comicbook+zip", DocumentFormats.mimeFor(ImportFormat.COMIC_ARCHIVE, null))
@@ -61,6 +68,9 @@ class DocumentFormatsTest {
         assertEquals("TXT", DocumentFormats.badgeLabel("text/plain"))
         assertEquals("IMG", DocumentFormats.badgeLabel("image/webp"))
         assertEquals("CBZ", DocumentFormats.badgeLabel("application/vnd.comicbook+zip"))
+        assertEquals("HTML", DocumentFormats.badgeLabel("text/html"))
+        assertEquals("EPUB", DocumentFormats.badgeLabel("application/epub+zip"))
+        assertEquals("DOCX", DocumentFormats.badgeLabel("application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
 
         assertEquals("My notes", DocumentFormats.titleFromFileName("folder/My   notes.md"))
         assertEquals("Untitled document", DocumentFormats.titleFromFileName("   "))

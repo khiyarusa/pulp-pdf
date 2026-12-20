@@ -140,7 +140,7 @@ class DocumentRepository(
         val header = sniffHeader(uri, isContent)
         val format = DocumentFormats.detect(displayName, originalMime, header)
         if (format == ImportFormat.UNSUPPORTED) {
-            throw DocumentImportException("Unsupported file type. Pulp supports PDF, TXT, Markdown, images and CBZ comics.")
+            throw DocumentImportException("Unsupported file type. Pulp supports PDF, TXT, Markdown, HTML, EPUB, DOCX, images and CBZ comics.")
         }
         val converted = format != ImportFormat.PDF
         val actualMode = if (converted) DocumentMode.MANAGED else mode
@@ -159,6 +159,9 @@ class DocumentRepository(
                             when (format) {
                                 ImportFormat.TEXT -> converter.writeTextPdf(converter.readText(input), markdown = false, out = output)
                                 ImportFormat.MARKDOWN -> converter.writeTextPdf(converter.readText(input), markdown = true, out = output)
+                                ImportFormat.HTML -> converter.writeHtmlPdf(converter.readText(input), output)
+                                ImportFormat.EPUB -> converter.writeEpubPdf(input, output)
+                                ImportFormat.DOCX -> converter.writeDocxPdf(input, output)
                                 ImportFormat.IMAGE -> converter.writeSingleImagePdf(input, output)
                                 ImportFormat.COMIC_ARCHIVE -> converter.writeComicArchivePdf(input, output)
                                 ImportFormat.PDF, ImportFormat.UNSUPPORTED -> throw IllegalArgumentException("Unsupported file type")
