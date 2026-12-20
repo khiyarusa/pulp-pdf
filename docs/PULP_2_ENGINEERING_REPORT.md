@@ -30,7 +30,7 @@
 
 ### 0.4 Verification and limits
 
-- Local: **174 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. CI/lint/signed artifact results recorded after workflows.
+- Local: **174 JVM tests + 8 Robolectric/Compose tests, 0 failures**; `:app:compileDebugKotlin` successful. PR CI `50564392204`, main CI `50565177639` and Release `50565202946` all passed; signed assets re-downloaded and verified (APK 81,924,487 B SHA-256 `5bbb45a0139c3a6ce565db6483878b4b0e3c665d1bd1edf864f15bb3b7280854`; AAB 56,770,046 B SHA-256 `4365055afe3cd8edd528ca413fa519155ce8e5ca4267e635ac9197d4a148c421`; debug APK SHA-256 `2026f27c921e94cd4a3a0cc6d5f6e7e9e8176df965fa549b1d88713182ce557d`; `SHA256SUMS.txt` check OK; cert `b9302554…a0ade`).
 - **Not hardware-verified:** Android layout/render output of converted EPUB/DOCX/HTML, page color filter visual quality on PDFium bitmaps, Study scope chip UI and CSV share sheet have not been exercised on a device/emulator (none available). Conversion is text-focused; unsupported binary containers still reject clearly.
 
 ## 0. v0.5.0-alpha.1 update — alive animated UI, faster opening and deeper study workspace

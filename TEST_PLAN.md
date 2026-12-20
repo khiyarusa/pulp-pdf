@@ -7,8 +7,8 @@
 | JVM unit tests (`core:common`) | **Executed and passing — 174 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :core:common:test`; see §3 |
 | Robolectric + Compose UI regression tests (`feature:reader`) | **Executed and passing — 8 tests, 0 failures, 0 errors, 0 skipped** | `./gradlew :feature:reader:testDebugUnitTest`; `ReaderTouchOwnershipTest` (4), `StyleSheetColorTest` (3), `SearchSheetInputTest` (1) |
 | Android compile (`:app:compileDebugKotlin`) | **Executed locally: successful** for all modules on `0.6.0-alpha.1` | local Gradle compile |
-| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow** — `v0.6.0-alpha.1` links/checksums recorded after release; previous alpha.5 PR CI `50545193372`, main CI `50546245338`, Release `50546250492` passed | `app/build/outputs/`, GitHub Actions runs, release assets |
-| Android Lint | **Executed and passed** for alpha.5 in CI; `0.6.0-alpha.1` lint runs in branch/main CI and Release workflow (recorded after completion) | `app/build/reports/lint-results-debug.txt`, CI logs |
+| Compile/build (debug APK, signed release APK, signed AAB) | **Executed in CI and Release workflow and passed** for `v0.6.0-alpha.1`: PR CI `50564392204`, main CI `50565177639`, Release `50565202946`; downloaded assets re-verified (`apksigner`, `zipalign`, `jarsigner`, `sha256sum -c`) | `app/build/outputs/`, GitHub Actions runs, release assets |
+| Android Lint | **Executed and passed** in PR CI `50564392204`, main CI `50565177639` and Release `50565202946` for `0.6.0-alpha.1` | `app/build/reports/lint-results-debug.txt`, CI logs |
 | Instrumented/UI tests on device | **Not executed** — no Android device/emulator/KVM in the development environment | Prepared test plan below; no green claim |
 | Stress/fault-injection tests (process kill, storage full, OOM) | **Not executed** | Design mitigations in `ARCHITECTURE.md`; manual/instrumented plan below |
 | Device compatibility matrix | **Not executed** | Plan in §5 |
@@ -148,7 +148,11 @@ Defects caught and fixed during earlier development (examples):
 
 ### 3.5 Release artifact verification — `v0.6.0-alpha.1`
 
-Pending release workflow; links, sizes and SHA-256 checksums are appended to CHANGELOG/README after publication.
+- Tag `v0.6.0-alpha.1` created at merge commit `880caf0` (PR #7). PR CI `50564392204` passed in 8m14s; main CI `50565177639` and Release workflow `50565202946` succeeded with signing secrets detected.
+- `pulp-0.6.0-alpha.1.apk`: 81,924,487 bytes; `apksigner verify` → Verifies (v2); signer cert SHA-256 `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`; `zipalign -c 4` OK; versionCode 9 / versionName `0.6.0-alpha.1`, four ABIs, only `WAKE_LOCK`/`RECEIVE_BOOT_COMPLETED`/app-private dynamic-receiver permission (no `INTERNET`); SHA-256 `5bbb45a0139c3a6ce565db6483878b4b0e3c665d1bd1edf864f15bb3b7280854`.
+- `pulp-0.6.0-alpha.1.aab`: 56,770,046 bytes; `jarsigner -verify` exit 0 (`jar verified.`); SHA-256 `4365055afe3cd8edd528ca413fa519155ce8e5ca4267e635ac9197d4a148c421`.
+- `pulp-0.6.0-alpha.1-debug.apk`: 91,406,880 bytes; V2 signed/zipaligned; SHA-256 `2026f27c921e94cd4a3a0cc6d5f6e7e9e8176df965fa549b1d88713182ce557d`.
+- `sha256sum -c SHA256SUMS.txt` on downloaded assets: all three OK. No physical-device install was performed.
 
 ## 4. Instrumented & UI test plan (not executed yet)
 

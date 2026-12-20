@@ -45,8 +45,22 @@ All notable changes to Pulp are documented here. Format follows Keep a Changelog
 
 - `:core:common:test` expanded with `OfficeDocumentsTest`, `StudyToolsTest` scope/CSV cases and
   `PageColorFiltersTest` — **174 JVM tests, 0 failures**; existing **8 Robolectric/Compose tests**
-  remain green. `:app:compileDebugKotlin` successful. CI/lint/signed release results recorded below
-  after workflows complete.
+  remain green. `:app:compileDebugKotlin` successful (also a final combined build after the
+  skipped-entry zip-bomb guard and placeholder-filter polish: `BUILD SUCCESSFUL`).
+- PR CI `50564392204` passed (tests + Android Lint + builds, 8m14s); main CI `50565177639` passed;
+  Release workflow `50565202946` passed and published signed assets at
+  <https://github.com/khiyarusa/pulp-pdf/releases/tag/v0.6.0-alpha.1> (tag at merge commit `880caf0`).
+- Downloaded release assets verified in `/tmp/opencode/release-0.6.0-a1/`:
+  - `pulp-0.6.0-alpha.1.apk` — 81,924,487 bytes, V2 signed, zipaligned, versionCode 9 /
+    versionName `0.6.0-alpha.1`, universal ABIs, only `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED` and the
+    app-private dynamic-receiver permission (no `INTERNET`); SHA-256
+    `5bbb45a0139c3a6ce565db6483878b4b0e3c665d1bd1edf864f15bb3b7280854`.
+  - `pulp-0.6.0-alpha.1.aab` — 56,770,046 bytes, `jarsigner -verify` exit 0 (`jar verified.`);
+    SHA-256 `4365055afe3cd8edd528ca413fa519155ce8e5ca4267e635ac9197d4a148c421`.
+  - `pulp-0.6.0-alpha.1-debug.apk` — 91,406,880 bytes, V2 signed/zipaligned; SHA-256
+    `2026f27c921e94cd4a3a0cc6d5f6e7e9e8176df965fa549b1d88713182ce557d`.
+  - `SHA256SUMS.txt` local `sha256sum -c` all three OK; signer cert SHA-256 unchanged
+    `b93025549e8c580b7bc8fbac99edc65b451b02ffb0b24d442c688714189a0ade`.
 - All existing offline/privacy guarantees preserved: no new permissions, telemetry, accounts or cloud.
 
 ## [0.5.0-alpha.1] — 2026-12-19 (Alive UI, faster document opening & deeper study workspace)
