@@ -3,6 +3,7 @@ package dev.pumpkinlabs.pulp
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import dev.pumpkinlabs.pulp.core.common.EvidenceFlags
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ object DebugEvidence {
         if (intent == null) return
         val language = intent.getStringExtra("pulp.debug.lang")
         val seed = intent.getBooleanExtra("pulp.debug.seed", false)
+        EvidenceFlags.pinReaderChrome = intent.getBooleanExtra("pulp.debug.pinChrome", false)
         if (language == null && !seed) return
         val graph = PulpGraph.get(activity)
         activity.lifecycleScope.launch {

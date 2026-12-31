@@ -85,11 +85,14 @@ def launch(extras: list[str] | None = None, wait: bool = False) -> str:
 
 
 def force_stop() -> None:
-    shell(f"am force-stop {PKG}")
+    shell(f"am force-stop {PKG}", check=False)
 
 
 def clear_data() -> None:
-    shell(f"pm clear {PKG}")
+    shell(f"pm clear {PKG}", check=False)
+
+
+EVIDENCE_EXTRAS = ["--ez", "pulp.debug.pinChrome", "true"]
 
 
 def screenshot(name: str, min_bytes: int = 8000) -> Path:
@@ -246,17 +249,21 @@ def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
     if not ffmpeg:
         raise EvidenceError("ffmpeg is required to build the motion GIF")
     gif = OUT / gif_name
+    from_video = False
     if mp4.exists() and mp4.stat().st_size >= 50_000:
-        subprocess.run(
+        made = subprocess.run(
             [
                 ffmpeg, "-y", "-i", str(mp4), "-filter_complex",
                 "[0:v] fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
                 "-loop", "0", str(gif),
             ],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        print(f"gif from screenrecord: {gif_name} ({gif.stat().st_size} bytes)")
-    else:
+        from_video = made.returncode == 0 and gif.exists() and gif.stat().st_size >= 20_000
+        if from_video:
+            print(f"gif from screenrecord: {gif_name} ({gif.stat().st_size} bytes)")
+    if not from_video:
+        gif.unlink(missing_ok=True)
         print("WARNING: screenrecord produced no usable video; building GIF from captured frames")
         frames = sorted(FRAMES_DIR.glob("*.png")) if FRAMES_DIR.exists() else []
         if len(frames) < 4:
@@ -283,6 +290,11 @@ def ensure_chrome() -> None:
     wait_for_tag("palette_button", timeout=8)
 
 
+def tap_top(tag: str, settle: float = 0.0) -> None:
+    ensure_chrome()
+    tap_tag(tag, settle=settle)
+
+
 def dump_logcat(name: str) -> str:
     text = adb("logcat", "-d", "-t", "800", timeout=60, check=False)
     (OUT / name).write_text(text)
@@ -297,11 +309,11 @@ def assert_no_crash(log_text: str) -> None:
 
 def migration_phase() -> None:
     print("=== migration phase (Pulp 0.6 fixture) ===")
+    install(APK_PATH)
     force_stop()
     clear_data()
-    install(APK_PATH)
     push_legacy_fixture()
-    launch(["--es", "pulp.debug.lang", "fa"])
+    launch(["--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS])
     time.sleep(4.0)
     wait_for_tag("continue_card", timeout=20)
     screenshot("migration_library_fa.png")
@@ -312,14 +324,14 @@ def migration_phase() -> None:
     log = dump_logcat("logcat_migration.txt")
     assert_no_crash(log)
     assert "open_to_first_page_ms" in log, "PulpOpen timing missing in migration logcat"
-    tap_tag("reader_back", settle=1.2)
+    tap_top("reader_back", settle=1.2)
 
 
 def fresh_tour() -> None:
     print("=== fresh-install tour (fa) ===")
     force_stop()
     clear_data()
-    launch(["--ez", "pulp.debug.seed", "true", "--es", "pulp.debug.lang", "fa"])
+    launch(["--ez", "pulp.debug.seed", "true", "--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS])
     time.sleep(4.5)
     wait_for_tag("continue_card", timeout=25)
     screenshot("library_fa.png")
@@ -359,9 +371,8 @@ def fresh_tour() -> None:
     frame("reader_open")
     swipe(int(w * 0.18), int(h * 0.52), int(w * 0.86), int(h * 0.52), 320, settle=1.4)
     frame("page_turned")
-    ensure_chrome()
     # palette: night theme + sepia filter, capture, then back to paper + normal
-    tap_tag("palette_button", settle=1.1)
+    tap_top("palette_button", settle=1.1)
     frame("palette")
     tap_tag("theme_NIGHT", settle=1.2)
     frame("night_theme")
@@ -371,14 +382,14 @@ def fresh_tour() -> None:
     tap_tag("filter_NORMAL", settle=0.8)
     tap_tag("palette_button", settle=0.8)
     # pen: draw two strokes, capture, finish
-    tap_tag("pen_button", settle=1.1)
+    tap_top("pen_button", settle=1.1)
     frame("pen_dock")
     swipe(int(w * 0.28), int(h * 0.40), int(w * 0.72), int(h * 0.45), 450, settle=0.4)
     swipe(int(w * 0.72), int(h * 0.45), int(w * 0.58), int(h * 0.60), 450, settle=0.6)
     screenshot("reader_pen_fa.png")
     tap_tag("pen_done", settle=0.7)
-    tap_tag("bookmark_button", settle=0.9)
-    tap_tag("reader_back", settle=1.6)
+    tap_top("bookmark_button", settle=0.9)
+    tap_top("reader_back", settle=1.6)
     frame("library_after")
     stop_recording(proc, "slice1_tour.gif")
     dump_logcat("logcat_tour.txt")
@@ -394,13 +405,13 @@ def english_phase() -> None:
     wait_for_tag("reader_root", timeout=15)
     ensure_chrome()
     screenshot("reader_en.png")
-    tap_tag("palette_button", settle=1.1)
+    tap_top("palette_button", settle=1.1)
     screenshot("reader_palette_en.png")
     tap_tag("palette_button", settle=0.8)
-    tap_tag("pen_button", settle=1.1)
+    tap_top("pen_button", settle=1.1)
     screenshot("reader_pen_en.png")
     tap_tag("pen_done", settle=0.7)
-    tap_tag("reader_back", settle=1.4)
+    tap_top("reader_back", settle=1.4)
     dump_logcat("logcat_english.txt")
 
 
@@ -408,7 +419,7 @@ def collect_metrics(release_apk: Path | None) -> dict:
     print("=== metrics ===")
     force_stop()
     time.sleep(1.0)
-    out = launch(["--es", "pulp.debug.lang", "fa"], wait=True)
+    out = launch(["--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS], wait=True)
     total = re.search(r"TotalTime:\s*(\d+)", out)
     wait_time = re.search(r"WaitTime:\s*(\d+)", out)
     time.sleep(3.5)
@@ -441,7 +452,9 @@ def collect_metrics(release_apk: Path | None) -> dict:
 
 def collect_a11y() -> None:
     print("=== accessibility dump ===")
-    tap_tag("reader_back", settle=1.3, timeout=6) if has_tag("reader_back") else None
+    if has_tag("reader_root"):
+        tap_top("reader_back", settle=1.4)
+    wait_for_tag("library_root", timeout=10)
     root = dump_ui()
     clickable = [n for n in root.iter("node") if n.attrib.get("clickable") == "true"]
     with_desc = [n for n in clickable if n.attrib.get("content-desc", "").strip()]
@@ -477,13 +490,31 @@ def verify_outputs() -> None:
     print(f"all {len(required)} evidence outputs present in {OUT}")
 
 
+def pick_artifact(pattern: str) -> Path | None:
+    for folder in (ROOT / "ci-artifacts", ROOT):
+        matches = sorted(folder.glob(pattern))
+        if matches:
+            return matches[0].resolve()
+    return None
+
+
 def main() -> int:
     global APK_PATH
-    if len(sys.argv) < 2:
-        print("usage: capture.py <debug-x86_64.apk> [release-arm64.apk]")
-        return 2
-    APK_PATH = Path(sys.argv[1]).resolve()
-    release_apk = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
+    if len(sys.argv) >= 2 and sys.argv[1]:
+        APK_PATH = Path(sys.argv[1]).resolve()
+    else:
+        found = pick_artifact("*x86_64*debug*.apk")
+        if found is None:
+            raise EvidenceError("debug x86_64 APK not found (pass it as argv[1] or place it in ci-artifacts/)")
+        APK_PATH = found
+    if not APK_PATH.is_file() or APK_PATH.suffix != ".apk":
+        raise EvidenceError(f"debug APK is not a readable .apk file: {APK_PATH}")
+    if len(sys.argv) >= 3 and sys.argv[2]:
+        release_apk = Path(sys.argv[2]).resolve()
+    else:
+        release_apk = pick_artifact("*arm64-v8a*release*.apk")
+    print(f"debug APK: {APK_PATH}")
+    print(f"release APK: {release_apk}")
     OUT.mkdir(parents=True, exist_ok=True)
     wait_boot()
     print("emulator booted; screen:", shell("wm size"))

@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.pumpkinlabs.pulp.core.common.EvidenceFlags
 import dev.pumpkinlabs.pulp.core.data.PageFilterName
 import dev.pumpkinlabs.pulp.core.data.ReaderThemeName
 import dev.pumpkinlabs.pulp.core.ui.components.PageFilters
@@ -144,7 +145,7 @@ fun ReaderScreen(
     }
 
     LaunchedEffect(chromeVisible, state.penMode, paletteOpen, state.currentPage) {
-        if (chromeVisible && !state.penMode && !paletteOpen) {
+        if (chromeVisible && !state.penMode && !paletteOpen && !EvidenceFlags.pinReaderChrome) {
             delay(4200)
             chromeVisible = false
         }
