@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package dev.pumpkinlabs.pulp.core.ui.components
 
 import android.graphics.BitmapFactory
@@ -253,12 +255,12 @@ fun PulpPill(
     val reduce = LocalReduceMotion.current
     val background by animateColorAsState(
         targetValue = if (selected) colors.pumpkin else colors.paperRaised,
-        animationSpec = if (reduce) tween(60) else PulpMotion.settle,
+        animationSpec = if (reduce) tween(60) else androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 260f),
         label = "pillBg",
     )
     val foreground by animateColorAsState(
         targetValue = if (selected) Color.White else colors.inkMuted,
-        animationSpec = if (reduce) tween(60) else PulpMotion.settle,
+        animationSpec = if (reduce) tween(60) else androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 260f),
         label = "pillFg",
     )
     SpringPressBox(
