@@ -1,0 +1,393 @@
+package dev.pumpkinlabs.pulp.core.data
+
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.OpenableColumns
+import dev.pumpkinlabs.pulp.core.common.backup.Hashing
+import dev.pumpkinlabs.pulp.core.common.model.BookmarkKind
+import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
+import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
+import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
+import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
+import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
+import dev.pumpkinlabs.pulp.core.data.db.BookmarkEntity
+import dev.pumpkinlabs.pulp.core.data.db.DocumentEntity
+import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
+import dev.pumpkinlabs.pulp.core.data.util.FileUtils
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfOpenException
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
+import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource
+import dev.pumpkinlabs.pulp.core.rust.FormatInfo
+import dev.pumpkinlabs.pulp.core.rust.PulpCore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+
+/** Result of adding a file to the library. */
+sealed interface ImportOutcome {
+    /** The file was imported (or was already in the library). */
+    data class Imported(val document: DocumentSummary) : ImportOutcome
+
+    /** The Rust sniffer recognised the format but it is not openable in this build (or at all). */
+    data class Rejected(val format: FormatInfo) : ImportOutcome
+
+    /** Reading or storing the file failed; [reason] is a machine key the UI localises. */
+    data class Failed(val reason: String, val detail: String? = null) : ImportOutcome
+}
+
+/** Result of opening a document, including the password gate. */
+sealed interface OpenOutcome {
+    data class Opened(val session: PdfSession) : OpenOutcome
+    data class PasswordRequired(val wrongAttempt: Boolean) : OpenOutcome
+    data class Failed(val reason: String, val detail: String? = null) : OpenOutcome
+}
+
+/**
+ * The library store for Pulp v2. Keeps the 0.6 Room schema and file layout intact so installing
+ * over 0.6 preserves every document, cover, annotation and bookmark, while all format decisions
+ * go through the Rust core's `sniffFormat`.
+ */
+class PulpStore(
+    private val appContext: Context,
+    private val database: PulpDatabase,
+    private val engine: PdfEngine,
+) {
+    private val documentsDir = File(appContext.filesDir, "library").apply { mkdirs() }
+    private val coversDir = File(appContext.filesDir, "covers").apply { mkdirs() }
+
+    fun observeActive(): Flow<List<DocumentSummary>> =
+        database.documentDao().observeActive().map { list -> list.map { it.toSummary() } }.flowOn(Dispatchers.Default)
+
+    fun observeDocument(id: String): Flow<DocumentSummary?> =
+        database.documentDao().observe(id).map { it?.toSummary() }.flowOn(Dispatchers.Default)
+
+    fun observeBookmarks(documentId: String): Flow<List<BookmarkEntity>> =
+        database.studyDao().observeBookmarks(documentId)
+
+    suspend fun getDocument(id: String): DocumentSummary? =
+        withContext(Dispatchers.IO) { database.documentDao().get(id)?.toSummary() }
+
+    fun coverFile(coverName: String?): File? {
+        if (coverName.isNullOrBlank()) return null
+        return FileUtils.safeResolve(coversDir, coverName)?.takeIf { it.exists() }
+    }
+
+    fun resolveSource(document: DocumentSummary): PdfSource {
+        val path = document.localPath
+        if (!path.isNullOrBlank()) {
+            val file = File(path)
+            if (file.exists()) return PdfSource.LocalFile(file)
+        }
+        if (document.mode == DocumentMode.MANAGED) {
+            val fromUri = document.uri.removePrefix("file://")
+            if (fromUri.isNotBlank() && File(fromUri).exists()) return PdfSource.LocalFile(File(fromUri))
+        }
+        return PdfSource.ContentUri(document.uri)
+    }
+
+    suspend fun openSession(document: DocumentSummary, password: String? = null): OpenOutcome =
+        withContext(Dispatchers.IO) {
+            try {
+                OpenOutcome.Opened(engine.open(resolveSource(document), password))
+            } catch (e: PdfOpenException) {
+                when (e.kind) {
+                    OpenErrorKind.PASSWORD_REQUIRED -> OpenOutcome.PasswordRequired(wrongAttempt = false)
+                    OpenErrorKind.INVALID_PASSWORD -> OpenOutcome.PasswordRequired(wrongAttempt = true)
+                    OpenErrorKind.TOO_LARGE -> OpenOutcome.Failed("too_large", e.message)
+                    OpenErrorKind.NOT_FOUND -> OpenOutcome.Failed("not_found", e.message)
+                    OpenErrorKind.CORRUPT -> OpenOutcome.Failed("corrupt", e.message)
+                    else -> OpenOutcome.Failed("open_failed", e.message)
+                }
+            } catch (e: Exception) {
+                OpenOutcome.Failed("open_failed", e.message)
+            }
+        }
+
+    /**
+     * Imports a file chosen through the system picker (or sent by VIEW/SEND).
+     * The file's content is sniffed by the Rust core before any copy happens.
+     */
+    suspend fun importFromUri(uri: Uri): ImportOutcome = withContext(Dispatchers.IO) {
+        val resolver = appContext.contentResolver
+        val isContent = uri.scheme == "content"
+        if (isContent) {
+            runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
+        val (nameRaw, _) = queryNameAndSize(uri)
+        val name = (nameRaw ?: "document.pdf").substringAfterLast('/').take(240)
+        val mime = runCatching { resolver.getType(uri) }.getOrNull()
+        val header = try {
+            openInput(uri, isContent)?.use { input -> ByteArray(4096).let { buf -> val n = input.read(buf); if (n > 0) buf.copyOf(n) else ByteArray(0) } }
+        } catch (_: Exception) {
+            null
+        } ?: ByteArray(0)
+        val info = PulpCore.sniff(header, name, mime)
+        if (!info.availableNow || info.id != "pdf") {
+            return@withContext ImportOutcome.Rejected(info)
+        }
+        val id = UUID.randomUUID().toString()
+        val target = File(documentsDir, "$id.pdf")
+        try {
+            FileUtils.atomicWriteStream(target, fsync = true) { out ->
+                val input = openInput(uri, isContent) ?: throw IOException("The file could not be read")
+                input.use { FileUtils.copyStream(it, out) }
+            }
+        } catch (e: Exception) {
+            runCatching { target.delete() }
+            return@withContext ImportOutcome.Failed("storage", e.message)
+        }
+        finishImport(id, target, name, uri.toString())
+    }
+
+    /** Imports a PDF from memory (used by the debug-only sample seeding). */
+    suspend fun importFromBytes(name: String, bytes: ByteArray): ImportOutcome = withContext(Dispatchers.IO) {
+        val info = PulpCore.sniff(bytes.copyOf(minOf(bytes.size, 4096)), name, "application/pdf")
+        if (!info.availableNow || info.id != "pdf") return@withContext ImportOutcome.Rejected(info)
+        val id = UUID.randomUUID().toString()
+        val target = File(documentsDir, "$id.pdf")
+        try {
+            FileUtils.atomicWrite(target, bytes, fsync = true)
+        } catch (e: Exception) {
+            runCatching { target.delete() }
+            return@withContext ImportOutcome.Failed("storage", e.message)
+        }
+        finishImport(id, target, name, "pulp://samples/$name")
+    }
+
+    private suspend fun finishImport(id: String, file: File, displayName: String, uriString: String): ImportOutcome {
+        val sizeBytes = file.length()
+        val sha256 = FileUtils.sha256File(file)
+        if (sha256 != null) {
+            val existing = database.documentDao().findByHash(sha256, sizeBytes)
+            if (existing != null) {
+                runCatching { file.delete() }
+                return ImportOutcome.Imported(existing.toSummary())
+            }
+        }
+        var pageCount = 0
+        var coverName: String? = null
+        var title = titleFromFileName(displayName)
+        var author = ""
+        var subject = ""
+        var encrypted = false
+        var session: PdfSession? = null
+        try {
+            try {
+                val opened = engine.open(PdfSource.LocalFile(file), null)
+                session = opened
+                pageCount = opened.pageCount
+                val meta = opened.metadata
+                if (meta.title.isNotBlank() && meta.title.length <= 180) title = meta.title.trim()
+                author = meta.author.take(200)
+                subject = meta.subject.take(500)
+                coverName = renderCover(id, opened)
+            } catch (e: PdfOpenException) {
+                when (e.kind) {
+                    OpenErrorKind.PASSWORD_REQUIRED -> {
+                        encrypted = true
+                    }
+                    OpenErrorKind.TOO_LARGE -> {
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("too_large", e.message)
+                    }
+                    else -> {
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", e.message)
+                    }
+                }
+            }
+        } finally {
+            runCatching { session?.close() }
+        }
+        val now = System.currentTimeMillis()
+        val entity = DocumentEntity(
+            id = id,
+            title = title,
+            author = author,
+            subject = subject,
+            uri = file.toURI().toString(),
+            mode = DocumentMode.MANAGED.name,
+            localPath = file.absolutePath,
+            mimeType = "application/pdf",
+            sizeBytes = sizeBytes,
+            pageCount = pageCount,
+            addedAt = now,
+            lastOpenedAt = null,
+            lastModifiedAt = now,
+            coverFile = coverName,
+            sha256 = sha256,
+            readingStatus = ReadingStatus.UNREAD.name,
+            isEncrypted = encrypted,
+        )
+        database.documentDao().upsert(entity)
+        return ImportOutcome.Imported(entity.toSummary())
+    }
+
+    private fun renderCover(id: String, session: PdfSession): String? {
+        val first: PageSizePt = session.pageSizesPt.firstOrNull() ?: return null
+        val width = 360
+        val height = ((width.toFloat() * first.height / first.width).toInt()).coerceIn(80, 720)
+        val bitmap: Bitmap = try {
+            kotlinx.coroutines.runBlocking { session.renderPage(0, width, height) }
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        return try {
+            val out = ByteArrayOutputStream()
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 92, out)) return null
+            val name = "cover_$id.png"
+            FileUtils.atomicWrite(File(coversDir, name), out.toByteArray(), fsync = true)
+            name
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    suspend fun saveProgress(documentId: String, pageIndex: Int, pageFraction: Float, progress: Float) =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val status = when {
+                progress >= 0.995f -> ReadingStatus.FINISHED.name
+                progress > 0f -> ReadingStatus.IN_PROGRESS.name
+                else -> ReadingStatus.UNREAD.name
+            }
+            database.documentDao().updateProgress(
+                id = documentId,
+                page = pageIndex.coerceAtLeast(0),
+                fraction = pageFraction.coerceIn(0f, 1f),
+                progress = progress.coerceIn(0f, 1f),
+                status = status,
+                openedAt = now,
+            )
+        }
+
+    suspend fun touchOpened(documentId: String) = withContext(Dispatchers.IO) {
+        database.documentDao().touchOpened(documentId, System.currentTimeMillis())
+    }
+
+    suspend fun setFavorite(documentId: String, favorite: Boolean) = withContext(Dispatchers.IO) {
+        database.documentDao().setFavorite(documentId, favorite, System.currentTimeMillis())
+    }
+
+    suspend fun deleteDocument(documentId: String) = withContext(Dispatchers.IO) {
+        database.documentDao().softDelete(documentId, System.currentTimeMillis())
+    }
+
+    suspend fun restoreDocument(documentId: String) = withContext(Dispatchers.IO) {
+        database.documentDao().restore(documentId, System.currentTimeMillis())
+    }
+
+    /** Toggles a bookmark for [pageIndex] and returns true when it was added. */
+    suspend fun toggleBookmark(documentId: String, pageIndex: Int): Boolean = withContext(Dispatchers.IO) {
+        val dao = database.studyDao()
+        val existing = dao.getBookmarks(documentId).firstOrNull { it.pageIndex == pageIndex && it.kind == BookmarkKind.BOOKMARK.name }
+        if (existing != null) {
+            dao.deleteBookmark(existing.id)
+            false
+        } else {
+            dao.upsertBookmark(
+                BookmarkEntity(
+                    id = UUID.randomUUID().toString(),
+                    documentId = documentId,
+                    pageIndex = pageIndex,
+                    label = "",
+                    kind = BookmarkKind.BOOKMARK.name,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            true
+        }
+    }
+
+    /** Fills in metadata for an encrypted document once the user supplies its password. */
+    suspend fun updateAfterUnlock(documentId: String, session: PdfSession) = withContext(Dispatchers.IO) {
+        val dao = database.documentDao()
+        val entity = dao.get(documentId) ?: return@withContext
+        val meta = session.metadata
+        val cover = if (entity.coverFile == null) runCatching { renderCover(documentId, session) }.getOrNull() else entity.coverFile
+        val title = meta.title.trim().takeIf { it.isNotEmpty() && it.length <= 180 } ?: entity.title
+        dao.upsert(
+            entity.copy(
+                title = title,
+                author = meta.author.take(200),
+                pageCount = session.pageCount,
+                coverFile = cover,
+                isEncrypted = true,
+                lastModifiedAt = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    private fun queryNameAndSize(uri: Uri): Pair<String?, Long> {
+        var name: String? = null
+        var size = 0L
+        runCatching {
+            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (nameIdx >= 0) name = cursor.getString(nameIdx)
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) size = cursor.getLong(sizeIdx)
+                }
+            }
+        }
+        return name to size
+    }
+
+    private fun openInput(uri: Uri, isContent: Boolean): java.io.InputStream? =
+        if (isContent) appContext.contentResolver.openInputStream(uri)
+        else uri.path?.let { File(it).inputStream() }
+
+    companion object {
+        /** "The Art of Reading.pdf" → "The Art of Reading"; underscores/dashes become spaces. */
+        fun titleFromFileName(displayName: String): String {
+            val base = displayName.substringAfterLast('/').substringAfterLast('\\')
+            val withoutExt = base.substringBeforeLast('.', base)
+            val cleaned = withoutExt.replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+            return cleaned.ifBlank { base.ifBlank { "Untitled" } }.take(180)
+        }
+    }
+}
+
+private fun DocumentEntity.toSummary(): DocumentSummary = DocumentSummary(
+    id = id,
+    title = title,
+    author = author,
+    subject = subject,
+    uri = uri,
+    mode = runCatching { DocumentMode.valueOf(mode) }.getOrDefault(DocumentMode.REFERENCE),
+    localPath = localPath,
+    mimeType = mimeType,
+    sizeBytes = sizeBytes,
+    pageCount = pageCount,
+    addedAt = addedAt,
+    lastOpenedAt = lastOpenedAt,
+    lastModifiedAt = lastModifiedAt,
+    lastPage = lastPage,
+    lastPageFraction = lastPageFraction,
+    readingProgress = readingProgress,
+    favorite = favorite,
+    collectionId = collectionId,
+    tags = emptyList(),
+    coverFile = coverFile,
+    sha256 = sha256,
+    readingStatus = runCatching { ReadingStatus.valueOf(readingStatus) }.getOrDefault(ReadingStatus.UNREAD),
+    deletedAt = deletedAt,
+    isEncrypted = isEncrypted,
+    hasSignatures = hasSignatures,
+    hasForms = hasForms,
+)
+
+/** SHA-256 helper re-exported for the annotation store. */
+internal fun sha256Hex(bytes: ByteArray): String = Hashing.sha256Hex(bytes)

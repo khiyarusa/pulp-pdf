@@ -1,756 +1,411 @@
 package dev.pumpkinlabs.pulp.core.ui.i18n
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.staticCompositionLocalOf
-import java.util.Locale
+import androidx.compose.runtime.compositionLocalOf
+import dev.pumpkinlabs.pulp.core.data.AppLanguage
+import dev.pumpkinlabs.pulp.core.rust.FormatCategory
+import dev.pumpkinlabs.pulp.core.rust.FormatInfo
 
-class PulpStrings(val languageTag: String) {
-    private val persian = languageTag.lowercase().startsWith("fa")
+/** Bilingual (Persian first + English) string catalogue. */
+interface PulpStrings {
+    val language: AppLanguage
+    val isRtl: Boolean get() = language == AppLanguage.FA
 
-    fun format(key: String, vararg args: Any?): String {
-        val template = if (persian) PersianStrings.map[key] ?: key else key
-        if (args.isEmpty()) return template
-        return try {
-            String.format(Locale.US, template, *args)
-        } catch (e: Exception) {
-            template
-        }
-    }
+    fun num(value: Int): String
+    fun num(value: Long): String = num(value.toInt())
 
-    fun isRtl(): Boolean = persian
+    // Library
+    val libraryTitle: String
+    val librarySubtitleOne: String
+    val librarySubtitleMany: String
+    fun librarySubtitle(count: Int, reading: Int): String
+    val searchPlaceholder: String
+    val clearSearch: String
+    val continueReading: String
+    val startReading: String
+    val continueAction: String
+    val filterAll: String
+    val filterReading: String
+    val filterFavorites: String
+    val filterFinished: String
+    val sortLabel: String
+    val sortRecentRead: String
+    val sortRecentAdded: String
+    val sortTitle: String
+    val sortProgress: String
+    val viewGrid: String
+    val viewList: String
+    val emptyTitle: String
+    val emptyBody: String
+    val emptyAction: String
+    val addDocument: String
+    val importing: String
+    val importUnsupportedTitle: String
+    val importFailed: String
+    val openAction: String
+    val deleteAction: String
+    val deletedToast: String
+    val undoAction: String
+    val restoredToast: String
+    val favoriteAdd: String
+    val favoriteRemove: String
+    val closeAction: String
+    val switchLanguage: String
+    val toggleAppearance: String
+    val pagesUnit: String
+    fun pagesCount(count: Int): String
+    fun readPercent(progress: Float): String
+    val noResultsTitle: String
+    val noResultsBody: String
+    val formatBadgePdf: String
+    val libraryEmptyHint: String
+    val swipeFavoriteHint: String
+    val swipeDeleteHint: String
+    fun formatLabel(info: FormatInfo): String
+
+    // Rejection
+    fun rejectionTitle(info: FormatInfo): String
+    fun rejectionBody(info: FormatInfo): String
+    fun rejectionSuggestion(info: FormatInfo): String
+
+    // Reader
+    val backAction: String
+    val readerLoading: String
+    val bookmarkAction: String
+    val bookmarkAdded: String
+    val bookmarkRemoved: String
+    val penAction: String
+    val penDone: String
+    val paletteAction: String
+    val readingThemeTitle: String
+    val themePaper: String
+    val themeSepia: String
+    val themeNight: String
+    val themeAmoled: String
+    val pageFilterTitle: String
+    val filterNormal: String
+    val filterNightSoft: String
+    val filterInvert: String
+    val filterGrayscale: String
+    val filterSepia: String
+    val modePaged: String
+    val modeContinuous: String
+    val inkColorsLabel: String
+    val strokeWidthLabel: String
+    val undoActionShort: String
+    val redoActionShort: String
+    val pageIndicatorPrefix: String
+    val ofWord: String
+    val prevPage: String
+    val nextPage: String
+    val errorTitle: String
+    val errorNotFound: String
+    val errorCorrupt: String
+    val errorTooLarge: String
+    val errorOpenFailed: String
+    val errorStorage: String
+    val tryAgain: String
+    val backToLibrary: String
+    val passwordTitle: String
+    val passwordHint: String
+    val passwordWrong: String
+    val unlockAction: String
+    val toggleChrome: String
+    fun pageContentDescription(page: Int, total: Int): String
+    fun corruptAnnotationsSkipped(count: Int): String
+    val annotationsSaved: String
+    val readerProgressLabel: String
+    val recentSearchHint: String
+    val madeBy: String
+    val pageLabel: String
 }
 
-val LocalPulpStrings = staticCompositionLocalOf { PulpStrings("en") }
+private fun toPersianDigits(text: String): String = buildString(text.length) {
+    for (ch in text) append(if (ch in '0'..'9') '۰' + (ch - '0') else ch)
+}
 
-@Composable
-fun str(key: String, vararg args: Any?): String = LocalPulpStrings.current.format(key, *args)
+class FaStrings : PulpStrings {
+    override val language = AppLanguage.FA
+    override fun num(value: Int): String = toPersianDigits(value.toString())
 
-/** Persian interface dictionary. Keys are the English source strings. */
-object PersianStrings {
-    private val primaryPersian: Map<String, String> = mapOf(
-        // Navigation and app shell
-        "Library" to "کتابخانه",
-        "Recent" to "اخیر",
-        "Collections" to "مجموعه‌ها",
-        "Tools" to "ابزارها",
-        "Settings" to "تنظیمات",
-        "Pulp" to "پالپ",
-        "Pumpkin Labs" to "Pumpkin Labs",
-        "Offline PDF reader, annotation studio & document editor" to "PDF‌خوان آفلاین، استودیوی یادداشت‌برداری و ویرایشگر سند",
-        "Cancel" to "انصراف",
-        "OK" to "تأیید",
-        "Done" to "تمام",
-        "Save" to "ذخیره",
-        "Delete" to "حذف",
-        "Remove" to "برداشتن",
-        "Rename" to "تغییر نام",
-        "Close" to "بستن",
-        "Back" to "بازگشت",
-        "Open" to "باز کردن",
-        "Retry" to "تلاش دوباره",
-        "Continue" to "ادامه",
-        "Apply" to "اعمال",
-        "Search" to "جستجو",
-        "Loading…" to "در حال بارگذاری…",
-        "Working…" to "در حال انجام…",
-        "Unknown error" to "خطای ناشناخته",
-        "Yes" to "بله",
-        "No" to "خیر",
-        "Edit" to "ویرایش",
-        "Add" to "افزودن",
-        "Copy" to "رونوشت",
-        "Copied" to "رونوشت شد",
-        "Share" to "هم‌رسانی",
-        "Export" to "خروجی",
-        "Import" to "ورود",
-        "Clear" to "پاک کردن",
-        "All" to "همه",
-        "None" to "هیچ",
-        "Favorites" to "محبوب‌ها",
-        "Favorite" to "محبوب",
-        "Name" to "نام",
-        "Color" to "رنگ",
-        "More" to "بیشتر",
-        "Undo" to "واگرد",
-        "Redo" to "ازنو",
-        "Open PDF" to "باز کردن PDF",
-        "Add PDF" to "افزودن PDF",
-        // Library
-        "Search your library" to "جستجو در کتابخانه",
-        "No documents yet" to "هنوز سندی ندارید",
-        "Add a PDF from your device to start reading and annotating — everything stays on this device." to "یک PDF از دستگاه خود اضافه کنید تا خواندن و یادداشت‌برداری را آغاز کنید — همه‌چیز روی همین دستگاه می‌ماند.",
-        "No results" to "نتیجه‌ای یافت نشد",
-        "Try a different title, author or tag." to "عنوان، نویسنده یا برچسب دیگری را امتحان کنید.",
-        "No recent documents" to "سند اخیری وجود ندارد",
-        "Documents you open will appear here." to "اسنادی که باز می‌کنید اینجا نمایش داده می‌شوند.",
-        "No collections yet" to "هنوز مجموعه‌ای ندارید",
-        "Group related documents into collections." to "اسناد مرتبط را در مجموعه‌ها دسته‌بندی کنید.",
-        "New collection" to "مجموعه جدید",
-        "Collection name" to "نام مجموعه",
-        "Delete collection?" to "حذف مجموعه؟",
-        "Documents in this collection will stay in your library." to "اسناد این مجموعه در کتابخانه شما باقی می‌مانند.",
-        "No documents here" to "سندی اینجا نیست",
-        "Sort" to "مرتب‌سازی",
-        "Recently opened" to "تازه‌ترین بازشدن",
-        "Date added" to "تاریخ افزودن",
-        "Title" to "عنوان",
-        "File size" to "حجم فایل",
-        "Page count" to "تعداد صفحه",
-        "Newest first" to "جدیدترین اول",
-        "A–Z" to "الف–ی",
-        "Z–A" to "ی–الف",
-        "Smallest first" to "کوچک‌ترین اول",
-        "Largest first" to "بزرگ‌ترین اول",
-        "Recently deleted" to "اخیراً حذف‌شده‌ها",
-        "Empty trash" to "خالی کردن سطل",
-        "Restore" to "بازیابی",
-        "Delete forever" to "حذف برای همیشه",
-        "Delete forever?" to "حذف برای همیشه؟",
-        "This permanently removes the document and Pulp's notes and annotations for it. Reference PDF files on your device are never modified." to "این کار سند و یادداشت‌ها و حاشیه‌نویسی‌های پالپ را برای همیشه حذف می‌کند. فایل‌های PDF مرجع روی دستگاه شما هرگز تغییر نمی‌کنند.",
-        "Move to trash?" to "انتقال به سطل زباله؟",
-        "You can restore it later from Recently deleted. Reference files are never deleted." to "می‌توانید بعداً آن را از «اخیراً حذف‌شده‌ها» بازیابی کنید. فایل‌های مرجع هرگز حذف نمی‌شوند.",
-        "Add a PDF" to "افزودن PDF",
-        "Reference in place" to "ارجاع در محل",
-        "Read the original file through Android's document picker without copying it into Pulp." to "خواندن فایل اصلی از طریق انتخابگر سند اندروید، بدون کپی کردن آن در پالپ.",
-        "Import a managed copy" to "ورود نسخه مدیریت‌شده",
-        "Copy the PDF into Pulp's private library. The copy counts toward Pulp's storage." to "کپی PDF در کتابخانه خصوصی پالپ. این کپی در فضای ذخیره‌سازی پالپ حساب می‌شود.",
-        "Imported" to "وارد شد",
-        "Already in your library" to "از قبل در کتابخانه شماست",
-        "Import failed" to "ورود ناموفق بود",
-        "This PDF is password protected" to "این PDF با رمز عبور محافظت می‌شود",
-        "Password" to "رمز عبور",
-        "Enter password" to "رمز عبور را وارد کنید",
-        "The password is incorrect" to "رمز عبور نادرست است",
-        "Unlock" to "باز کردن قفل",
-        "Document details" to "جزئیات سند",
-        "Reference file" to "فایل مرجع",
-        "Managed copy" to "نسخه مدیریت‌شده",
-        "Stored as a link to the original file" to "به‌صورت پیوند به فایل اصلی ذخیره شده",
-        "Stored in Pulp's private library" to "در کتابخانه خصوصی پالپ ذخیره شده",
-        "Reading progress" to "پیشرفت مطالعه",
-        "Tags" to "برچسب‌ها",
-        "Add tag" to "افزودن برچسب",
-        "Collection" to "مجموعه",
-        "No collection" to "بدون مجموعه",
-        "Pages" to "صفحه‌ها",
-        "Size" to "حجم",
-        "Author" to "نویسنده",
-        "Opened" to "باز شده",
-        "Never" to "هرگز",
-        "Not opened yet" to "هنوز باز نشده",
-        "Added" to "افزوده شده",
-        "Move to collection" to "انتقال به مجموعه",
-        "Remove from favorites" to "حذف از محبوب‌ها",
-        "Add to favorites" to "افزودن به محبوب‌ها",
-        "Select" to "انتخاب",
-        "Selected" to "انتخاب‌شده",
-        "%1\$d selected" to "%1\$d مورد انتخاب شد",
-        "Document removed" to "سند حذف شد",
-        "Restored" to "بازیابی شد",
-        "Progress %1\$d%%" to "پیشرفت %1\$d%%",
-        "Unread" to "خوانده‌نشده",
-        "In progress" to "در حال مطالعه",
-        "Finished" to "پایان‌یافته",
-        "Open failed" to "باز کردن ناموفق بود",
-        // Reader
-        "Page %1\$d of %2\$d" to "صفحه %1\$d از %2\$d",
-        "Page %1\$d" to "صفحه %1\$d",
-        "Go to page" to "رفتن به صفحه",
-        "Previous page" to "صفحه قبل",
-        "Next page" to "صفحه بعد",
-        "Search in document" to "جستجو در سند",
-        "Search text" to "جستجوی متن",
-        "Searching…" to "در حال جستجو…",
-        "No matches found" to "تطابقی یافت نشد",
-        "%1\$d results" to "%1\$d نتیجه",
-        "OCR" to "OCR",
-        "Embedded" to "متن اصلی",
-        "Outline" to "فهرست مطالب",
-        "No outline in this document" to "این سند فهرست مطالب ندارد",
-        "Bookmarks" to "نشانک‌ها",
-        "Add bookmark" to "افزودن نشانک",
-        "Remove bookmark" to "حذف نشانک",
-        "Important pages" to "صفحه‌های مهم",
-        "Mark as important" to "علامت‌گذاری به‌عنوان مهم",
-        "Notes" to "یادداشت‌ها",
-        "Highlights" to "هایلایت‌ها",
-        "Flashcards" to "کارت‌های مرور",
-        "Study" to "مطالعه",
-        "Display options" to "تنظیمات نمایش",
-        "Reading mode" to "حالت مطالعه",
-        "Layout" to "چیدمان",
-        "Continuous" to "پیوسته",
-        "Single page" to "تک‌صفحه",
-        "Two-page spread" to "دو صفحه‌ای",
-        "Fit" to "اندازه",
-        "Width" to "عرض",
-        "Whole page" to "تمام صفحه",
-        "Theme" to "پوسته",
-        "Paper" to "کاغذی",
-        "Sepia" to "سپیا",
-        "Night" to "شب",
-        "Black" to "سیاه",
-        "Custom color" to "رنگ دلخواه",
-        "Keep screen on" to "روشن نگه‌داشتن صفحه",
-        "Lock orientation" to "قفل چرخش صفحه",
-        "Brightness" to "روشنایی",
-        "Auto" to "خودکار",
-        "Page transitions" to "جلوه جابه‌جایی صفحه",
-        "Instant" to "فوری",
-        "Smooth" to "نرم",
-        "Zoom" to "بزرگ‌نمایی",
-        "Zoom in" to "بزرگ‌تر",
-        "Zoom out" to "کوچک‌تر",
-        "Reset zoom" to "بازنشانی بزرگ‌نمایی",
-        "Rotate view" to "چرخش نما",
-        "Annotate" to "یادداشت‌برداری",
-        "Select objects" to "انتخاب اشیا",
-        "Select text" to "انتخاب متن",
-        "Present" to "ارائه",
-        "Pointer" to "اشاره‌گر",
-        "Pen" to "قلم",
-        "Eraser" to "پاک‌کن",
-        "Shape" to "شکل",
-        "Insert" to "درج",
-        "Reading" to "مطالعه",
-        "Drawing" to "طراحی",
-        "Selection" to "انتخاب",
-        "Presentation" to "ارائه",
-        "Laser pointer" to "اشاره‌گر لیزری",
-        "Laser pointer active — drag to point. It is never saved." to "اشاره‌گر لیزری فعال است — برای اشاره بکشید. هرگز ذخیره نمی‌شود.",
-        "Style" to "سبک",
-        "Color & size" to "رنگ و اندازه",
-        "Thickness" to "ضخامت",
-        "Opacity" to "شفافیت",
-        "Smoothing" to "نرم‌سازی",
-        "Pressure sensitivity" to "حساسیت به فشار",
-        "Hex color" to "رنگ هگز",
-        "Favorites" to "محبوب‌ها",
-        "Recent colors" to "رنگ‌های اخیر",
-        "Presets" to "پیش‌تنظیم‌ها",
-        "Saved" to "ذخیره شد",
-        "Saving…" to "در حال ذخیره…",
-        "Recovered" to "بازیابی شد",
-        "Storage error" to "خطای ذخیره‌سازی",
-        "Tap to retry saving" to "برای تلاش دوباره برای ذخیره ضربه بزنید",
-        "Recovered unsaved edits from a previous session" to "تغییرات ذخیره‌نشده از نشست قبلی بازیابی شد",
-        "%1\$d annotation(s) could not be loaded and were left untouched" to "%1\$d حاشیه‌نویسی بارگذاری نشد و دست‌نخورده باقی ماند",
-        "Delete annotation" to "حذف حاشیه‌نویسی",
-        "Duplicate" to "تکثیر",
-        "Paste" to "چسباندن",
-        "Lock" to "قفل",
-        "Unlock" to "باز کردن قفل",
-        "Bring forward" to "آوردن به جلو",
-        "Send backward" to "فرستادن به عقب",
-        "Group" to "گروه‌بندی",
-        "Ungroup" to "جداسازی گروه",
-        "Rotate 90°" to "چرخش ۹۰ درجه",
-        "Select all" to "انتخاب همه",
-        "Tap to select · drag to move · drag empty space to lasso" to "برای انتخاب ضربه بزنید · برای جابه‌جایی بکشید · برای کمند در فضای خالی بکشید",
-        "Tap or drag over text to select it" to "برای انتخاب متن، روی آن ضربه بزنید یا بکشید",
-        "Copy text" to "رونوشت متن",
-        "Highlight" to "هایلایت",
-        "Add note" to "افزودن یادداشت",
-        "Create flashcard" to "ساخت کارت مرور",
-        "Define" to "معنی واژه",
-        "Read aloud" to "بلندخوانی",
-        "Stop reading" to "توقف خواندن",
-        "No dictionary or text-action app is installed" to "هیچ برنامه فرهنگ لغت یا پردازش متن نصب نیست",
-        "Text copied" to "متن رونوشت شد",
-        "Note title" to "عنوان یادداشت",
-        "Note" to "یادداشت",
-        "Write a note…" to "یادداشت بنویسید…",
-        "Flashcard front" to "روی کارت",
-        "Flashcard back" to "پشت کارت",
-        "Save flashcard" to "ذخیره کارت",
-        "Flashcard created" to "کارت مرور ساخته شد",
-        "Highlight saved" to "هایلایت ذخیره شد",
-        "Sticky note text" to "متن یادداشت چسبان",
-        "Text box" to "کادر متن",
-        "Type text…" to "متن را بنویسید…",
-        "Stamp text" to "متن مهر",
-        "Stamp" to "مهر",
-        "Signature" to "امضا",
-        "Draw your signature" to "امضای خود را بکشید",
-        "Clear signature" to "پاک کردن امضا",
-        "Use signature" to "استفاده از امضا",
-        "Draw a signature first" to "ابتدا امضا بکشید",
-        "Choose image" to "انتخاب تصویر",
-        "Image added" to "تصویر افزوده شد",
-        "Image could not be read" to "تصویر خوانده نشد",
-        "Tap to add points · double-tap to finish" to "برای افزودن نقطه ضربه بزنید · برای پایان دوبار ضربه بزنید",
-        "Pentagon" to "پنج‌ضلعی",
-        "Ballpoint" to "خودکار",
-        "Fine pen" to "روان‌نویس",
-        "Pencil" to "مداد",
-        "Ink pen" to "قلم مرکب",
-        "Brush" to "قلم‌مو",
-        "Marker" to "ماژیک",
-        "Highlighter" to "هایلایتر",
-        "Spray" to "اسپری",
-        "Text highlight" to "هایلایت متن",
-        "Free highlight" to "هایلایت آزاد",
-        "Stroke eraser" to "پاک‌کن خط",
-        "Pixel eraser" to "پاک‌کن نقطه‌ای",
-        "Line" to "خط",
-        "Arrow" to "پیکان",
-        "Rectangle" to "مستطیل",
-        "Rounded rectangle" to "مستطیل گرد",
-        "Circle" to "دایره",
-        "Ellipse" to "بیضی",
-        "Triangle" to "مثلث",
-        "Polygon" to "چندضلعی",
-        "Freeform shape" to "شکل آزاد",
-        "Ruler" to "خط‌کش",
-        "Sticky note" to "یادداشت چسبان",
-        "Text box tool" to "ابزار کادر متن",
-        "Image" to "تصویر",
-        "Signature tool" to "ابزار امضا",
-        "Stamp tool" to "ابزار مهر",
-        "External link" to "پیوند بیرونی",
-        "Open this link outside Pulp?" to "این پیوند بیرون از پالپ باز شود؟",
-        "No app can open this link" to "هیچ برنامه‌ای نمی‌تواند این پیوند را باز کند",
-        "Export document" to "خروجی سند",
-        "Flattened PDF" to "PDF تخت‌شده",
-        "Original pages with annotations visibly merged into the page content. Text remains selectable." to "صفحه‌های اصلی با حاشیه‌نویسی‌های قابل‌مشاهده در محتوای صفحه. متن قابل انتخاب باقی می‌ماند.",
-        "Searchable OCR PDF" to "PDF قابل جستجوی OCR",
-        "Rasterized copy with an invisible OCR text layer." to "نسخه تصویری با لایه متن نامرئی OCR.",
-        "Plain text (.txt)" to "متن ساده (.txt)",
-        "All embedded text plus OCR text for scanned pages." to "همه متن‌های اصلی به‌همراه متن OCR صفحه‌های اسکن‌شده.",
-        "Images (.zip)" to "تصاویر (.zip)",
-        "Images embedded in the PDF, extracted as JPEG/PNG files." to "تصاویر داخل PDF، استخراج‌شده به‌صورت فایل‌های JPEG/PNG.",
-        "Pulp project package" to "بسته پروژه پالپ",
-        "Editable annotations, study data and settings, with optional source PDFs. Restore from Backup & Restore." to "حاشیه‌نویسی‌های قابل ویرایش، داده‌های مطالعه و تنظیمات، با PDFهای منبع اختیاری. از «پشتیبان‌گیری و بازیابی» بازگردانی کنید.",
-        "Export complete" to "خروجی کامل شد",
-        "Export failed" to "خروجی ناموفق بود",
-        "OCR has not been run on this document yet" to "هنوز OCR روی این سند اجرا نشده است",
-        "Exporting…" to "در حال خروجی گرفتن…",
-        "Render annotations into the PDF?" to "حاشیه‌نویسی‌ها در PDF ادغام شوند؟",
-        "The source file is never modified. Pulp writes a new copy to the location you choose." to "فایل اصلی هرگز تغییر نمی‌کند. پالپ نسخه جدیدی را در مکانی که انتخاب می‌کنید می‌نویسد.",
-        "Document is still loading" to "سند هنوز در حال بارگذاری است",
-        "This document could not be opened" to "این سند باز نشد",
-        "Close document" to "بستن سند",
-    )
+    override val libraryTitle = "کتابخانهٔ من"
+    override val librarySubtitleOne = "کتاب"
+    override val librarySubtitleMany = "کتاب"
+    override fun librarySubtitle(count: Int, reading: Int): String =
+        if (reading > 0) "${num(count)} کتاب · ${num(reading)} در حال خواندن" else "${num(count)} کتاب"
 
-    private val supplementaryPersian: Map<String, String> = mapOf(
-        "System" to "سیستم",
-        "Light" to "روشن",
-        "Dark" to "تیره",
-        "Persian uses a full right-to-left layout." to "فارسی از چیدمان کامل راست‌به‌چپ استفاده می‌کند.",
-        "Offline OCR" to "OCR آفلاین",
-        "From page" to "از صفحه",
-        "To page" to "تا صفحه",
-        "Paused" to "متوقف‌شده",
-        "Recognizing…" to "در حال تشخیص…",
-        "Resume" to "ادامه",
-        "Your daily study rhythm on this device" to "ریتم مطالعه روزانه شما روی همین دستگاه",
-        "Review complete" to "مرور کامل شد",
-        "You reviewed %1\$d cards" to "%1\$d کارت مرور کردید",
-        "%1\$d marked Again were re-queued for extra practice." to "%1\$d کارت «دوباره» برای تمرین بیشتر به صف برگشتند.",
-        "Every card answered cleanly. Keep the streak going!" to "همه کارت‌ها بی‌نقص پاسخ داده شدند. زنجیره را ادامه دهید!",
-        "Practice again" to "تمرین دوباره",
-        "Back to cards" to "بازگشت به کارت‌ها",
-        "Last 14 days" to "۱۴ روز اخیر",
-        "min" to "دقیقه",
-        "Open in document" to "باز کردن در سند",
-        "Supported: PDF, TXT, Markdown, HTML, EPUB, DOCX, images and CBZ comics. Text and documents are converted into a private managed PDF copy; original files are never modified." to "پشتیبانی‌شده: PDF، TXT، Markdown، HTML، EPUB، DOCX، تصویر و کمیک CBZ. متن و اسناد به نسخه PDF مدیریت‌شده و خصوصی تبدیل می‌شوند؛ فایل‌های اصلی هرگز تغییر نمی‌کنند.",
-        "Copy a PDF into Pulp's private library, or convert TXT, Markdown, HTML, EPUB, DOCX, images and CBZ comics into a managed PDF." to "یک PDF را در کتابخانه خصوصی پالپ کپی کنید یا TXT، Markdown، HTML، EPUB، DOCX، تصویر و کمیک CBZ را به PDF مدیریت‌شده تبدیل کنید.",
-        "Add PDFs, text, Markdown, HTML, EPUB, DOCX, images or CBZ comics from your device — everything stays on this device." to "PDF، متن، Markdown، HTML، EPUB، DOCX، تصویر یا کمیک CBZ را از دستگاه خود اضافه کنید — همه‌چیز روی همین دستگاه می‌ماند.",
-        "Share flashcards CSV" to "هم‌رسانی کارت‌ها به‌صورت CSV",
-        "Page filter" to "فیلتر صفحه",
-        "Normal" to "عادی",
-        "Night soft" to "شب ملایم",
-        "Invert" to "معکوس",
-        "Grayscale" to "سیاه‌وسفید",
-        "Sepia pages" to "صفحه‌های سپیا",
-        "All documents" to "همه اسناد",
-        "No notes for this document" to "برای این سند یادداشتی نیست",
-        "Add a note for this document or switch back to All documents." to "برای این سند یادداشت اضافه کنید یا به «همه اسناد» برگردید.",
-        "No flashcards for this document" to "برای این سند کارت مروری نیست",
-        "Create a flashcard for this document or switch back to All documents." to "برای این سند کارت مرور بسازید یا به «همه اسناد» برگردید.",
-        "No snippets for this document" to "برای این سند بریده‌ای نیست",
-        "Select text in this document and tap Save snippet, or switch back to All documents." to "در این سند متن را انتخاب و «ذخیره بریده» را بزنید یا به «همه اسناد» برگردید.",
-        "No highlights for this document" to "برای این سند هایلایتی نیست",
-        "Highlight text in this document or switch back to All documents." to "در این سند متن را هایلایت کنید یا به «همه اسناد» برگردید.",
-        "All cards" to "همه کارت‌ها",
-        "Due now" to "سررسید اکنون",
-        "No cards are due right now. Switch to All cards to practice ahead." to "اکنون کارتی سررسید نشده است. برای تمرین جلوتر به «همه کارت‌ها» بروید.",
-        "Pause" to "توقف موقت",
-        "Recognize text" to "تشخیص متن",
-        "No pages recognized yet. Choose a language and page range, then tap Recognize text." to "هنوز صفحه‌ای تشخیص داده نشده است. زبان و محدوده صفحه‌ها را انتخاب کنید و روی «تشخیص متن» بزنید.",
-        "OCR & searchable PDF" to "OCR و PDF قابل جستجو",
-        "OCR text is included in search results" to "متن OCR در نتایج جستجو لحاظ می‌شود",
-        "No fillable form fields" to "فیلد فرم قابل پرکردنی وجود ندارد",
-        "This PDF does not contain AcroForm text fields, checkboxes, radio buttons or choice lists." to "این PDF شامل فیلدهای متنی، چک‌باکس، دکمه رادیویی یا فهرست انتخابی AcroForm نیست.",
-        "Fill the form fields below, then save a new copy. Pulp never modifies the source PDF." to "فیلدهای زیر را پر کنید و سپس نسخه جدید را ذخیره کنید. پالپ هرگز فایل اصلی را تغییر نمی‌دهد.",
-        "Save filled copy" to "ذخیره نسخه پرشده",
-        "Save flattened copy" to "ذخیره نسخه تخت‌شده",
-        "Flattened copy" to "نسخه تخت‌شده",
-        "Forms saved" to "فرم ذخیره شد",
-        "Checked" to "علامت‌خورده",
-        "Not checked" to "علامت‌نخورده",
-        "Required" to "الزامی",
-        "Read-only" to "فقط‌خواندنی",
-        "Signed (cryptographic signature field)" to "امضاشده (فیلد امضای رمزنگاری‌شده)",
-        "Unsigned signature field — not editable as text" to "فیلد امضای بدون امضا — به‌صورت متن قابل ویرایش نیست",
-        "Unsupported field type" to "نوع فیلد پشتیبانی‌نشده",
-        "This document contains digital signature fields. Saving a filled copy creates a new file and does not preserve the cryptographic validity of existing signatures." to "این سند دارای فیلدهای امضای دیجیتال است. ذخیره نسخه پرشده فایل جدیدی می‌سازد و اعتبار رمزنگاری امضاهای موجود را حفظ نمی‌کند.",
-        "Redaction" to "حذف اطلاعات (رداکشن)",
-        "Page number" to "شماره صفحه",
-        "Wrong passphrase or damaged backup" to "گذرواژه نادرست است یا پشتیبان آسیب دیده",
-        "Encrypted backup" to "پشتیبان رمزنگاری‌شده",
-        "Enter the passphrase for this backup" to "گذرواژه این پشتیبان را وارد کنید",
-        "Show answer" to "نمایش پاسخ",
-        "Again" to "دوباره",
-        "Hard" to "سخت",
-        "Good" to "خوب",
-        "Easy" to "آسان",
-        "Overview" to "نمای کلی",
-        "All caught up" to "همه مرورها انجام شده",
-        "%1\$d flashcards are due for review" to "%1\$d کارت مرور آماده مرور است",
-        "Review now" to "مرور کنید",
-        "Practice" to "تمرین",
-        "Due" to "سررسید",
-        "No cards due" to "کارتی برای مرور نیست",
-        "%1\$d due" to "%1\$d مورد سررسید",
-        "Your study workspace is empty" to "فضای مطالعه شما خالی است",
-        "Open a document, add notes, highlights and flashcards, and they will appear here." to "یک سند باز کنید و یادداشت، هایلایت و کارت مرور بسازید تا اینجا نمایش داده شوند.",
-        "Write notes from the reader, from selected text, or right here." to "یادداشت‌ها را از خواننده، از متن انتخاب‌شده یا همین‌جا بنویسید.",
-        "Turn key facts into flashcards and review them at a calm, spaced pace." to "نکته‌های کلیدی را به کارت مرور تبدیل کنید و با فاصله‌های منظم مرور کنید.",
-        "Total study time" to "مجموع زمان مطالعه",
-        "No study sessions yet" to "هنوز جلسه مطالعه‌ای ثبت نشده",
-        "Reading sessions are tracked locally while you study. Nothing leaves this device." to "جلسه‌های مطالعه به‌صورت محلی پیگیری می‌شوند. هیچ داده‌ای از دستگاه خارج نمی‌شود.",
-        "Edit note" to "ویرایش یادداشت",
-        "Chapter" to "فصل",
-        "General" to "عمومی",
-        "Create a backup" to "ساخت پشتیبان",
-        "Restore from a backup" to "بازیابی از پشتیبان",
-        "Encrypted package · decrypted for this preview" to "بسته رمزنگاری‌شده · برای پیش‌نمایش رمزگشایی شد",
-        "Backup verification failed" to "اعتبارسنجی پشتیبان ناموفق بود",
-        "Full restore (replace existing data)" to "بازیابی کامل (جایگزینی داده‌های موجود)",
-        "Restore preview" to "پیش‌نمایش بازیابی",
-        "Storage usage" to "مصرف فضای ذخیره‌سازی",
-        "Pulp app data" to "داده‌های برنامه پالپ",
-        "Restore complete" to "بازیابی کامل شد",
-        "Backup history" to "تاریخچه پشتیبان",
-        "Choose backup file" to "انتخاب فایل پشتیبان",
-        "Create snapshot now" to "ساخت فوری نسخه بازیابی",
-        "No snapshots yet" to "هنوز نسخه بازیابی وجود ندارد",
-        "Not selected" to "انتخاب نشده",
-        "Choose" to "انتخاب",
-        "Retention" to "نگهداری",
-        "snapshots" to "نسخه",
-        "Create backup file" to "ساخت فایل پشتیبان",
-        "Passphrase (optional)" to "گذرواژه (اختیاری)",
-        "Note (optional)" to "یادداشت (اختیاری)",
-        "Include managed PDF copies" to "شامل نسخه‌های مدیریت‌شده PDF",
-        "Automatic recovery snapshots" to "نسخه‌های بازیابی خودکار",
-        "Encrypt scheduled backups" to "رمزنگاری پشتیبان‌های زمان‌بندی‌شده",
-        "Backup folder" to "پوشه پشتیبان",
-        "Appearance" to "ظاهر",
-        "Reading defaults" to "پیش‌فرض‌های مطالعه",
-        "Privacy" to "حریم خصوصی",
-        "Page Studio" to "استودیوی صفحه‌ها",
-        "Forms" to "فرم‌ها",
-        "Compress & extract" to "فشرده‌سازی و استخراج",
-        "Metadata & security" to "فراداده و امنیت",
-        "Study dashboard" to "داشبورد مطالعه",
-        "Everything runs offline on this device" to "همه‌چیز به‌صورت آفلاین روی این دستگاه اجرا می‌شود",
-        "Choose a document" to "یک سند انتخاب کنید",
-        "Add a PDF from the Library first." to "ابتدا یک PDF از کتابخانه اضافه کنید.",
-        "No images selected" to "تصویری انتخاب نشده",
-        "Choose images" to "انتخاب تصاویر",
-        "Create PDF" to "ساخت PDF",
-        "Add images" to "افزودن تصاویر",
-        "Document metadata" to "فراداده سند",
-        "Encrypt exported copy (AES-256)" to "رمزنگاری نسخه خروجی (AES-256)",
-        "User password" to "گذرواژه کاربر",
-        "Owner password" to "گذرواژه مالک",
-        "Allow printing" to "اجازه چاپ",
-        "Allow copying text" to "اجازه رونوشت متن",
-        "Allow annotations" to "اجازه حاشیه‌نویسی",
-        "Allow modification" to "اجازه ویرایش",
-        "Export encrypted copy" to "خروجی نسخه رمزنگاری‌شده",
-        "Export updated metadata" to "خروجی فراداده به‌روزشده",
-        "Extract content" to "استخراج محتوا",
-        "Rasterized compression" to "فشرده‌سازی تصویری",
-        "Resolution" to "تفکیک‌پذیری",
-        "JPEG quality" to "کیفیت JPEG",
-        "Include Pulp annotations" to "شامل حاشیه‌نویسی‌های پالپ",
-        "Create compressed copy" to "ساخت نسخه فشرده",
-        "Extracting text…" to "در حال استخراج متن…",
-        "Extracting images…" to "در حال استخراج تصاویر…",
-        "Compressing PDF…" to "در حال فشرده‌سازی PDF…",
-        "Export encrypted copy?" to "نسخه رمزنگاری‌شده خروجی گرفته شود؟",
-        "Continue" to "ادامه",
-        "Insert PDF" to "درج PDF",
-        "Insert" to "درج",
-        "Width" to "عرض",
-        "Height" to "ارتفاع",
-        "Move left" to "انتقال به چپ",
-        "Move right" to "انتقال به راست",
-        "Export selected pages" to "خروجی صفحه‌های انتخاب‌شده",
-        "Page numbers" to "شماره صفحه‌ها",
-        "Header" to "سرصفحه",
-        "Footer" to "پاصفحه",
-        "Watermark" to "واترمارک",
-        "Blank page" to "صفحه خالی",
-        "Duplicate" to "تکثیر",
-        "Tap pages to select · changes are saved to a new copy on export" to "برای انتخاب روی صفحه‌ها بزنید · تغییرات هنگام خروجی در نسخه جدید ذخیره می‌شود",
-        "Export saves selected pages · other actions apply to selection" to "خروجی صفحه‌های انتخاب‌شده را ذخیره می‌کند · سایر کارها روی انتخاب اعمال می‌شوند",
-        "Tokens: {page} {pages} {title} {date}" to "نشانه‌ها: {page} {pages} {title} {date}",
-        "Inserted after the selected page, or at the end." to "پس از صفحه انتخاب‌شده یا در انتها درج می‌شود.",
-        "Trim margins on selected pages (percent)" to "بریدن حاشیه‌ها در صفحه‌های انتخاب‌شده (درصد)",
-        "Left" to "چپ",
-        "Top" to "بالا",
-        "Right" to "راست",
-        "Bottom" to "پایین",
-        "Clear crop" to "حذف برش",
-        "Add bookmark" to "افزودن نشانک",
-        "Search in document" to "جستجو در سند",
-        "Add note" to "افزودن یادداشت",
-        "Edit selection" to "ویرایش انتخاب",
-        "Enter a color as #RRGGBB" to "رنگ را به شکل #RRGGBB وارد کنید",
-        "Font size" to "اندازه قلم",
-        "Changes apply to the selected objects" to "تغییرات روی اشیای انتخاب‌شده اعمال می‌شود",
-        "Tap or drag over text to highlight it" to "برای هایلایت، روی متن بزنید یا بکشید",
-        "Tap to add points · double-tap to finish" to "برای افزودن نقطه بزنید · برای پایان دوبار بزنید",
-        "Blocked unsupported link" to "پیوند پشتیبانی‌نشده مسدود شد",
-        "Duplicated" to "تکثیر شد",
-        "Moved to collection" to "به مجموعه منتقل شد",
-        "Deleted permanently" to "برای همیشه حذف شد",
-        "Trash emptied" to "سطل خالی شد",
-        "Trash is empty" to "سطل خالی است",
-        "Recovery snapshot created" to "نسخه بازیابی ساخته شد",
-        "Backup created and verified" to "پشتیبان ساخته و اعتبارسنجی شد",
-        "No backups yet" to "هنوز پشتیبانی ساخته نشده",
-        "No notes yet" to "هنوز یادداشتی ندارید",
-        "No highlights yet" to "هنوز هایلایتی ندارید",
-        "No flashcards yet" to "هنوز کارت مروری ندارید",
-        "No bookmarks yet" to "هنوز نشانکی ندارید",
-        "Note saved" to "یادداشت ذخیره شد",
-        "Dismiss" to "بستن",
-        "%1\$d pages" to "%1\$d صفحه",
-        "%1\$d documents" to "%1\$d سند",
-        "%1\$d images selected" to "%1\$d تصویر انتخاب شد",
-        "%1\$d recognized pages" to "%1\$d صفحه شناسایی شد",
-        "Language" to "زبان",
-        "Backup & Restore" to "پشتیبان‌گیری و بازیابی",
-        "Documents" to "اسناد",
-        "Document" to "سند",
-        "Annotations" to "حاشیه‌نویسی‌ها",
-        "History" to "تاریخچه",
-        "Display" to "نمایش",
-        "Text" to "متن",
-        "Crop" to "برش",
-        "Images" to "تصاویر",
-        "Export PDF" to "خروجی PDF",
-        "Daily" to "روزانه",
-        "Weekly" to "هفتگی",
-        "Off" to "خاموش",
-        "Verified" to "تأییدشده",
-        "Last backup" to "آخرین پشتیبان",
-        "Keywords" to "کلیدواژه‌ها",
-        "Subject" to "موضوع",
-        "Saved signature" to "امضای ذخیره‌شده",
-        "Reading speed" to "سرعت خواندن",
-        "Study time" to "زمان مطالعه",
-        "Images to PDF" to "تبدیل تصاویر به PDF",
-        "No tags yet" to "هنوز برچسبی ندارید",
-        "Apply irreversible redaction" to "اعمال پاک‌سازی برگشت‌ناپذیر",
-        "Apply irreversible redaction?" to "پاک‌سازی برگشت‌ناپذیر اعمال شود؟",
-        "Delete selected pages?" to "صفحه‌های انتخاب‌شده حذف شوند؟",
-        "Page editor & forms" to "ویرایشگر صفحه و فرم‌ها",
-        "Keep screen on while reading" to "روشن ماندن صفحه هنگام مطالعه",
-        "Tap margins to turn pages" to "با زدن حاشیه‌ها صفحه را ورق بزنید",
-        "Draw with stylus only" to "طراحی فقط با قلم",
-        "Palm rejection" to "نادیده‌گرفتن کف دست",
-        "All tools" to "همه ابزارها",
-        "Choose a tool" to "یک ابزار انتخاب کنید",
-        "Size presets" to "اندازه‌های آماده",
-        "Note preview" to "پیش‌نمایش یادداشت",
-        "Locked objects will not be changed" to "اشیای قفل‌شده تغییر نمی‌کنند",
-        "Selected objects are locked" to "اشیای انتخاب‌شده قفل هستند",
-        "Drag to move · tap empty space to deselect" to "برای جابه‌جایی بکشید · برای لغو انتخاب روی فضای خالی بزنید",
-        "Tap an object or drag around objects to select" to "برای انتخاب روی یک شیء بزنید یا دور اشیا بکشید",
-        "Internal recovery snapshots" to "نسخه‌های بازیابی داخلی",
-        "Replace & restore" to "جایگزینی و بازیابی",
-        "Merge with existing data. Matching IDs are updated; other items stay." to "با داده‌های موجود ادغام می‌شود. شناسه‌های یکسان به‌روزرسانی و بقیه موارد حفظ می‌شوند.",
-        "Existing data in the selected categories will be permanently replaced." to "داده‌های موجود در دسته‌های انتخاب‌شده برای همیشه جایگزین می‌شوند.",
-        "Include managed PDF files from backup" to "شامل فایل‌های PDF مدیریت‌شده از پشتیبان",
-        "Password protected" to "محافظت‌شده با گذرواژه",
-        "Pulp is free, open source (Apache-2.0), ad-free, account-free and fully offline. There are no analytics, trackers, telemetry or cloud services. Documents are processed only on this device." to "پالپ رایگان، متن‌باز (Apache-2.0)، بدون تبلیغات، بدون حساب کاربری و کاملاً آفلاین است. هیچ تحلیلگر، ردیاب، تله‌متری یا سرویس ابری ندارد و اسناد فقط روی همین دستگاه پردازش می‌شوند.",
-        "Pulp never uploads your documents or data. Android cloud backup is disabled. Every snapshot and backup package stays wherever you save it." to "پالپ هرگز اسناد یا داده‌های شما را بارگذاری نمی‌کند. پشتیبان ابری اندروید غیرفعال است و همه نسخه‌ها و بسته‌های پشتیبان همان‌جا که ذخیره کنید می‌مانند.",
-        "Local snapshots and backup packages never leave your device unless you save them elsewhere yourself. Android cloud backup is disabled." to "نسخه‌های محلی و بسته‌های پشتیبان تا زمانی که خودتان جای دیگری ذخیره نکنید از دستگاه خارج نمی‌شوند. پشتیبان ابری اندروید غیرفعال است.",
-        "A .pulpbackup package contains a manifest, editable annotations, study data, collections and settings. It is verified before it is written. Optionally include managed PDF copies; reference PDFs are never copied." to "بسته ‎.pulpbackup‎ شامل فهرست، حاشیه‌نویسی‌های قابل ویرایش، داده‌های مطالعه، مجموعه‌ها و تنظیمات است و پیش از نوشتن اعتبارسنجی می‌شود. می‌توانید نسخه‌های PDF مدیریت‌شده را هم بگنجانید؛ فایل‌های PDF مرجع هرگز کپی نمی‌شوند.",
-        "Choose a .pulpbackup package or an internal recovery snapshot. Pulp verifies every checksum and shows a preview before anything is restored." to "یک بسته ‎.pulpbackup‎ یا نسخه بازیابی داخلی انتخاب کنید. پالپ پیش از بازیابی همه چک‌سام‌ها را بررسی و پیش‌نمایش را نشان می‌دهد.",
-        "Choose photos or scanned images from your device. Each image becomes one PDF page, fitted to A4 while keeping its aspect ratio." to "از دستگاه خود عکس یا تصویر اسکن‌شده انتخاب کنید. هر تصویر با حفظ نسبت ابعاد در اندازه A4 به یک صفحه PDF تبدیل می‌شود.",
-        "Changes are written to a new PDF copy. The original source document is never modified." to "تغییرات در یک نسخه جدید PDF نوشته می‌شوند و سند اصلی هرگز تغییر نمی‌کند.",
-        "Drag over the page to mark areas to redact. %1\$d area(s) marked." to "برای مشخص‌کردن نواحی پاک‌سازی روی صفحه بکشید. %1\$d ناحیه علامت‌گذاری شد.",
-        "Encrypting creates a new password-protected PDF. Pulp does not store these passwords. Losing them means losing access to the exported copy." to "رمزنگاری یک PDF جدید محافظت‌شده می‌سازد. پالپ گذرواژه‌ها را ذخیره نمی‌کند و فراموش‌کردن آن‌ها یعنی از دست دادن دسترسی به نسخه خروجی.",
-        "Extract embedded text (including OCR text where available) or save images embedded in the PDF." to "متن جاسازی‌شده (و در صورت وجود متن OCR) را استخراج کنید یا تصاویر داخل PDF را ذخیره کنید.",
-        "Irreversible rasterized redaction: the exported copy is rebuilt as images and all original text, links, forms and vector objects are removed on every page. Blacked-out content cannot be recovered." to "پاک‌سازی برگشت‌ناپذیر: نسخه خروجی به تصویر تبدیل می‌شود و همه متن، پیوندها، فرم‌ها و اشیای برداری اصلی در تمام صفحه‌ها حذف می‌شوند. محتوای سیاه‌شده قابل بازیابی نیست.",
-        "Pulp can keep rolling internal recovery snapshots and optionally copy an unencrypted backup to a folder you choose. Scheduled external copies are skipped while automatic encryption is enabled because passphrases are never stored." to "پالپ می‌تواند نسخه‌های بازیابی داخلی نگه دارد و در صورت تمایل پشتیبان رمزنگاری‌نشده را در پوشه انتخابی شما کپی کند. تا وقتی پشتیبان خودکار فعال است، نسخه‌های زمان‌بندی‌شده خارجی اجرا نمی‌شوند زیرا گذرواژه‌ها ذخیره نمی‌شوند.",
-        "Pulp will create a new image-only PDF with the marked areas permanently burned in. Every page is rasterized, so text selection, links, forms and existing annotations are flattened or removed in the exported copy. The original file is not modified." to "پالپ یک PDF تصویری جدید می‌سازد که نواحی علامت‌خورده برای همیشه در آن سوخته‌اند. همه صفحه‌ها تصویری می‌شوند، بنابراین انتخاب متن، پیوندها، فرم‌ها و حاشیه‌نویسی‌ها در نسخه خروجی حذف یا یکی می‌شوند. فایل اصلی تغییر نمی‌کند.",
-        "Rebuilds every page as a JPEG at the chosen DPI and quality. This can greatly reduce size for scans and image-heavy PDFs, but the exported copy loses selectable text, links and forms." to "همه صفحه‌ها با DPI و کیفیت انتخابی به JPEG تبدیل می‌شوند. این کار حجم اسکن‌ها و PDFهای پرتصویر را کم می‌کند، اما نسخه خروجی متن قابل انتخاب، پیوندها و فرم‌ها را از دست می‌دهد.",
-        "Recognize scanned pages fully offline with Tesseract 5. Recognized text is saved with the document, is searchable in the reader, and can be exported as an invisible text layer over the page images." to "صفحه‌های اسکن‌شده را کاملاً آفلاین با Tesseract 5 شناسایی کنید. متن شناسایی‌شده همراه سند ذخیره می‌شود، در خواننده قابل جستجوست و می‌تواند به‌عنوان لایه متنی نامرئی روی تصاویر صفحه خروجی گرفته شود.",
-        "Redact & export" to "پاک‌سازی و خروجی",
-        "Reference PDFs are links to files on this device. After restoring on another device, re-import those PDFs from your storage." to "PDFهای مرجع پیوندی به فایل‌های همین دستگاه هستند. پس از بازیابی روی دستگاه دیگر، آن‌ها را از حافظه خود دوباره وارد کنید.",
-        "Select text in the document, then tap Read aloud. Speech uses the device's offline text-to-speech engine when available." to "متن سند را انتخاب کنید و سپس «بلندخوانی» را بزنید. در صورت وجود، از موتور تبدیل متن به گفتار آفلاین دستگاه استفاده می‌شود.",
-        "Study data (notes, flashcards, bookmarks, sessions, OCR)" to "داده‌های مطالعه (یادداشت‌ها، کارت‌های مرور، نشانک‌ها، نشست‌ها، OCR)",
-        "Stylus & drawing" to "قلم و طراحی",
-        "The exported PDF will require the user password to open. Pulp cannot recover forgotten passwords. The original file is unchanged." to "برای باز کردن PDF خروجی گذرواژه کاربر لازم است. پالپ نمی‌تواند گذرواژه فراموش‌شده را بازیابی کند. فایل اصلی تغییر نمی‌کند.",
-        "The pages are removed from the edited copy only. The original PDF is never modified." to "صفحه‌ها فقط از نسخه ویرایش‌شده حذف می‌شوند. PDF اصلی هرگز تغییر نمی‌کند.",
-        "Use at least 8 characters to encrypt with AES-256-GCM (PBKDF2-HMAC-SHA256)." to "برای رمزنگاری با AES-256-GCM (PBKDF2-HMAC-SHA256) دست‌کم ۸ نویسه وارد کنید.",
-        "included" to "شامل",
-        "not included" to "بدون شامل",
-        "source" to "منبع",
-        "Pens" to "قلم‌ها",
-        "Highlighters" to "هایلایترها",
-        "Erasers" to "پاک‌کن‌ها",
-        "Shapes" to "شکل‌ها",
-        "Study dashboard" to "داشبورد مطالعه",
-        "Notes, highlights, important pages, flashcards and reading progress in one calm workspace." to "یادداشت‌ها، هایلایت‌ها، صفحه‌های مهم، کارت‌های مرور و پیشرفت مطالعه در یک فضای آرام.",
-        "Page Studio" to "استودیوی صفحه",
-        "Organize pages: reorder, rotate, duplicate, delete, crop, insert blank pages, PDFs or images, add page numbers and watermarks." to "مرتب‌سازی صفحه‌ها: جابه‌جایی، چرخش، تکثیر، حذف، برش، درج صفحه خالی، PDF یا تصویر و افزودن شماره صفحه و واترمارک.",
-        "OCR & searchable PDF" to "OCR و PDF قابل جستجو",
-        "Recognize scanned pages offline in Persian, English, Arabic, Japanese and Korean. Export a searchable PDF copy." to "صفحه‌های اسکن‌شده را آفلاین به فارسی، انگلیسی، عربی، ژاپنی و کره‌ای شناسایی کنید و نسخه PDF قابل جستجو خروجی بگیرید.",
-        "Forms" to "فرم‌ها",
-        "Inspect and fill AcroForm text fields, checkboxes, radio buttons and choice lists. Save filled or flattened copies." to "فیلدهای متنی، چک‌باکس‌ها، دکمه‌های رادیویی و فهرست‌های AcroForm را بررسی و پر کنید و نسخه پرشده یا تخت‌شده ذخیره کنید.",
-        "Redaction" to "پاک‌سازی اطلاعات",
-        "Mark areas and export a genuinely redacted, image-only PDF whose original text and vectors are removed." to "نواحی را علامت بزنید و یک PDF واقعاً پاک‌سازی‌شده و تصویری خروجی بگیرید که متن و اشیای برداری اصلی آن حذف شده‌اند.",
-        "Compress & extract" to "فشرده‌سازی و استخراج",
-        "Extract text, extract embedded images as a ZIP, or create a rasterized compressed copy." to "متن را استخراج کنید، تصاویر جاسازی‌شده را به‌صورت ZIP بگیرید یا نسخه فشرده تصویری بسازید.",
-        "Metadata & security" to "فراداده و امنیت",
-        "Edit document metadata and export encrypted AES-256 copies with configurable permissions." to "فراداده سند را ویرایش کنید و نسخه‌های رمزنگاری‌شده AES-256 با دسترسی‌های قابل تنظیم خروجی بگیرید.",
-        "Turn images from your device into a clean PDF, entirely offline." to "تصاویر دستگاه خود را کاملاً آفلاین به یک PDF تمیز تبدیل کنید.",
-        "Internal recovery snapshots, verified .pulpbackup packages, optional AES-256-GCM encryption and selective restore." to "نسخه‌های بازیابی داخلی، بسته‌های تأییدشده ‎.pulpbackup‎، رمزنگاری اختیاری AES-256-GCM و بازیابی انتخابی.",
-        "Recovered unsaved edits from a previous session" to "تغییرات ذخیره‌نشده از نشست قبلی بازیابی شد",
-        "Highlight saved" to "هایلایت ذخیره شد",
-        "Copied" to "رونوشت شد",
-        "Text copied" to "متن رونوشت شد",
-        "No selectable text bounds" to "محدوده متن قابل انتخابی پیدا نشد",
-        "Flashcard created" to "کارت مرور ساخته شد",
-        "Image added" to "تصویر افزوده شد",
-        "Image could not be read" to "تصویر خوانده نشد",
-        "No app can open this link" to "برنامه‌ای برای باز کردن این پیوند وجود ندارد",
-        "No dictionary or text-action app is installed" to "برنامه فرهنگ لغت یا پردازش متن نصب نیست",
-        "Text-to-speech is not available on this device" to "تبدیل متن به گفتار روی این دستگاه در دسترس نیست",
-        "Could not save annotations. Tap the indicator to retry." to "حاشیه‌نویسی‌ها ذخیره نشدند. برای تلاش دوباره روی نشانگر بزنید.",
-        "A damaged crash-recovery draft was set aside; saved annotations were kept." to "پیش‌نویس آسیب‌دیده بازیابی کنار گذاشته شد و حاشیه‌نویسی‌های ذخیره‌شده حفظ شدند.",
-        "The crash-recovery draft could not be read and was kept for the next open." to "پیش‌نویس بازیابی خوانده نشد و برای بازکردن بعدی نگه داشته شد.",
-        "Restore complete" to "بازیابی کامل شد",
-        "Export failed" to "خروجی‌گیری ناموفق بود",
-        "Language data could not be prepared" to "داده‌های زبان آماده نشد",
-        "Document not found" to "سند پیدا نشد",
-        "General" to "عمومی",
-        "Encrypted backup" to "پشتیبان رمزنگاری‌شده",
-        "Wrong passphrase or damaged backup" to "گذرواژه نادرست یا پشتیبان آسیب‌دیده",
-        "Enter the passphrase for this backup" to "گذرواژه این پشتیبان را وارد کنید",
-        "Empty trash" to "خالی کردن سطل",
-        "Color" to "رنگ",
-        "Art brushes" to "قلم‌موهای هنری",
-        "Calligraphy pen" to "قلم خوش‌نویسی",
-        "Soft brush" to "قلم‌مو نرم",
-        "Chisel marker" to "ماژیک تیغه‌ای",
-        "Charcoal" to "زغال",
-        "Pastel highlighter" to "هایلایتر پاستلی",
-        "Pen palette" to "پالت قلم",
-        "Highlighter palette" to "پالت هایلایتر",
-        "Auto color" to "رنگ خودکار",
-        "RGB mixer" to "ترکیب‌گر RGB",
-        "Hide RGB mixer" to "پنهان کردن ترکیب‌گر RGB",
-        "Red" to "سرخ",
-        "Green" to "سبز",
-        "Blue" to "آبی",
-        "Save snippet" to "ذخیره بریده",
-        "Snippet saved" to "بریده ذخیره شد",
-        "Nothing to save" to "چیزی برای ذخیره نیست",
-        "Snippets" to "بریده‌ها",
-        "No snippets yet" to "هنوز بریده‌ای ندارید",
-        "Select text in a document and tap Save snippet to keep key passages for review." to "برای نگه‌داشتن بخش‌های کلیدی، در سند متن را انتخاب کنید و «ذخیره بریده» را بزنید.",
-        "Select text or use a highlighter while reading, and highlights will appear here." to "هنگام مطالعه متن را انتخاب کنید یا از هایلایتر استفاده کنید تا هایلایت‌ها اینجا نمایش داده شوند.",
-        "Search notes, flashcards, snippets and highlights" to "جستجو در یادداشت‌ها، کارت‌ها، بریده‌ها و هایلایت‌ها",
-        "Try a different search." to "جستجوی دیگری را امتحان کنید.",
-        "Today" to "امروز",
-        "Streak" to "زنجیره مطالعه",
-        "%1\$d days" to "%1\$d روز",
-        "Today: %1\$s · Streak: %2\$d days" to "امروز: %1\$s · زنجیره: %2\$d روز",
-        "%1\$d active days" to "%1\$d روز فعال",
-        "Add document" to "افزودن سند",
-        "Add a document" to "افزودن سند",
-        "Reference PDF in place" to "ارجاع درجای PDF",
-        "Read an original PDF through Android's document picker without copying it into Pulp." to "یک PDF اصلی را از طریق انتخاب‌گر سند اندروید بدون کپی‌کردن در پالپ بخوانید.",
-        "Copy a PDF into Pulp's private library, or convert TXT, Markdown, images and CBZ comics into a managed PDF." to "یک PDF را در کتابخانه خصوصی پالپ کپی کنید یا TXT، Markdown، تصویر و کمیک CBZ را به PDF مدیریت‌شده تبدیل کنید.",
-        "Supported: PDF, TXT, Markdown, images and CBZ comics. Text and images are converted into a private managed PDF copy; original files are never modified." to "پشتیبانی‌شده: PDF، TXT، Markdown، تصویر و کمیک CBZ. متن و تصویر به نسخه PDF مدیریت‌شده و خصوصی تبدیل می‌شوند؛ فایل‌های اصلی هرگز تغییر نمی‌کنند.",
-        "Add PDFs, text, Markdown, images or CBZ comics from your device — everything stays on this device." to "PDF، متن، Markdown، تصویر یا کمیک CBZ را از دستگاه خود اضافه کنید — همه‌چیز روی همین دستگاه می‌ماند.",
-        "Try a different filter, title, author or tag." to "فیلتر، عنوان، نویسنده یا برچسب دیگری را امتحان کنید.",
-        "Clear filters" to "پاک کردن فیلترها",
-        "Ink black" to "مشکی مرکب",
-        "Slate" to "خاکستری سنگ‌لوح",
-        "Midnight navy" to "سرمه‌ای نیمه‌شب",
-        "Royal blue" to "آبی سلطنتی",
-        "Sky blue" to "آبی آسمانی",
-        "Teal" to "سبزآبی",
-        "Emerald" to "زمردی",
-        "Forest green" to "سبز جنگلی",
-        "Olive" to "زیتونی",
-        "Lime" to "لیمویی",
-        "Amber" to "کهربایی",
-        "Pumpkin" to "نارنجی کدو",
-        "Tangerine" to "نارنگی",
-        "Coral red" to "قرمز مرجانی",
-        "Crimson" to "زرشکی",
-        "Rose" to "صورتی رز",
-        "Magenta" to "ارغوانی",
-        "Plum" to "آلوئی",
-        "Violet" to "بنفش",
-        "Indigo" to "نیلی",
-        "Cocoa" to "کاکائویی",
-        "Warm gray" to "خاکستری گرم",
-        "Classic yellow" to "زرد کلاسیک",
-        "Lemon" to "لیمویی روشن",
-        "Mint" to "نعنایی",
-        "Aqua" to "فیروزه‌ای",
-        "Sky" to "آسمانی",
-        "Periwinkle" to "آبی بنفش",
-        "Lavender" to "اسطوخودوسی",
-        "Blush pink" to "صورتی ملایم",
-        "Peach" to "هلویی",
-        "Coral" to "مرجانی",
-        "Make Pulp feel like yours — appearance, reading, drawing and study." to "پالپ را مال خودتان کنید — ظاهر، مطالعه، طراحی و یادگیری.",
-        "Dynamic color" to "رنگ پویا",
-        "Use colors from your wallpaper on Android 12 and newer." to "استفاده از رنگ‌های تصویر زمینه در اندروید ۱۲ و جدیدتر.",
-        "Dynamic color needs Android 12 or newer." to "رنگ پویا به اندروید ۱۲ یا جدیدتر نیاز دارد.",
-        "Accent color" to "رنگ تأکیدی",
-        "Ocean" to "اقیانوس",
-        "Forest" to "جنگل",
-        "Berry" to "توت‌فرنگی",
-        "Graphite" to "گرافیت",
-        "Pure black dark theme" to "پوسته تیره کاملاً سیاه",
-        "AMOLED-friendly black surfaces when the app is in dark mode." to "سطوح سیاه مناسب AMOLED در حالت تیره برنامه.",
-        "Drawing & tools" to "طراحی و ابزارها",
-        "Quick tools in the reader dock" to "ابزارهای سریع در نوار خواننده",
-        "%1\$d of %2\$d pinned" to "%1\$d از %2\$d سنجاق‌شده",
-        "Pin the brushes and shapes you reach for most. Empty means only the All tools button is shown." to "قلم‌ها و شکل‌هایی را که بیشتر استفاده می‌کنید سنجاق کنید. خالی بودن یعنی فقط دکمه «همه ابزارها» نمایش داده شود.",
-        "Reset quick tools" to "بازنشانی ابزارهای سریع",
-        "Daily study goal" to "هدف مطالعه روزانه",
-        "A gentle target for reading and studying today, tracked only on this device." to "هدفی ملایم برای مطالعه امروز که فقط روی همین دستگاه ثبت می‌شود.",
-        "A gentle target for time spent reading and studying today. Tracked only on this device." to "هدفی ملایم برای زمان مطالعه امروز. فقط روی همین دستگاه ثبت می‌شود.",
-        "%1\$d min" to "%1\$d دقیقه",
-        "Edit goal" to "ویرایش هدف",
-        "%1\$d of %2\$d min today" to "%1\$d از %2\$d دقیقه امروز",
-        "Goal reached — nice work today." to "به هدف رسیدید — امروز عالی بود.",
-        "%1\$d min left to reach today's goal." to "%1\$d دقیقه تا رسیدن به هدف امروز باقی مانده.",
-        "Share study summary" to "هم‌رسانی خلاصه مطالعه",
-        "Nothing to export yet" to "هنوز چیزی برای خروجی نیست",
-        "No app can share text" to "برنامه‌ای برای هم‌رسانی متن وجود ندارد",
-        "No app can share this text" to "برنامه‌ای برای هم‌رسانی این متن وجود ندارد",
-        "Continue reading" to "ادامه مطالعه",
-        "Grid view" to "نمای شبکه‌ای",
-        "List view" to "نمای فهرستی",
-        "Resume" to "ادامه",
-    )
+    override val searchPlaceholder = "جستجو در کتاب‌ها…"
+    override val clearSearch = "پاک کردن جستجو"
+    override val continueReading = "ادامهٔ خواندن"
+    override val startReading = "شروع خواندن"
+    override val continueAction = "ادامه"
+    override val filterAll = "همه"
+    override val filterReading = "در حال خواندن"
+    override val filterFavorites = "محبوب‌ها"
+    override val filterFinished = "تمام‌شده"
+    override val sortLabel = "مرتب‌سازی"
+    override val sortRecentRead = "آخرین مطالعه"
+    override val sortRecentAdded = "تازه اضافه‌شده"
+    override val sortTitle = "عنوان"
+    override val sortProgress = "بیشترین پیشرفت"
+    override val viewGrid = "نمای قفسه"
+    override val viewList = "نمای فهرست"
+    override val emptyTitle = "کتابخانه‌ات خالی است"
+    override val emptyBody = "اولین PDF‌ات را اضافه کن و از خواندنش لذت ببر."
+    override val emptyAction = "افزودن PDF"
+    override val addDocument = "افزودن"
+    override val importing = "در حال افزودن…"
+    override val importUnsupportedTitle = "این فایل باز نمی‌شود"
+    override val importFailed = "افزودن فایل ممکن نشد."
+    override val openAction = "باز کردن"
+    override val deleteAction = "حذف"
+    override val deletedToast = "حذف شد"
+    override val undoAction = "بازگردانی"
+    override val restoredToast = "بازگردانده شد"
+    override val favoriteAdd = "افزودن به محبوب‌ها"
+    override val favoriteRemove = "حذف از محبوب‌ها"
+    override val closeAction = "بستن"
+    override val switchLanguage = "تغییر زبان"
+    override val toggleAppearance = "تغییر پوسته"
+    override val pagesUnit = "صفحه"
+    override fun pagesCount(count: Int): String = "${num(count)} صفحه"
+    override fun readPercent(progress: Float): String = "${num((progress * 100).toInt())}٪"
+    override val noResultsTitle = "چیزی پیدا نشد"
+    override val noResultsBody = "با عبارت دیگری امتحان کن."
+    override val formatBadgePdf = "PDF"
+    override val libraryEmptyHint = "فایل‌های PDF را می‌توانی از همین‌جا اضافه کنی"
+    override val swipeFavoriteHint = "محبوب"
+    override val swipeDeleteHint = "حذف"
+    override fun formatLabel(info: FormatInfo): String = info.label
 
-    val map: Map<String, String> = primaryPersian + supplementaryPersian
+    override fun rejectionTitle(info: FormatInfo): String = when (info.rejection) {
+        "empty" -> "فایل خالی است"
+        "executable" -> "این یک برنامه است"
+        "drm" -> "فایل محافظت‌شده"
+        "disk_image" -> "ایمیج دیسک"
+        "unknown" -> "نوع فایل ناشناخته"
+        else -> importUnsupportedTitle
+    }
+
+    override fun rejectionBody(info: FormatInfo): String = when (info.rejection) {
+        "empty" -> "این فایل هیچ محتوایی ندارد."
+        "executable" -> "این فایل یک برنامهٔ اجرایی است، نه سند؛ پالپ آن را اجرا نمی‌کند."
+        "drm" -> "این فایل محافظت DRM دارد و پالپ آن را دور نمی‌زند."
+        "disk_image" -> "فایل‌های ایمیج دیسک پشتیبانی نمی‌شوند."
+        "unknown" -> "پالپ این نوع فایل را نمی‌شناسد."
+        "corrupt" -> "این فایل آسیب‌دیده یا ناقص به نظر می‌رسد."
+        "later_update" -> when (info.category) {
+            FormatCategory.IMAGE -> "تصویرها در به‌روزرسانی بعدی مستقیم باز می‌شوند."
+            FormatCategory.REFLOWABLE -> "این قالب کتاب در به‌روزرسانی بعدی مستقیم باز می‌شود."
+            FormatCategory.SPREADSHEET -> "فایل‌های جدولی در به‌روزرسانی بعدی مستقیم باز می‌شوند."
+            FormatCategory.SLIDES -> "ارائه‌ها در به‌روزرسانی بعدی مستقیم باز می‌شوند."
+            FormatCategory.TEXT, FormatCategory.CODE, FormatCategory.STRUCTURED -> "فایل‌های متنی در به‌روزرسانی بعدی مستقیم باز می‌شوند."
+            FormatCategory.ARCHIVE, FormatCategory.COMIC -> "آرشیوها در به‌روزرسانی بعدی مستقیم باز می‌شوند."
+            FormatCategory.AUDIO, FormatCategory.VIDEO -> "فایل‌های صوتی و تصویری در به‌روزرسانی بعدی پخش می‌شوند."
+            else -> "این قالب هنوز در این نسخه پشتیبانی نمی‌شود و در به‌روزرسانی بعدی اضافه می‌شود."
+        }
+        "unsupported" -> "این قالب هنوز در پالپ پشتیبانی نمی‌شود."
+        else -> "این فایل باز نمی‌شود."
+    }
+
+    override fun rejectionSuggestion(info: FormatInfo): String = when (info.rejection) {
+        "empty", "executable", "drm" -> ""
+        else -> "فایل را به PDF تبدیل کن و دوباره اضافه کن."
+    }
+
+    override val backAction = "بازگشت"
+    override val readerLoading = "در حال آماده‌سازی صفحه…"
+    override val bookmarkAction = "نشانک"
+    override val bookmarkAdded = "نشانک گذاشته شد"
+    override val bookmarkRemoved = "نشانک برداشته شد"
+    override val penAction = "قلم"
+    override val penDone = "پایان"
+    override val paletteAction = "پالت"
+    override val readingThemeTitle = "پس‌زمینه"
+    override val themePaper = "کاغذ"
+    override val themeSepia = "سپیا"
+    override val themeNight = "شب"
+    override val themeAmoled = "مشکی"
+    override val pageFilterTitle = "فیلتر صفحه"
+    override val filterNormal = "عادی"
+    override val filterNightSoft = "شب ملایم"
+    override val filterInvert = "معکوس"
+    override val filterGrayscale = "خاکستری"
+    override val filterSepia = "سپیا"
+    override val modePaged = "صفحه‌ای"
+    override val modeContinuous = "پیوسته"
+    override val inkColorsLabel = "رنگ جوهر"
+    override val strokeWidthLabel = "ضخامت"
+    override val undoActionShort = "واگرد"
+    override val redoActionShort = "ازنو"
+    override val pageIndicatorPrefix = "صفحهٔ"
+    override val ofWord = "از"
+    override val prevPage = "صفحهٔ قبل"
+    override val nextPage = "صفحهٔ بعد"
+    override val errorTitle = "باز کردن سند ممکن نشد"
+    override val errorNotFound = "فایل دیگر در دسترس نیست."
+    override val errorCorrupt = "فایل آسیب‌دیده یا ناقص است."
+    override val errorTooLarge = "این فایل برای باز شدن در پالپ خیلی بزرگ است."
+    override val errorOpenFailed = "این سند باز نشد."
+    override val errorStorage = "ذخیرهٔ فایل ممکن نشد."
+    override val tryAgain = "تلاش دوباره"
+    override val backToLibrary = "بازگشت به کتابخانه"
+    override val passwordTitle = "این PDF رمز دارد"
+    override val passwordHint = "رمز را وارد کن"
+    override val passwordWrong = "رمز درست نیست؛ دوباره امتحان کن."
+    override val unlockAction = "باز کردن"
+    override val toggleChrome = "نمایش یا پنهان کردن نوارها"
+    override fun pageContentDescription(page: Int, total: Int): String = "صفحهٔ ${num(page)} از ${num(total)}"
+    override fun corruptAnnotationsSkipped(count: Int): String = "${num(count)} حاشیهٔ آسیب‌دیده نادیده گرفته شد"
+    override val annotationsSaved = "ذخیره شد"
+    override val readerProgressLabel = "پیشرفت خواندن"
+    override val recentSearchHint = "جستجو"
+    override val madeBy = "ساختهٔ پامپکین لبز"
+    override val pageLabel = "صفحه"
+}
+
+class EnStrings : PulpStrings {
+    override val language = AppLanguage.EN
+    override fun num(value: Int): String = value.toString()
+
+    override val libraryTitle = "My Library"
+    override val librarySubtitleOne = "book"
+    override val librarySubtitleMany = "books"
+    override fun librarySubtitle(count: Int, reading: Int): String =
+        if (reading > 0) "$count ${if (count == 1) "book" else "books"} · $reading reading" else "$count ${if (count == 1) "book" else "books"}"
+
+    override val searchPlaceholder = "Search your books…"
+    override val clearSearch = "Clear search"
+    override val continueReading = "Continue reading"
+    override val startReading = "Start reading"
+    override val continueAction = "Continue"
+    override val filterAll = "All"
+    override val filterReading = "Reading"
+    override val filterFavorites = "Favourites"
+    override val filterFinished = "Finished"
+    override val sortLabel = "Sort"
+    override val sortRecentRead = "Recently read"
+    override val sortRecentAdded = "Recently added"
+    override val sortTitle = "Title A–Z"
+    override val sortProgress = "Most progress"
+    override val viewGrid = "Shelf view"
+    override val viewList = "List view"
+    override val emptyTitle = "Your library is empty"
+    override val emptyBody = "Add your first PDF and enjoy reading it."
+    override val emptyAction = "Add a PDF"
+    override val addDocument = "Add"
+    override val importing = "Adding…"
+    override val importUnsupportedTitle = "This file can't be opened"
+    override val importFailed = "Couldn't add the file."
+    override val openAction = "Open"
+    override val deleteAction = "Delete"
+    override val deletedToast = "Deleted"
+    override val undoAction = "Undo"
+    override val restoredToast = "Restored"
+    override val favoriteAdd = "Add to favourites"
+    override val favoriteRemove = "Remove from favourites"
+    override val closeAction = "Close"
+    override val switchLanguage = "Switch language"
+    override val toggleAppearance = "Toggle appearance"
+    override val pagesUnit = "pages"
+    override fun pagesCount(count: Int): String = "$count ${if (count == 1) "page" else "pages"}"
+    override fun readPercent(progress: Float): String = "${(progress * 100).toInt()}%"
+    override val noResultsTitle = "Nothing found"
+    override val noResultsBody = "Try a different search."
+    override val formatBadgePdf = "PDF"
+    override val libraryEmptyHint = "Add PDF files right from here"
+    override val swipeFavoriteHint = "Favourite"
+    override val swipeDeleteHint = "Delete"
+    override fun formatLabel(info: FormatInfo): String = info.label
+
+    override fun rejectionTitle(info: FormatInfo): String = when (info.rejection) {
+        "empty" -> "The file is empty"
+        "executable" -> "This is a program"
+        "drm" -> "Protected file"
+        "disk_image" -> "Disk image"
+        "unknown" -> "Unknown file type"
+        else -> importUnsupportedTitle
+    }
+
+    override fun rejectionBody(info: FormatInfo): String = when (info.rejection) {
+        "empty" -> "This file has no content."
+        "executable" -> "This is an executable program, not a document; Pulp never runs it."
+        "drm" -> "This file is DRM-protected and Pulp does not remove DRM."
+        "disk_image" -> "Disk images aren't supported."
+        "unknown" -> "Pulp doesn't recognise this file type."
+        "corrupt" -> "This file looks damaged or incomplete."
+        "later_update" -> when (info.category) {
+            FormatCategory.IMAGE -> "Images open directly in the next update."
+            FormatCategory.REFLOWABLE -> "This book format opens directly in the next update."
+            FormatCategory.SPREADSHEET -> "Spreadsheets open directly in the next update."
+            FormatCategory.SLIDES -> "Presentations open directly in the next update."
+            FormatCategory.TEXT, FormatCategory.CODE, FormatCategory.STRUCTURED -> "Text and code files open directly in the next update."
+            FormatCategory.ARCHIVE, FormatCategory.COMIC -> "Archives open directly in the next update."
+            FormatCategory.AUDIO, FormatCategory.VIDEO -> "Audio and video play in the next update."
+            else -> "This format isn't supported in this build yet; it arrives in an upcoming update."
+        }
+        "unsupported" -> "This format isn't supported by Pulp yet."
+        else -> "This file can't be opened."
+    }
+
+    override fun rejectionSuggestion(info: FormatInfo): String = when (info.rejection) {
+        "empty", "executable", "drm" -> ""
+        else -> "Convert it to PDF and add it again."
+    }
+
+    override val backAction = "Back"
+    override val readerLoading = "Preparing the page…"
+    override val bookmarkAction = "Bookmark"
+    override val bookmarkAdded = "Bookmarked"
+    override val bookmarkRemoved = "Bookmark removed"
+    override val penAction = "Pen"
+    override val penDone = "Done"
+    override val paletteAction = "Palette"
+    override val readingThemeTitle = "Background"
+    override val themePaper = "Paper"
+    override val themeSepia = "Sepia"
+    override val themeNight = "Night"
+    override val themeAmoled = "AMOLED"
+    override val pageFilterTitle = "Page filter"
+    override val filterNormal = "Normal"
+    override val filterNightSoft = "Night soft"
+    override val filterInvert = "Invert"
+    override val filterGrayscale = "Grayscale"
+    override val filterSepia = "Sepia"
+    override val modePaged = "Paged"
+    override val modeContinuous = "Scroll"
+    override val inkColorsLabel = "Ink colour"
+    override val strokeWidthLabel = "Thickness"
+    override val undoActionShort = "Undo"
+    override val redoActionShort = "Redo"
+    override val pageIndicatorPrefix = "Page"
+    override val ofWord = "of"
+    override val prevPage = "Previous page"
+    override val nextPage = "Next page"
+    override val errorTitle = "Couldn't open this document"
+    override val errorNotFound = "The file is no longer available."
+    override val errorCorrupt = "The file is damaged or incomplete."
+    override val errorTooLarge = "This file is too large for Pulp to open safely."
+    override val errorOpenFailed = "The document could not be opened."
+    override val errorStorage = "The file could not be stored."
+    override val tryAgain = "Try again"
+    override val backToLibrary = "Back to library"
+    override val passwordTitle = "This PDF is password-protected"
+    override val passwordHint = "Enter the password"
+    override val passwordWrong = "That password isn't right. Try again."
+    override val unlockAction = "Unlock"
+    override val toggleChrome = "Show or hide the bars"
+    override fun pageContentDescription(page: Int, total: Int): String = "Page $page of $total"
+    override fun corruptAnnotationsSkipped(count: Int): String = "$count damaged annotation(s) were skipped"
+    override val annotationsSaved = "Saved"
+    override val readerProgressLabel = "Reading progress"
+    override val recentSearchHint = "Search"
+    override val madeBy = "Made by Pumpkin Labs"
+    override val pageLabel = "Page"
+}
+
+val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }
+
+fun stringsFor(language: AppLanguage): PulpStrings = when (language) {
+    AppLanguage.FA -> FaStrings()
+    AppLanguage.EN -> EnStrings()
 }

@@ -1,0 +1,124 @@
+//! Pulp's Rust core.
+//!
+//! This crate owns the heavy, untrusted-input logic behind a typed UniFFI boundary:
+//! format sniffing ([`sniff`]), the versioned annotation codec ([`annotation`]) and search
+//! normalisation ([`search`]). Every public entry point is total over arbitrary input: corrupt,
+//! truncated or hostile bytes return a typed [`PulpError`] or an `unknown` format, never a panic.
+//!
+//! Contracts:
+//! - [`sniff_format`] inspects at most 8 KiB of the header, prefers content over extension/MIME,
+//!   and always returns a non-empty id with a human reason for rejected input.
+//! - [`encode_annotation`] writes PLPA v2; [`decode_annotation`] reads PLPA v1 (0.6 legacy) and v2
+//!   and verifies the CRC32 before parsing.
+//! - [`normalize_search`] is deterministic and idempotent.
+
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
+pub mod annotation;
+pub mod error;
+pub mod search;
+pub mod sniff;
+
+pub use annotation::{AnnotationRecord, AnnotationStyleRecord, PageRectRecord, StrokePointRecord};
+pub use error::PulpError;
+pub use sniff::{FormatCategory, FormatInfo};
+
+uniffi::setup_scaffolding!();
+
+/// Returns the SemVer of the Rust core.
+#[uniffi::export]
+pub fn core_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+/// Sniffs a file format from its leading bytes and filename/MIME hints.
+///
+/// See [`sniff::sniff`] for the contract. Exposed to Kotlin as
+/// `sniffFormat(header, name, mime)`.
+#[uniffi::export]
+pub fn sniff_format(header: Vec<u8>, name: String, mime: Option<String>) -> FormatInfo {
+    let capped = if header.len() > 8192 {
+        &header[..8192]
+    } else {
+        &header[..]
+    };
+    sniff::sniff(capped, &name, mime.as_deref())
+}
+
+/// Encodes an annotation as a PLPA v2 payload (CRC32-protected).
+#[uniffi::export]
+pub fn encode_annotation(annotation: AnnotationRecord) -> Result<Vec<u8>, PulpError> {
+    annotation::encode_v2(&annotation)
+}
+
+/// Decodes a PLPA v1 (legacy 0.6) or v2 payload.
+#[uniffi::export]
+pub fn decode_annotation(bytes: Vec<u8>) -> Result<AnnotationRecord, PulpError> {
+    annotation::decode(&bytes)
+}
+
+/// Computes the bounding box of stroke points and rectangles in page points.
+#[uniffi::export]
+pub fn annotation_bounds(
+    points: Vec<StrokePointRecord>,
+    rects: Vec<PageRectRecord>,
+) -> PageRectRecord {
+    annotation::bounds(&points, &rects)
+}
+
+/// Normalises text for search (Persian/Arabic letters, diacritics, digits, case, whitespace).
+#[uniffi::export]
+pub fn normalize_search(text: String) -> String {
+    search::normalize_search(&text)
+}
+
+/// Returns true when `haystack` contains `needle` after search normalisation.
+#[uniffi::export]
+pub fn search_contains(haystack: String, needle: String) -> bool {
+    search::search_contains(&haystack, &needle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn core_version_should_be_semver() {
+        let version = core_version();
+        assert_eq!(version.split('.').count(), 3);
+    }
+
+    #[test]
+    fn sniff_format_should_cap_header_at_8k() {
+        // A PDF header placed after the 8 KiB cap must not be treated as a PDF.
+        let mut bytes = vec![b'A'; 9000];
+        bytes.extend_from_slice(b"%PDF-1.7\n");
+        let info = sniff_format(bytes, "x.bin".into(), None);
+        assert_ne!(info.id, "pdf");
+    }
+
+    #[test]
+    fn exported_functions_should_delegate() {
+        let info = sniff_format(
+            b"%PDF-1.7\n".to_vec(),
+            "doc.pdf".into(),
+            Some("application/pdf".into()),
+        );
+        assert_eq!(info.id, "pdf");
+        assert!(info.available_now);
+        assert_eq!(normalize_search("كتاب ۱۲".into()), "کتاب 12");
+        assert!(search_contains("کتاب‌های من".into(), "کتابها".into()));
+        let rect = annotation_bounds(
+            vec![StrokePointRecord {
+                x: 1.0,
+                y: 2.0,
+                pressure: 0.5,
+                tilt: 0.0,
+                timestamp_ms: 0,
+            }],
+            vec![],
+        );
+        assert_eq!(rect.right, 1.0);
+    }
+}

@@ -3,21 +3,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Pulp requests no INTERNET permission: the app cannot perform network I/O. -->
-    <!-- WorkManager contributes a few harmless platform permissions via manifest merging.
-         ACCESS_NETWORK_STATE and FOREGROUND_SERVICE are not needed by Pulp's periodic local
-         backup worker, so they are explicitly removed. -->
+    <!-- Any dependency that injects network/foreground permissions is stripped here. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
-
-    <queries>
-        <intent>
-            <action android:name="android.intent.action.TTS_SERVICE" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.PROCESS_TEXT" />
-            <data android:mimeType="text/plain" />
-        </intent>
-    </queries>
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 
     <application
         android:name=".PulpApplication"
@@ -46,40 +35,40 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="content" android:mimeType="application/pdf" />
-                <data android:scheme="content" android:mimeType="text/plain" />
-                <data android:scheme="content" android:mimeType="text/markdown" />
-                <data android:scheme="content" android:mimeType="text/html" />
-                <data android:scheme="content" android:mimeType="application/epub+zip" />
-                <data android:scheme="content" android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
-                <data android:scheme="content" android:mimeType="image/*" />
-                <data android:scheme="content" android:mimeType="application/zip" />
-                <data android:scheme="content" android:mimeType="application/vnd.comicbook+zip" />
-                <data android:scheme="content" android:mimeType="application/x-cbz" />
-                <data android:scheme="file" android:mimeType="application/pdf" />
-                <data android:scheme="file" android:mimeType="text/plain" />
-                <data android:scheme="file" android:mimeType="text/markdown" />
-                <data android:scheme="file" android:mimeType="text/html" />
-                <data android:scheme="file" android:mimeType="application/epub+zip" />
-                <data android:scheme="file" android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
-                <data android:scheme="file" android:mimeType="image/*" />
-                <data android:scheme="file" android:mimeType="application/zip" />
-                <data android:scheme="file" android:mimeType="application/vnd.comicbook+zip" />
-                <data android:scheme="file" android:mimeType="application/x-cbz" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
                 <data android:mimeType="application/pdf" />
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="text/html" />
                 <data android:mimeType="application/epub+zip" />
                 <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
-                <data android:mimeType="image/*" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+                <data android:mimeType="application/vnd.oasis.opendocument.text" />
+                <data android:mimeType="application/vnd.oasis.opendocument.spreadsheet" />
+                <data android:mimeType="application/vnd.oasis.opendocument.presentation" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/vnd.comicbook+zip" />
                 <data android:mimeType="application/x-cbz" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/epub+zip" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/zip" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
     </application>

@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Generates the redistributable sample PDFs used by the emulator evidence run and tests.
+
+Pure Python (no third-party libraries). Output:
+  app/src/debug/assets/samples/*.pdf   (debug-only assets imported by the debug seed extra)
+  testing/samples/*.pdf                (tests + migration fixture source)
+"""
+from __future__ import annotations
+
+import os
+import sys
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEBUG_SAMPLES = ROOT / "app" / "src" / "debug" / "assets" / "samples"
+TESTING_SAMPLES = ROOT / "testing" / "samples"
+
+PAPER = (0.98, 0.953, 0.906)
+INK = (0.141, 0.102, 0.063)
+MUTED = (0.478, 0.416, 0.345)
+PUMPKIN = (0.878, 0.4, 0.106)
+AMBER = (0.949, 0.647, 0.255)
+BERRY = (0.761, 0.271, 0.416)
+TEAL = (0.122, 0.478, 0.427)
+VIOLET = (0.424, 0.294, 0.851)
+WHITE = (1.0, 1.0, 1.0)
+NIGHT = (0.082, 0.071, 0.059)
+
+
+def esc(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def utf16_hex(text: str) -> str:
+    return "<FEFF" + text.encode("utf-16-be").hex().upper() + ">"
+
+
+class Pdf:
+    def __init__(self, width: float = 595, height: float = 842):
+        self.w = width
+        self.h = height
+        self.pages: list[str] = []
+
+    def new_page(self) -> list[str]:
+        ops: list[str] = []
+        self.pages.append("\n".join(ops))
+        return _PageOps(self, ops)
+
+    def build(self, title: str = "", author: str = "", subject: str = "") -> bytes:
+        objects: list[bytes] = []
+
+        def add(obj: bytes) -> int:
+            objects.append(obj)
+            return len(objects)
+
+        font_names = ["Helvetica", "Helvetica-Bold", "Times-Roman", "Courier", "Courier-Bold"]
+        font_ids = []
+        for name in font_names:
+            font_ids.append(add(f"<< /Type /Font /Subtype /Type1 /BaseFont /{name} /Encoding /WinAnsiEncoding >>".encode()))
+
+        pages_id_placeholder = len(objects) + 1
+        add(b"")  # pages object, filled later
+        page_ids = []
+        content_ids = []
+        for ops in self.pages:
+            raw = ops.encode("latin-1")
+            comp = zlib.compress(raw, 9)
+            cid = add(b"<< /Length " + str(len(comp)).encode() + b" /Filter /FlateDecode >>\nstream\n" + comp + b"\nendstream")
+            content_ids.append(cid)
+        alphas = [0.22, 0.25, 0.35, 0.4, 0.5, 0.75, 0.85, 0.9]
+        gs = " ".join(f"/GA{int(a * 100)} << /Type /ExtGState /ca {a} /CA {a} >>" for a in alphas)
+        resources = "<< /Font << " + " ".join(f"/F{i + 1} {fid} 0 R" for i, fid in enumerate(font_ids)) + f" >> /ExtGState << {gs} >> >>"
+        for cid in content_ids:
+            pid = add(
+                f"<< /Type /Page /Parent {pages_id_placeholder} 0 R /MediaBox [0 0 {self.w:g} {self.h:g}] "
+                f"/Resources {resources} /Contents {cid} 0 R >>".encode()
+            )
+            page_ids.append(pid)
+        kids = " ".join(f"{pid} 0 R" for pid in page_ids)
+        objects[pages_id_placeholder - 1] = f"<< /Type /Pages /Kids [{kids}] /Count {len(page_ids)} >>".encode()
+        catalog_id = add(f"<< /Type /Catalog /Pages {pages_id_placeholder} 0 R >>".encode())
+        info_parts = []
+        if title:
+            info_parts.append(f"/Title {utf16_hex(title)}")
+        if author:
+            info_parts.append(f"/Author {utf16_hex(author)}")
+        if subject:
+            info_parts.append(f"/Subject {utf16_hex(subject)}")
+        info_parts.append("/Creator (Pulp sample generator)")
+        info_parts.append("/Producer (Pulp)")
+        info_id = add(("<< " + " ".join(info_parts) + " >>").encode())
+
+        out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+        offsets = [0]
+        for idx, obj in enumerate(objects, start=1):
+            offsets.append(len(out))
+            out += f"{idx} 0 obj\n".encode() + obj + b"\nendobj\n"
+        xref_at = len(out)
+        out += f"xref\n0 {len(objects) + 1}\n".encode()
+        out += b"0000000000 65535 f \n"
+        for off in offsets[1:]:
+            out += f"{off:010d} 00000 n \n".encode()
+        out += (
+            f"trailer\n<< /Size {len(objects) + 1} /Root {catalog_id} 0 R /Info {info_id} 0 R >>\n"
+            f"startxref\n{xref_at}\n%%EOF\n"
+        ).encode()
+        return bytes(out)
+
+
+class _PageOps:
+    def __init__(self, pdf: Pdf, ops: list[str]):
+        self.pdf = pdf
+        self.ops = ops
+
+    def y(self, top: float) -> float:
+        return self.pdf.h - top
+
+    def rect(self, x: float, top: float, w: float, h: float, color: tuple[float, float, float], alpha: float = 1.0) -> "_PageOps":
+        r, g, b = color
+        gs = f"/GA{int(round(alpha * 100))} gs " if alpha < 0.99 else ""
+        self.ops.append(f"q {r:.3f} {g:.3f} {b:.3f} rg {gs}{x:.2f} {self.y(top + h):.2f} {w:.2f} {h:.2f} re f Q")
+        return self
+
+    def stroke_rect(self, x: float, top: float, w: float, h: float, color: tuple[float, float, float], width: float = 1.2) -> "_PageOps":
+        r, g, b = color
+        self.ops.append(f"q {r:.3f} {g:.3f} {b:.3f} RG {width:.2f} w {x:.2f} {self.y(top + h):.2f} {w:.2f} {h:.2f} re S Q")
+        return self
+
+    def line(self, x1: float, t1: float, x2: float, t2: float, color: tuple[float, float, float], width: float = 1.0) -> "_PageOps":
+        r, g, b = color
+        self.ops.append(f"q {r:.3f} {g:.3f} {b:.3f} RG {width:.2f} w 1 J {x1:.2f} {self.y(t1):.2f} m {x2:.2f} {self.y(t2):.2f} l S Q")
+        return self
+
+    def circle(self, cx: float, top: float, radius: float, color: tuple[float, float, float], alpha: float = 1.0) -> "_PageOps":
+        r, g, b = color
+        k = 0.5523 * radius
+        cy = self.y(top)
+        p = (
+            f"{cx + radius:.2f} {cy:.2f} m "
+            f"{cx + radius:.2f} {cy + k:.2f} {cx + k:.2f} {cy + radius:.2f} {cx:.2f} {cy + radius:.2f} c "
+            f"{cx - k:.2f} {cy + radius:.2f} {cx - radius:.2f} {cy + k:.2f} {cx - radius:.2f} {cy:.2f} c "
+            f"{cx - radius:.2f} {cy - k:.2f} {cx - k:.2f} {cy - radius:.2f} {cx:.2f} {cy - radius:.2f} c "
+            f"{cx + k:.2f} {cy - radius:.2f} {cx + radius:.2f} {cy - k:.2f} {cx + radius:.2f} {cy:.2f} c f"
+        )
+        gs = f"/GA{int(round(alpha * 100))} gs " if alpha < 0.99 else ""
+        self.ops.append(f"q {r:.3f} {g:.3f} {b:.3f} rg {gs}{p} Q")
+        return self
+
+    def text(
+        self,
+        x: float,
+        top: float,
+        text: str,
+        size: float = 12,
+        font: int = 1,
+        color: tuple[float, float, float] = INK,
+        leading: float = 1.45,
+        max_width: float | None = None,
+    ) -> "_PageOps":
+        r, g, b = color
+        lines = self.wrap(text, size, font, max_width) if max_width else text.split("\n")
+        for i, line in enumerate(lines):
+            yy = self.y(top + i * size * leading)
+            self.ops.append(f"BT /F{font} {size:.2f} Tf {r:.3f} {g:.3f} {b:.3f} rg 1 0 0 1 {x:.2f} {yy:.2f} Tm ({esc(line)}) Tj ET")
+        return self
+
+    @staticmethod
+    def wrap(text: str, size: float, font: int, max_width: float) -> list[str]:
+        avg = 0.52 if font in (1, 2) else (0.46 if font == 3 else 0.6)
+        per_line = max(8, int(max_width / (size * avg)))
+        words = text.split()
+        lines: list[str] = []
+        cur = ""
+        for w in words:
+            candidate = (cur + " " + w).strip()
+            if len(candidate) <= per_line:
+                cur = candidate
+            else:
+                if cur:
+                    lines.append(cur)
+                cur = w
+        if cur:
+            lines.append(cur)
+        return lines
+
+
+LOREM = (
+    "Reading is a conversation between the page and the mind. A good reader slows down at the right moment, "
+    "asks questions, and lets the argument unfold before judging it. The pages that stay with us are rarely the "
+    "ones we rushed through; they are the ones we returned to with a pencil in hand. "
+    "In this chapter we look at attention as a craft: how to prepare a quiet space, how to mark what matters, "
+    "and how to come back to a difficult passage without losing the thread of the whole."
+)
+
+
+def add_page_furniture(p: _PageOps, pdf: Pdf, page_no: int, total: int, label: str) -> None:
+    p.rect(0, 0, pdf.w, pdf.h, PAPER)
+    p.rect(48, 42, 28, 5, PUMPKIN)
+    p.text(84, 46, label.upper(), size=8.5, font=2, color=MUTED)
+    p.line(48, 70, pdf.w - 48, 70, (0.906, 0.855, 0.776), 0.8)
+    p.line(48, pdf.h - 54, pdf.w - 48, pdf.h - 54, (0.906, 0.855, 0.776), 0.8)
+    p.text(48, pdf.h - 42, "PULP LIBRARY", size=8, font=2, color=MUTED)
+    p.text(pdf.w - 96, pdf.h - 42, f"{page_no} / {total}", size=8.5, font=2, color=MUTED)
+
+
+def make_art_of_reading() -> bytes:
+    pdf = Pdf()
+    total = 6
+    # Cover
+    p = pdf.new_page()
+    p.rect(0, 0, pdf.w, pdf.h, (0.984, 0.953, 0.906))
+    p.rect(0, 0, 18, pdf.h, PUMPKIN)
+    p.circle(470, 170, 120, AMBER, alpha=0.35)
+    p.circle(520, 260, 70, BERRY, alpha=0.25)
+    p.rect(64, 150, 62, 8, PUMPKIN)
+    p.text(64, 196, "A PRACTICAL GUIDE", size=11, font=2, color=PUMPKIN)
+    p.text(64, 240, "The Art of", size=44, font=2, color=INK)
+    p.text(64, 292, "Reading", size=44, font=2, color=INK)
+    p.text(66, 366, "Attention, notes and the quiet craft of\nstaying with a difficult page.", size=14, font=3, color=MUTED)
+    p.rect(64, 470, 250, 130, WHITE)
+    p.stroke_rect(64, 470, 250, 130, (0.906, 0.855, 0.776), 1.0)
+    p.text(84, 500, "IN THIS BOOK", size=9, font=2, color=PUMPKIN)
+    p.text(84, 524, "1  The reading posture\n2  Marking what matters\n3  Notes that talk back\n4  Returning to a page", size=11, font=1, color=INK, leading=1.7)
+    p.text(64, 740, "PULP LIBRARY  ·  2026", size=9, font=2, color=MUTED)
+    # Content pages
+    chapters = [
+        ("01", "The reading posture", "Before the first page, decide what kind of attention this book deserves. A textbook asks for a desk; a novel asks for a chair by the window; a manual asks for a pencil and a short list of questions."),
+        ("02", "Marking what matters", "A margin is not a transcript. The best marks are small: a bracket, a star, a single word in your own voice. They should make the page easier to find again, not harder to read."),
+        ("03", "Notes that talk back", "A note is useful when it disagrees. Copy the claim, then add what you think is missing. Future you will thank present you for the argument, not the summary."),
+        ("04", "Returning to a page", "Re-reading is not repetition; it is comparison. Open the old note first, then the page. What changed in you is often the most interesting thing on the paper."),
+        ("05", "A small practice", "Choose one chapter this week. Read it twice: once quickly for the shape, once slowly with a pen. Write three sentences afterwards, without looking. That is the whole method."),
+    ]
+    for idx, (num, title, body) in enumerate(chapters, start=2):
+        p = pdf.new_page()
+        add_page_furniture(p, pdf, idx, total, "The Art of Reading")
+        p.rect(48, 100, 64, 64, PUMPKIN if idx % 2 == 0 else VIOLET)
+        p.text(64, 141, num, size=24, font=2, color=WHITE)
+        p.text(128, 122, title, size=24, font=2, color=INK)
+        p.line(128, 160, 360, 160, AMBER, 2.0)
+        p.text(48, 220, body + "\n\n" + LOREM, size=11.5, font=3, color=INK, leading=1.62, max_width=pdf.w - 96)
+        if idx in (3, 5):
+            p.rect(48, 560, pdf.w - 96, 112, WHITE)
+            p.stroke_rect(48, 560, pdf.w - 96, 112, (0.906, 0.855, 0.776), 1.0)
+            p.rect(48, 560, 6, 112, PUMPKIN)
+            p.text(72, 592, "A good reader slows down at the right moment,\nasks questions, and lets the argument unfold.", size=14, font=3, color=INK, leading=1.5)
+        p.circle(70, 700, 22, AMBER, alpha=0.5)
+        p.circle(104, 706, 14, BERRY, alpha=0.4)
+        p.circle(132, 694, 9, TEAL, alpha=0.5)
+    return pdf.build(title="The Art of Reading", author="Amin", subject="Reading practice")
+
+
+def make_design_systems() -> bytes:
+    pdf = Pdf()
+    total = 5
+    p = pdf.new_page()
+    p.rect(0, 0, pdf.w, pdf.h, NIGHT)
+    p.circle(480, 150, 140, PUMPKIN, alpha=0.9)
+    p.circle(430, 240, 90, AMBER, alpha=0.75)
+    p.rect(56, 120, 56, 7, AMBER)
+    p.text(56, 160, "Pulp Design", size=42, font=2, color=WHITE)
+    p.text(56, 210, "Systems", size=42, font=2, color=WHITE)
+    p.text(58, 280, "Warm paper, clear ink, motion with meaning.", size=14, font=3, color=(0.85, 0.8, 0.72))
+    swatches = [PUMPKIN, AMBER, BERRY, TEAL, VIOLET]
+    for i, c in enumerate(swatches):
+        p.rect(56 + i * 96, 380, 80, 80, c)
+        p.text(56 + i * 96, 478, ["pumpkin", "amber", "berry", "teal", "violet"][i], size=9, font=4, color=(0.85, 0.8, 0.72))
+    p.text(56, 560, "Type scale", size=18, font=2, color=WHITE)
+    p.text(56, 600, "Display 34  /  Title 24  /  Body 15", size=15, font=1, color=(0.9, 0.86, 0.78))
+    p.text(56, 630, "Persian first, English alongside.", size=13, font=3, color=(0.75, 0.7, 0.62))
+    # Page 2: colour
+    p = pdf.new_page()
+    add_page_furniture(p, pdf, 2, total, "Pulp Design Systems")
+    p.text(48, 104, "Colour is a feeling, not a decoration", size=22, font=2, color=INK)
+    p.text(48, 150, "Each hue has a job: pumpkin for action, amber for warmth, berry for care, teal for success and violet for study.", size=11.5, font=3, color=INK, max_width=pdf.w - 96)
+    palette = [("Pumpkin", "#E0661B", PUMPKIN), ("Amber", "#F2A541", AMBER), ("Berry", "#C2456A", BERRY), ("Teal", "#1F7A6D", TEAL), ("Violet", "#6C4BD9", VIOLET), ("Ink", "#241A10", INK)]
+    for i, (name, hexv, c) in enumerate(palette):
+        col = i % 3
+        row = i // 3
+        x = 48 + col * 172
+        top = 240 + row * 150
+        p.rect(x, top, 152, 92, c)
+        p.text(x, top + 110, name, size=12, font=2, color=INK)
+        p.text(x, top + 128, hexv, size=10, font=4, color=MUTED)
+    p.text(48, 590, "Motion rules", size=18, font=2, color=INK)
+    p.text(48, 622, "Press: scale 0.96 with a spring.\nEntrance: rise 24 px, fade, 40 ms stagger.\nSheets: spring from the bottom edge.", size=12, font=3, color=INK, leading=1.7)
+    # Page 3: components
+    p = pdf.new_page()
+    add_page_furniture(p, pdf, 3, total, "Pulp Design Systems")
+    p.text(48, 104, "Components with depth", size=22, font=2, color=INK)
+    cards = [("Continue reading", PUMPKIN, AMBER), ("Library shelf", TEAL, (0.35, 0.68, 0.62)), ("Study cards", VIOLET, (0.62, 0.52, 0.95))]
+    for i, (title, c1, c2) in enumerate(cards):
+        top = 160 + i * 150
+        p.rect(48, top, pdf.w - 96, 124, c1)
+        p.rect(48 + (pdf.w - 96) - 120, top, 120, 124, c2)
+        p.text(74, top + 52, title, size=18, font=2, color=WHITE)
+        p.text(74, top + 82, "Real content, real previews, spring feedback.", size=10.5, font=1, color=WHITE)
+        p.rect(74, top + 98, 120, 8, WHITE, alpha=0.4)
+        p.rect(74, top + 98, 72, 8, WHITE)
+    p.text(48, 640, "Nothing static: every card has a resting state and a living detail.", size=11.5, font=3, color=MUTED)
+    # Page 4: reader themes
+    p = pdf.new_page()
+    add_page_furniture(p, pdf, 4, total, "Pulp Design Systems")
+    p.text(48, 104, "Four reading rooms", size=22, font=2, color=INK)
+    rooms = [("Paper", (0.98, 0.953, 0.906), INK), ("Sepia", (0.957, 0.902, 0.792), (0.227, 0.165, 0.094)), ("Night", (0.118, 0.102, 0.086), (0.953, 0.914, 0.855)), ("AMOLED", (0.0, 0.0, 0.0), (0.953, 0.914, 0.855))]
+    for i, (name, bg, fg) in enumerate(rooms):
+        x = 48 + (i % 2) * 258
+        top = 160 + (i // 2) * 250
+        p.rect(x, top, 236, 210, bg)
+        p.stroke_rect(x, top, 236, 210, (0.6, 0.55, 0.5), 1.0)
+        p.text(x + 20, top + 40, name, size=20, font=2, color=fg)
+        p.text(x + 20, top + 76, "A quiet page for long reading.\nWarm contrast, soft edges.\nTuned for small screens.", size=10.5, font=3, color=fg, leading=1.7)
+        p.rect(x + 20, top + 160, 100, 5, PUMPKIN)
+    p.text(48, 700, "Comfort filters blend smoothly: Normal, Night soft, Invert, Grayscale, Sepia.", size=11, font=3, color=MUTED)
+    # Page 5: checklist
+    p = pdf.new_page()
+    add_page_furniture(p, pdf, 5, total, "Pulp Design Systems")
+    p.text(48, 104, "The delight checklist", size=22, font=2, color=INK)
+    items = [
+        "Every screen has an entrance and a living detail.",
+        "Touch answers with a spring, never a flat fade.",
+        "The book cover travels into the reader.",
+        "Progress moves with a soft shimmer and real numbers.",
+        "Palette changes feel like a dimmer, not a switch.",
+        "Persian is first-class: RTL, digits, typography.",
+        "Motion steps down on weak phones, never the joy.",
+    ]
+    for i, item in enumerate(items):
+        top = 170 + i * 62
+        p.circle(66, top + 10, 13, PUMPKIN if i % 2 == 0 else TEAL)
+        p.line(59, top + 10, 64, top + 16, WHITE, 2.0)
+        p.line(64, top + 16, 73, top + 4, WHITE, 2.0)
+        p.text(96, top + 16, item, size=13, font=3, color=INK)
+        p.line(48, top + 40, pdf.w - 48, top + 40, (0.906, 0.855, 0.776), 0.6)
+    return pdf.build(title="Pulp Design Systems", author="Pumpkin Labs", subject="Design language")
+
+
+def make_algorithms() -> bytes:
+    pdf = Pdf()
+    total = 5
+    p = pdf.new_page()
+    p.rect(0, 0, pdf.w, pdf.h, (0.957, 0.965, 0.98))
+    p.rect(0, 0, pdf.w, 240, (0.09, 0.12, 0.2))
+    p.text(56, 120, "Algorithms", size=40, font=2, color=WHITE)
+    p.text(56, 172, "Notes & Patterns", size=22, font=4, color=(0.55, 0.75, 1.0))
+    p.text(56, 300, "A compact field guide to the ideas that keep coming back:\nsearching, sorting, graphs, dynamic programming and the\nhabit of proving that a loop ends.", size=13, font=3, color=INK, leading=1.6)
+    p.rect(56, 420, pdf.w - 112, 150, (0.09, 0.12, 0.2))
+    p.text(76, 452, "def binary_search(xs, target):", size=11, font=4, color=(0.85, 0.9, 1.0))
+    p.text(76, 476, "    lo, hi = 0, len(xs) - 1", size=11, font=4, color=(0.85, 0.9, 1.0))
+    p.text(76, 500, "    while lo <= hi:", size=11, font=4, color=(0.85, 0.9, 1.0))
+    p.text(76, 524, "        mid = (lo + hi) // 2", size=11, font=4, color=(0.85, 0.9, 1.0))
+    p.text(76, 548, "        ...", size=11, font=4, color=(0.55, 0.75, 1.0))
+    topics = [("01", "Binary search", "Halve the range each step; O(log n)."), ("02", "Two pointers", "Move both ends toward the answer."), ("03", "Graph BFS", "Shortest path on unweighted graphs."), ("04", "Dynamic programming", "Remember subproblems, not answers.")]
+    for i, (num, name, desc) in enumerate(topics):
+        top = 600 + i * 42
+        p.text(56, top, num, size=12, font=4, color=PUMPKIN)
+        p.text(96, top, name, size=13, font=2, color=INK)
+        p.text(260, top, desc, size=11, font=3, color=MUTED)
+    for page_no in range(2, total + 1):
+        p = pdf.new_page()
+        p.rect(0, 0, pdf.w, pdf.h, (0.957, 0.965, 0.98))
+        p.rect(0, 0, pdf.w, 14, (0.09, 0.12, 0.2))
+        p.text(48, 70, ["Binary search", "Two pointers", "Graph BFS", "Dynamic programming"][page_no - 2], size=24, font=2, color=(0.09, 0.12, 0.2))
+        p.text(48, 100, f"Chapter {page_no - 1}", size=10, font=4, color=PUMPKIN)
+        body = LOREM if page_no % 2 == 0 else "An invariant is a sentence that stays true before and after every iteration. Write it down before writing the loop; when the loop ends, the invariant plus the exit condition should hand you the answer."
+        p.text(48, 150, body, size=12, font=3, color=INK, leading=1.65, max_width=pdf.w - 96)
+        p.rect(48, 420, pdf.w - 96, 170, (0.09, 0.12, 0.2))
+        p.text(68, 454, "while (lo <= hi) {", size=12, font=4, color=(0.85, 0.9, 1.0))
+        p.text(68, 480, "    mid = (lo + hi) / 2", size=12, font=4, color=(0.85, 0.9, 1.0))
+        p.text(68, 506, "    if (xs[mid] == target) return mid", size=12, font=4, color=(0.85, 0.9, 1.0))
+        p.text(68, 532, "    ...", size=12, font=4, color=(0.55, 0.75, 1.0))
+        p.text(68, 558, "}", size=12, font=4, color=(0.85, 0.9, 1.0))
+        for i in range(4):
+            p.rect(48 + i * 128, 640, 112, 60, [PUMPKIN, AMBER, TEAL, VIOLET][i], alpha=0.85)
+            p.text(64 + i * 128, 676, f"O(n)", size=13, font=2, color=WHITE)
+        p.text(48, pdf.h - 46, f"{page_no} / {total}", size=9, font=4, color=MUTED)
+    return pdf.build(title="Algorithms Notes", author="Sara", subject="Computer science")
+
+
+def make_persian_typography() -> bytes:
+    pdf = Pdf()
+    total = 4
+    p = pdf.new_page()
+    p.rect(0, 0, pdf.w, pdf.h, (0.984, 0.953, 0.906))
+    p.rect(0, 0, pdf.w, 26, TEAL)
+    p.rect(0, pdf.h - 26, pdf.w, 26, PUMPKIN)
+    p.circle(300, 330, 160, AMBER, alpha=0.35)
+    p.circle(300, 330, 110, BERRY, alpha=0.22)
+    p.text(60, 120, "PERSIAN TYPOGRAPHY", size=10, font=2, color=TEAL)
+    p.text(60, 190, "Persian", size=46, font=2, color=INK)
+    p.text(60, 246, "Typography", size=46, font=2, color=INK)
+    p.text(62, 320, "Rhythm, joining and the art of the\nright line height.", size=15, font=3, color=MUTED)
+    p.rect(60, 430, 220, 80, WHITE)
+    p.stroke_rect(60, 430, 220, 80, (0.906, 0.855, 0.776), 1.0)
+    p.text(78, 462, "RTL first. Digits in Persian.", size=12, font=2, color=INK)
+    p.text(78, 486, "Line height 1.55 for comfort.", size=11, font=3, color=MUTED)
+    p.text(60, 740, "PULP LIBRARY  ·  2026", size=9, font=2, color=MUTED)
+    for page_no in range(2, total + 1):
+        p = pdf.new_page()
+        p.rect(0, 0, pdf.w, pdf.h, PAPER)
+        p.rect(0, 0, pdf.w, 12, TEAL)
+        p.text(pdf.w - 96, 70, f"{page_no} / {total}", size=10, font=2, color=MUTED)
+        p.text(48, 110, ["Right to left", "Joining forms", "A calm page"][page_no - 2], size=24, font=2, color=INK)
+        p.line(48, 146, 300, 146, PUMPKIN, 2.0)
+        p.text(48, 200, LOREM, size=12, font=3, color=INK, leading=1.7, max_width=pdf.w - 96)
+        p.rect(pdf.w - 150, 420, 102, 150, [PUMPKIN, TEAL, VIOLET][page_no - 2], alpha=0.85)
+        p.circle(120, 520, 56, AMBER, alpha=0.5)
+        p.circle(170, 560, 34, BERRY, alpha=0.4)
+        p.text(48, 660, "Mirror the layout, not only the words: arrows, progress and swipe directions all flip.", size=11.5, font=3, color=MUTED, max_width=pdf.w - 96)
+    return pdf.build(title="مبانی مطالعهٔ مؤثر", author="امین", subject="تایپوگرافی فارسی")
+
+
+def make_legacy_book() -> bytes:
+    pdf = Pdf()
+    total = 3
+    for page_no in range(1, total + 1):
+        p = pdf.new_page()
+        p.rect(0, 0, pdf.w, pdf.h, (0.984, 0.953, 0.906))
+        p.rect(48, 48, 80, 10, PUMPKIN)
+        p.text(48, 100, "My Old Pulp Book" if page_no == 1 else f"Chapter {page_no - 1}", size=28, font=2, color=INK)
+        p.text(48, 170, LOREM, size=12.5, font=3, color=INK, leading=1.7, max_width=pdf.w - 96)
+        p.rect(48, 560, pdf.w - 96, 150, WHITE)
+        p.stroke_rect(48, 560, pdf.w - 96, 150, (0.906, 0.855, 0.776), 1.0)
+        p.text(70, 600, "This book was imported by Pulp 0.6.", size=14, font=3, color=INK)
+        p.text(70, 634, "After upgrading, its progress, bookmark and", size=14, font=3, color=INK)
+        p.text(70, 668, "handwritten ink annotation must still be here.", size=14, font=3, color=INK)
+        p.text(48, pdf.h - 46, f"{page_no} / {total}", size=9, font=2, color=MUTED)
+    return pdf.build(title="My Old Pulp Book", author="Pulp 0.6", subject="Migration fixture")
+
+
+def write_png_gradient(path: Path, width: int = 360, height: int = 520) -> None:
+    """Minimal PNG writer: a warm gradient cover with a pumpkin band (for the legacy fixture)."""
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        t = y / (height - 1)
+        for x in range(width):
+            if 40 <= y < 110:
+                r, g, b = 224, 102, 27
+            elif 140 <= y < 150 and 40 <= x < 220:
+                r, g, b = 36, 26, 16
+            else:
+                r = int(250 - 18 * t)
+                g = int(243 - 24 * t)
+                b = int(231 - 36 * t)
+            raw += bytes((r, g, b))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return len(data).to_bytes(4, "big") + tag + data + (zlib.crc32(tag + data) & 0xFFFFFFFF).to_bytes(4, "big")
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0)))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+
+
+def main() -> int:
+    DEBUG_SAMPLES.mkdir(parents=True, exist_ok=True)
+    TESTING_SAMPLES.mkdir(parents=True, exist_ok=True)
+    samples = {
+        "The Art of Reading.pdf": make_art_of_reading(),
+        "Pulp Design Systems.pdf": make_design_systems(),
+        "Algorithms Notes.pdf": make_algorithms(),
+        "Persian Typography.pdf": make_persian_typography(),
+    }
+    for name, data in samples.items():
+        for folder in (DEBUG_SAMPLES, TESTING_SAMPLES):
+            (folder / name).write_bytes(data)
+        print(f"wrote {name}: {len(data)} bytes")
+    legacy = make_legacy_book()
+    (TESTING_SAMPLES / "legacy-book.pdf").write_bytes(legacy)
+    write_png_gradient(TESTING_SAMPLES / "legacy-cover.png")
+    print(f"wrote legacy-book.pdf: {len(legacy)} bytes + legacy-cover.png")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

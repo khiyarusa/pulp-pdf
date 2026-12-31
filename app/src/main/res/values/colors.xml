@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pulp_ink">#1F1B16</color>
-    <color name="pulp_orange">#D96B1F</color>
-    <color name="pulp_paper">#FBF8F3</color>
-    <color name="pulp_icon_background">#241C16</color>
+    <color name="pulp_ink">#241A10</color>
+    <color name="pulp_orange">#E0661B</color>
+    <color name="pulp_paper">#FAF3E7</color>
+    <color name="pulp_icon_background">#E0661B</color>
 </resources>

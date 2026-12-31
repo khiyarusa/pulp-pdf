@@ -20,3 +20,14 @@ secret.properties
 /releases/
 
 .kotlin/
+
+!testing/samples/**/*.pdf
+!testing/samples/**/*.png
+!testing/samples/**/*.plp
+!app/src/debug/assets/samples/**/*.pdf
+
+# Rust
+rust/target/
+
+# CI-built native libraries (produced by the rust job)
+app/src/main/jniLibs/

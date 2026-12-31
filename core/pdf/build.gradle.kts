@@ -26,10 +26,7 @@ android {
 dependencies {
     api(project(":core:common"))
     api(libs.pdfium)
-    api(libs.pdfbox.android)
-    api(libs.tesseract4android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
 }

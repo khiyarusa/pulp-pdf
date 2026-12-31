@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+"""Emulator evidence capture for Pulp slice 1.
+
+Runs on a booted Android emulator (GitHub Actions `evidence` job) and produces:
+  - migration screenshots from a genuine Pulp 0.6 fixture (v1 DB + PLPA v1 ink payload)
+  - fresh-install screenshots in Persian and English
+  - a motion GIF recorded with `screenrecord` and converted with ffmpeg
+  - metrics.json (cold start, open-to-first-page, RAM, APK sizes)
+  - a11y.json (content descriptions on icon controls)
+  - logcat.txt (crash check)
+
+Usage: capture.py <debug-x86_64.apk> [release-arm64.apk]
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = Path(os.environ.get("EVIDENCE_DIR", ROOT / "docs" / "evidence" / "slice-1"))
+PKG = "dev.pumpkinlabs.pulp.debug"
+ACTIVITY = f"{PKG}/dev.pumpkinlabs.pulp.MainActivity"
+ADB = os.environ.get("ADB", "adb")
+
+
+class EvidenceError(RuntimeError):
+    pass
+
+
+def adb(*args: str, timeout: int = 90, check: bool = True, binary: bool = False):
+    cmd = [ADB, *args]
+    proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    out = proc.stdout if binary else proc.stdout.decode("utf-8", "replace")
+    err = proc.stderr.decode("utf-8", "replace")
+    if check and proc.returncode != 0:
+        raise EvidenceError(f"adb {' '.join(args)} failed ({proc.returncode}): {err.strip()}")
+    return out
+
+
+def shell(cmd: str, timeout: int = 90, check: bool = True) -> str:
+    return adb("shell", cmd, timeout=timeout, check=check).strip()
+
+
+def wait_boot(timeout: int = 300) -> None:
+    adb("wait-for-device", timeout=timeout)
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if shell("getprop sys.boot_completed", check=False) == "1":
+            break
+        time.sleep(3)
+    else:
+        raise EvidenceError("emulator did not finish booting")
+    shell("settings put global window_animation_scale 1.0")
+    shell("settings put global transition_animation_scale 1.0")
+    shell("settings put global animator_duration_scale 1.0")
+    shell("settings put system screen_off_timeout 1800000")
+    shell("svc power stayon true")
+    shell("input keyevent 82", check=False)
+    shell("wm dismiss-keyguard", check=False)
+    time.sleep(2)
+
+
+def install(apk: Path) -> None:
+    out = adb("install", "-r", str(apk), timeout=240)
+    if "Success" not in out:
+        raise EvidenceError(f"install failed: {out}")
+
+
+def launch(extras: list[str] | None = None, wait: bool = False) -> str:
+    cmd = ["am", "start"]
+    if wait:
+        cmd.append("-W")
+    cmd += ["-n", ACTIVITY]
+    if extras:
+        cmd += extras
+    return shell(" ".join(cmd))
+
+
+def force_stop() -> None:
+    shell(f"am force-stop {PKG}")
+
+
+def clear_data() -> None:
+    shell(f"pm clear {PKG}")
+
+
+def screenshot(name: str, min_bytes: int = 8000) -> Path:
+    data = adb("exec-out", "screencap", "-p", timeout=60, binary=True)
+    if not data.startswith(b"\x89PNG"):
+        raise EvidenceError(f"screenshot {name} is not a PNG ({len(data)} bytes)")
+    if len(data) < min_bytes:
+        raise EvidenceError(f"screenshot {name} is suspiciously small ({len(data)} bytes)")
+    target = OUT / name
+    target.write_bytes(data)
+    print(f"screenshot: {name} ({len(data)} bytes)")
+    return target
+
+
+def dump_ui() -> ET.Element:
+    for attempt in range(4):
+        res = shell("uiautomator dump /sdcard/pulp_ui.xml", check=False)
+        if "dumped" in res.lower() or "xml" in res.lower():
+            xml = adb("exec-out", "cat", "/sdcard/pulp_ui.xml", timeout=60, check=False)
+            if xml.strip().startswith("<?xml"):
+                try:
+                    return ET.fromstring(xml)
+                except ET.ParseError:
+                    pass
+        time.sleep(0.8)
+    raise EvidenceError("uiautomator dump failed")
+
+
+def find_node(root: ET.Element, tag: str) -> ET.Element | None:
+    for node in root.iter("node"):
+        rid = node.attrib.get("resource-id", "")
+        if rid == tag or rid.endswith(":id/" + tag):
+            return node
+    return None
+
+
+def bounds_center(node: ET.Element) -> tuple[int, int]:
+    m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.attrib.get("bounds", ""))
+    if not m:
+        raise EvidenceError(f"bad bounds on node {node.attrib.get('resource-id')}: {node.attrib.get('bounds')}")
+    x1, y1, x2, y2 = map(int, m.groups())
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def wait_for_tag(tag: str, timeout: float = 15.0) -> ET.Element:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump_ui()
+        node = find_node(root, tag)
+        if node is not None:
+            return node
+        time.sleep(0.6)
+    root = dump_ui()
+    ids = sorted({n.attrib.get("resource-id", "") for n in root.iter("node") if n.attrib.get("resource-id")})
+    raise EvidenceError(f"tag '{tag}' not found within {timeout}s; visible ids: {ids}")
+
+
+def tap_tag(tag: str, timeout: float = 15.0, settle: float = 0.0) -> None:
+    node = wait_for_tag(tag, timeout)
+    x, y = bounds_center(node)
+    shell(f"input tap {x} {y}")
+    print(f"tap: {tag} at ({x},{y})")
+    if settle > 0:
+        time.sleep(settle)
+
+
+def has_tag(tag: str) -> bool:
+    return find_node(dump_ui(), tag) is not None
+
+
+def tap_xy(x: int, y: int) -> None:
+    shell(f"input tap {x} {y}")
+
+
+def swipe(x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300, settle: float = 0.0) -> None:
+    shell(f"input swipe {x1} {y1} {x2} {y2} {duration_ms}")
+    if settle > 0:
+        time.sleep(settle)
+
+
+def type_text(text: str) -> None:
+    shell(f"input text {text}")
+
+
+def screen_size() -> tuple[int, int]:
+    out = shell("wm size")
+    m = re.search(r"(\d+)x(\d+)", out)
+    if not m:
+        return 1080, 2400
+    return int(m.group(1)), int(m.group(2))
+
+
+def push_bytes_as_pkg(remote_rel: str, data: bytes) -> None:
+    """Writes bytes into the debug app's private storage via run-as (base64, chunked)."""
+    b64 = base64.b64encode(data).decode("ascii")
+    tmp = remote_rel + ".b64"
+    shell(f"run-as {PKG} sh -c 'rm -f {tmp}'", check=False)
+    for i in range(0, len(b64), 2000):
+        chunk = b64[i : i + 2000]
+        shell(f"run-as {PKG} sh -c 'echo -n {chunk} >> {tmp}'")
+    shell(f"run-as {PKG} sh -c 'base64 -d {tmp} > {remote_rel} && rm -f {tmp}'")
+
+
+def push_legacy_fixture() -> None:
+    fixture = ROOT / "build" / "legacy-fixture"
+    if not (fixture / "pulp.db").exists():
+        subprocess.run([sys.executable, str(ROOT / "tools" / "evidence" / "seed_legacy.py"), str(fixture)], check=True)
+    shell(f"run-as {PKG} mkdir -p databases files/library files/covers files/annotations")
+    push_bytes_as_pkg("databases/pulp.db", (fixture / "pulp.db").read_bytes())
+    for path in sorted((fixture / "files").rglob("*")):
+        if path.is_file():
+            rel = "files/" + str(path.relative_to(fixture / "files"))
+            parent = str(Path(rel).parent)
+            shell(f"run-as {PKG} mkdir -p {parent}")
+            push_bytes_as_pkg(rel, path.read_bytes())
+    print("legacy fixture pushed into app private storage")
+
+
+def start_recording() -> subprocess.Popen:
+    shell("rm -f /sdcard/pulp_tour.mp4", check=False)
+    proc = subprocess.Popen(
+        [ADB, "shell", "screenrecord", "--bit-rate", "6M", "--time-limit", "40", "/sdcard/pulp_tour.mp4"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(1.5)
+    return proc
+
+
+def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
+    shell("pkill -2 screenrecord", check=False)
+    try:
+        proc.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    time.sleep(1.0)
+    mp4 = OUT / "slice1_tour.mp4"
+    adb("pull", "/sdcard/pulp_tour.mp4", str(mp4), timeout=120)
+    if not mp4.exists() or mp4.stat().st_size < 50_000:
+        raise EvidenceError("screenrecord produced no usable video")
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        gif = OUT / gif_name
+        subprocess.run(
+            [
+                ffmpeg, "-y", "-i", str(mp4), "-filter_complex",
+                "[0:v] fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
+                "-loop", "0", str(gif),
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        print(f"gif: {gif_name} ({gif.stat().st_size} bytes)")
+    else:
+        print("WARNING: ffmpeg not found; GIF not generated")
+    mp4.unlink(missing_ok=True)
+
+
+def ensure_chrome() -> None:
+    """The reader hides its floating chrome after a few seconds; tap the centre to bring it back."""
+    if not has_tag("palette_button"):
+        w, h = screen_size()
+        tap_xy(w // 2, int(h * 0.5))
+        time.sleep(0.9)
+    wait_for_tag("palette_button", timeout=8)
+
+
+def dump_logcat(name: str) -> str:
+    text = adb("logcat", "-d", "-t", "800", timeout=60, check=False)
+    (OUT / name).write_text(text)
+    return text
+
+
+def assert_no_crash(log_text: str) -> None:
+    for line in log_text.splitlines():
+        if "FATAL EXCEPTION" in line or "AndroidRuntime: Process: " + PKG in line:
+            raise EvidenceError(f"crash detected in logcat: {line}")
+
+
+def migration_phase() -> None:
+    print("=== migration phase (Pulp 0.6 fixture) ===")
+    force_stop()
+    clear_data()
+    install(APK_PATH)
+    push_legacy_fixture()
+    launch(["--es", "pulp.debug.lang", "fa"])
+    time.sleep(4.0)
+    wait_for_tag("continue_card", timeout=20)
+    screenshot("migration_library_fa.png")
+    tap_tag("continue_card")
+    time.sleep(3.5)
+    wait_for_tag("reader_root", timeout=20)
+    screenshot("migration_reader_fa.png")
+    log = dump_logcat("logcat_migration.txt")
+    assert_no_crash(log)
+    assert "open_to_first_page_ms" in log, "PulpOpen timing missing in migration logcat"
+    tap_tag("reader_back", settle=1.2)
+
+
+def fresh_tour() -> None:
+    print("=== fresh-install tour (fa) ===")
+    force_stop()
+    clear_data()
+    launch(["--ez", "pulp.debug.seed", "true", "--es", "pulp.debug.lang", "fa"])
+    time.sleep(4.5)
+    wait_for_tag("continue_card", timeout=25)
+    screenshot("library_fa.png")
+
+    tap_tag("view_toggle", settle=1.2)
+    screenshot("library_list_fa.png")
+    tap_tag("view_toggle", settle=1.0)
+
+    tap_tag("search_field", settle=0.5)
+    type_text("pulp")
+    time.sleep(0.5)
+    shell("input keyevent 4")
+    time.sleep(0.8)
+    screenshot("library_search_fa.png")
+    tap_tag("search_clear", settle=0.9)
+
+    w, h = screen_size()
+    proc = start_recording()
+    time.sleep(0.8)
+    # live language switch EN → FA (mirrors the layout)
+    tap_tag("language_toggle", settle=1.3)
+    tap_tag("language_toggle", settle=1.1)
+    # live search
+    tap_tag("search_field", settle=0.5)
+    type_text("art")
+    time.sleep(0.9)
+    shell("input keyevent 4")
+    time.sleep(0.5)
+    tap_tag("search_clear", settle=0.9)
+    # open the book (shared element) and turn a page
+    tap_tag("continue_card")
+    time.sleep(2.6)
+    swipe(int(w * 0.18), int(h * 0.52), int(w * 0.86), int(h * 0.52), 320, settle=1.4)
+    ensure_chrome()
+    # palette: night theme + sepia filter, capture, then back to paper + normal
+    tap_tag("palette_button", settle=1.1)
+    tap_tag("theme_NIGHT", settle=1.2)
+    tap_tag("filter_SEPIA", settle=1.1)
+    screenshot("reader_palette_fa.png")
+    tap_tag("theme_PAPER", settle=1.0)
+    tap_tag("filter_NORMAL", settle=0.8)
+    tap_tag("palette_button", settle=0.8)
+    # pen: draw two strokes, capture, finish
+    tap_tag("pen_button", settle=1.1)
+    swipe(int(w * 0.28), int(h * 0.40), int(w * 0.72), int(h * 0.45), 450, settle=0.4)
+    swipe(int(w * 0.72), int(h * 0.45), int(w * 0.58), int(h * 0.60), 450, settle=0.6)
+    screenshot("reader_pen_fa.png")
+    tap_tag("pen_done", settle=0.7)
+    tap_tag("bookmark_button", settle=0.9)
+    tap_tag("reader_back", settle=1.6)
+    stop_recording(proc, "slice1_tour.gif")
+    dump_logcat("logcat_tour.txt")
+
+
+def english_phase() -> None:
+    print("=== english screenshots ===")
+    ensure_chrome()
+    tap_tag("language_toggle", settle=1.4)
+    wait_for_tag("continue_card", timeout=10)
+    screenshot("library_en.png")
+    tap_tag("continue_card")
+    time.sleep(2.8)
+    wait_for_tag("reader_root", timeout=15)
+    ensure_chrome()
+    screenshot("reader_en.png")
+    tap_tag("palette_button", settle=1.1)
+    screenshot("reader_palette_en.png")
+    tap_tag("palette_button", settle=0.8)
+    tap_tag("pen_button", settle=1.1)
+    screenshot("reader_pen_en.png")
+    tap_tag("pen_done", settle=0.7)
+    tap_tag("reader_back", settle=1.4)
+    dump_logcat("logcat_english.txt")
+
+
+def collect_metrics(release_apk: Path | None) -> dict:
+    print("=== metrics ===")
+    force_stop()
+    time.sleep(1.0)
+    out = launch(["--es", "pulp.debug.lang", "fa"], wait=True)
+    total = re.search(r"TotalTime:\s*(\d+)", out)
+    wait_time = re.search(r"WaitTime:\s*(\d+)", out)
+    time.sleep(3.5)
+    tap_tag("continue_card")
+    time.sleep(3.8)
+    wait_for_tag("reader_root", timeout=15)
+    log = adb("logcat", "-d", "-s", "PulpOpen", timeout=60, check=False)
+    open_ms = [int(v) for v in re.findall(r"open_to_first_page_ms=(\d+)", log)]
+    meminfo = shell(f"dumpsys meminfo {PKG}", timeout=60, check=False)
+    pss_kb = None
+    m = re.search(r"TOTAL PSS:\s*(\d+)", meminfo)
+    if not m:
+        m = re.search(r"TOTAL\s+(\d+)\s+", meminfo)
+    if m:
+        pss_kb = int(m.group(1))
+    metrics = {
+        "package": PKG,
+        "cold_start_total_ms": int(total.group(1)) if total else None,
+        "cold_start_wait_ms": int(wait_time.group(1)) if wait_time else None,
+        "open_to_first_page_ms": open_ms[-1] if open_ms else None,
+        "reader_total_pss_mb": round(pss_kb / 1024.0, 1) if pss_kb else None,
+        "debug_x86_64_apk_bytes": APK_PATH.stat().st_size if APK_PATH.exists() else None,
+        "release_arm64_apk_bytes": release_apk.stat().st_size if release_apk and release_apk.exists() else None,
+        "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    (OUT / "metrics.json").write_text(json.dumps(metrics, indent=2))
+    print(json.dumps(metrics, indent=2))
+    return metrics
+
+
+def collect_a11y() -> None:
+    print("=== accessibility dump ===")
+    tap_tag("reader_back", settle=1.3, timeout=6) if has_tag("reader_back") else None
+    root = dump_ui()
+    clickable = [n for n in root.iter("node") if n.attrib.get("clickable") == "true"]
+    with_desc = [n for n in clickable if n.attrib.get("content-desc", "").strip()]
+    missing = [
+        {"resource_id": n.attrib.get("resource-id", ""), "class": n.attrib.get("class", "")}
+        for n in clickable
+        if not n.attrib.get("content-desc", "").strip()
+    ]
+    report = {
+        "screen": "library",
+        "clickable_nodes": len(clickable),
+        "clickable_with_description": len(with_desc),
+        "missing_descriptions": missing,
+    }
+    (OUT / "a11y.json").write_text(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2))
+
+
+def verify_outputs() -> None:
+    required = [
+        "library_fa.png", "library_en.png", "library_list_fa.png", "library_search_fa.png",
+        "reader_fa.png", "reader_en.png", "reader_palette_fa.png", "reader_palette_en.png",
+        "reader_pen_fa.png", "reader_pen_en.png", "migration_library_fa.png", "migration_reader_fa.png",
+        "slice1_tour.gif", "metrics.json", "a11y.json",
+    ]
+    missing = []
+    for name in required:
+        path = OUT / name
+        if not path.exists() or path.stat().st_size < 2000:
+            missing.append(name)
+    if missing:
+        raise EvidenceError(f"missing evidence outputs: {missing}")
+    print(f"all {len(required)} evidence outputs present in {OUT}")
+
+
+def main() -> int:
+    global APK_PATH
+    if len(sys.argv) < 2:
+        print("usage: capture.py <debug-x86_64.apk> [release-arm64.apk]")
+        return 2
+    APK_PATH = Path(sys.argv[1]).resolve()
+    release_apk = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
+    OUT.mkdir(parents=True, exist_ok=True)
+    wait_boot()
+    print("emulator booted; screen:", shell("wm size"))
+    migration_phase()
+    fresh_tour()
+    english_phase()
+    # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
+    shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")
+    collect_metrics(release_apk)
+    collect_a11y()
+    verify_outputs()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except EvidenceError as exc:
+        print(f"EVIDENCE FAILED: {exc}", file=sys.stderr)
+        try:
+            dump_logcat("logcat_failure.txt")
+        except Exception:
+            pass
+        sys.exit(1)

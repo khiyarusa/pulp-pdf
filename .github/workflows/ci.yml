@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, update-v2]
   workflow_dispatch:
 
 concurrency:
@@ -14,10 +14,79 @@ permissions:
   contents: read
 
 jobs:
-  android:
-    name: Test, lint and build
+  rust:
+    name: Rust core (fmt, clippy, tests, Android libs, bindings)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+          components: rustfmt, clippy
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Format check
+        working-directory: rust
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Rust tests (unit, property, legacy fixture)
+        working-directory: rust
+        run: cargo test --workspace --locked
+
+      - name: Install Android NDK
+        run: |
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then SDKMANAGER="$(find "$ANDROID_HOME" -path '*/bin/sdkmanager' | head -1)"; fi
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "ndk;27.2.12479018" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      - name: Build Android libraries (arm64-v8a, armeabi-v7a, x86_64)
+        working-directory: rust
+        run: |
+          cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release -p pulp-core --locked
+          ls -la ../app/src/main/jniLibs/*/libpulp_core.so
+
+      - name: Generate Kotlin bindings and verify they are in sync
+        working-directory: rust
+        run: |
+          cargo build --features cli -p pulp-core --locked
+          cargo run --locked --features cli --bin uniffi-bindgen -- generate --library target/debug/libpulp_core.so --language kotlin --out-dir ../core/rust/src/main/kotlin
+          git diff --exit-code -- ../core/rust/src/main/kotlin || (echo "::error::Generated UniFFI bindings are out of sync. Run the same command and commit core/rust/src/main/kotlin." && exit 1)
+
+      - name: Upload Rust artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulp-core-android
+          path: |
+            app/src/main/jniLibs
+            core/rust/src/main/kotlin
+          retention-days: 7
+
+  android:
+    name: Android (tests, lint, debug + release APKs)
+    runs-on: ubuntu-latest
+    needs: rust
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,38 +113,109 @@ jobs:
         with:
           cache-read-only: false
 
+      - name: Download Rust artifacts (native libs + generated bindings)
+        uses: actions/download-artifact@v4
+        with:
+          name: pulp-core-android
+          path: .
+
       - name: JVM unit tests
-        run: ./gradlew :core:common:test :feature:reader:testDebugUnitTest --console=plain
+        run: ./gradlew :core:common:test :core:data:testDebugUnitTest :core:ui:testDebugUnitTest :feature:library:testDebugUnitTest :feature:reader:testDebugUnitTest --console=plain
 
       - name: Android Lint
         run: ./gradlew :app:lintDebug --console=plain
 
-      - name: Build debug and release artifacts
+      - name: Build debug, release (R8 + ABI splits) and AAB
         run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
 
-      - name: Checksums
+      - name: Checksums and size budget
         run: |
           mkdir -p ci-artifacts
           cp app/build/outputs/apk/debug/*.apk ci-artifacts/ 2>/dev/null || true
           cp app/build/outputs/apk/release/*.apk ci-artifacts/ 2>/dev/null || true
           cp app/build/outputs/bundle/release/*.aab ci-artifacts/ 2>/dev/null || true
-          (cd ci-artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
-          ls -lh ci-artifacts
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-and-lint-reports
-          path: |
-            core/common/build/reports/tests/
-            feature/reader/build/reports/tests/
-            app/build/reports/lint-results-debug.html
-            app/build/reports/lint-results-debug.txt
+          (cd ci-artifacts && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt && ls -lh)
+          ARM64=$(ls ci-artifacts/*arm64-v8a*release*.apk | head -1)
+          SIZE=$(stat -c %s "$ARM64")
+          echo "release arm64 APK: $ARM64 -> $SIZE bytes ($((SIZE / 1024 / 1024)) MB)"
+          echo "### Slice-1 APK sizes" >> "$GITHUB_STEP_SUMMARY"
+          ls -l ci-artifacts/*.apk ci-artifacts/*.aab 2>/dev/null | awk '{print "- `" $9 "`: " $5 " bytes"}' >> "$GITHUB_STEP_SUMMARY" || true
+          if [ "$SIZE" -gt 31457280 ]; then
+            echo "::error::release arm64 APK ($SIZE bytes) exceeds the 30 MB budget"
+            exit 1
+          fi
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pulp-debug-and-unsigned-artifacts
+          name: pulp-android-artifacts
           path: ci-artifacts/
           retention-days: 14
+
+      - name: Upload test and lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulp-test-reports
+          path: |
+            **/build/reports/tests/
+            app/build/reports/lint-results-debug.*
+          retention-days: 7
+
+  evidence:
+    name: Emulator evidence (screenshots, GIF, metrics)
+    runs-on: ubuntu-latest
+    needs: android
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/update-v2')
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download Android artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pulp-android-artifacts
+          path: ci-artifacts
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Ensure ffmpeg
+        run: command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
+
+      - name: Generate legacy 0.6 fixture
+        run: python3 tools/evidence/seed_legacy.py build/legacy-fixture
+
+      - name: Run emulator capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          script: |
+            set -e
+            DEBUG_APK=$(ls ci-artifacts/*x86_64*debug*.apk | head -1)
+            RELEASE_APK=$(ls ci-artifacts/*arm64-v8a*release*.apk | head -1)
+            echo "debug APK: $DEBUG_APK"
+            echo "release APK: $RELEASE_APK"
+            python3 tools/evidence/capture.py "$DEBUG_APK" "$RELEASE_APK"
+
+      - name: Upload slice-1 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slice-1-evidence
+          path: docs/evidence/slice-1/
+          retention-days: 30

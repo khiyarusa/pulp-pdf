@@ -1,0 +1,20 @@
+[workspace]
+members = ["pulp-core"]
+resolver = "2"
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/khiyarusa/pulp-pdf"
+
+[workspace.dependencies]
+uniffi = "0.28.3"
+thiserror = "2.0.24"
+proptest = "1.12.0"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "debuginfo"
