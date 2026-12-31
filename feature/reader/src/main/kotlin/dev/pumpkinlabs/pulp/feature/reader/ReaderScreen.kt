@@ -167,9 +167,10 @@ fun ReaderScreen(
             .background(background)
             .testTag("reader_root"),
     ) {
+        val errorState = state.error
         when {
-            state.error != null -> ReaderErrorState(
-                error = state.error,
+            errorState != null -> ReaderErrorState(
+                error = errorState,
                 strings = strings,
                 palette = palette,
                 onRetry = viewModel::retry,
