@@ -621,17 +621,36 @@ def collect_a11y() -> None:
     wait_for_tag("library_root", timeout=10)
     root = dump_ui()
     clickable = [n for n in root.iter("node") if n.attrib.get("clickable") == "true"]
-    with_desc = [n for n in clickable if n.attrib.get("content-desc", "").strip()]
+
+    def description_of(node: ET.Element) -> str:
+        own = node.attrib.get("content-desc", "").strip()
+        if own:
+            return own
+        for child in node.iter("node"):
+            if child is node:
+                continue
+            desc = child.attrib.get("content-desc", "").strip()
+            if desc:
+                return desc
+        return ""
+
+    described = [(n, description_of(n)) for n in clickable]
+    with_desc = [n for n, desc in described if desc]
     missing = [
         {"resource_id": n.attrib.get("resource-id", ""), "class": n.attrib.get("class", "")}
-        for n in clickable
-        if not n.attrib.get("content-desc", "").strip()
+        for n, desc in described
+        if not desc
     ]
     report = {
         "screen": "library",
         "clickable_nodes": len(clickable),
         "clickable_with_description": len(with_desc),
         "missing_descriptions": missing,
+        "descriptions": [
+            {"resource_id": n.attrib.get("resource-id", ""), "description": desc}
+            for n, desc in described
+            if desc
+        ],
     }
     (OUT / "a11y.json").write_text(json.dumps(report, indent=2))
     xml = adb("exec-out", "cat", "/sdcard/pulp_ui.xml", timeout=60, check=False)

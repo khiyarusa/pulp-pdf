@@ -1,0 +1,1005 @@
+--------- beginning of main
+12-31 20:23:27.165   524   900 D BufferPoolAccessor2.0: bufferpool2 0x7a8808091f48 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/18 (fetch/transfer)
+12-31 20:23:27.166   837  1189 D BufferPoolAccessor2.0: bufferpool2 0x7a880804bdb8 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/36 (fetch/transfer)
+12-31 20:23:27.168   837  1189 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a880804bdb8 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 36, 83% unfetched
+12-31 20:23:27.168   837  1189 D BufferPoolAccessor2.0: bufferpool2 0x7a8808054188 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/38 (fetch/transfer)
+12-31 20:23:27.168   837  1189 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a8808054188 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 38, 84% unfetched
+12-31 20:23:27.168   837  1189 D BufferPoolAccessor2.0: bufferpool2 0x7a880804e758 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/18 (fetch/transfer)
+12-31 20:23:27.168   837  1189 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a880804e758 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 18, 67% unfetched
+12-31 20:23:27.168   524   900 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a8808091f48 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 18, 67% unfetched
+12-31 20:23:27.169   524   900 D BufferPoolAccessor2.0: bufferpool2 0x7a880808e0d8 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/24 (fetch/transfer)
+12-31 20:23:27.169   524   900 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a880808e0d8 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 24, 75% unfetched
+12-31 20:23:27.169   524   900 D BufferPoolAccessor2.0: bufferpool2 0x7a8808094448 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/26 (fetch/transfer)
+12-31 20:23:27.169   524   900 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a8808094448 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 26, 81% unfetched
+12-31 20:23:27.169   524   627 D BufferPoolAccessor2.0: bufferpool2 0x7a8808093418 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/34 (fetch/transfer)
+12-31 20:23:27.169   524   627 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a8808093418 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 34, 85% unfetched
+12-31 20:23:27.169   524   629 D BufferPoolAccessor2.0: bufferpool2 0x7a880808d9e8 : 0(0 size) total buffers - 0(0 size) used buffers - 1/7 (recycle/alloc) - 6/24 (fetch/transfer)
+12-31 20:23:27.169   524   629 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a880808d9e8 cached: 0/0M, 0/0% in use; allocs: 7, 14% recycled; transfers: 24, 75% unfetched
+12-31 20:23:27.169   524   629 D BufferPoolAccessor2.0: bufferpool2 0x7a88080905d8 : 0(0 size) total buffers - 0(0 size) used buffers - 2/7 (recycle/alloc) - 5/34 (fetch/transfer)
+12-31 20:23:27.169   524   629 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x7a88080905d8 cached: 0/0M, 0/0% in use; allocs: 7, 29% recycled; transfers: 34, 85% unfetched
+12-31 20:23:27.209   467  5651 I CCodecBufferChannel: [c2.android.vorbis.decoder#898] Created output block pool with allocatorID 16 => poolID 26 - OK
+12-31 20:23:27.209   467  5651 D CCodecBufferChannel: [c2.android.vorbis.decoder#898] Configured output block pool ids 26 => OK
+12-31 20:23:27.210   467  5651 I DMABUFHEAPS: Using DMA-BUF heap named: system
+12-31 20:23:27.221  1442  3876 I ChimeraConfigService: Scheduling checkin every 120 seconds, with flex of 60 seconds [CONTEXT service_id=264 ]
+12-31 20:23:27.227  1442  4602 W gle.android.gms: Long monitor contention with owner [com.google.android.gms.chimera.container.intentoperation.GmsIntentOperationChimeraService-Executor] processing com.google.android.gms.ipa.appsindexer.IpaPackageBroadcastIntentOperation for action android.intent.action.PACKAGE_CHANGED (3876) at void hjm.run()(:com.google.android.gms@231818047@23.18.18 (190800-535401451):3) waiters=0 in void hjm.run() for 47.828s
+12-31 20:23:27.227  1442  4602 I ChimeraConfigurator: Starting update, reason: 4 urgentFeatures: maps_core:-1
+12-31 20:23:27.291  1916  3342 W A       : [Download] response code: 400
+12-31 20:23:27.400  1568  1596 I .apps.wellbeing: Background young concurrent copying GC freed 88179(4137KB) AllocSpace objects, 0(0B) LOS objects, 40% free, 5889KB/9830KB, paused 31us,18us total 467.107ms
+12-31 20:23:27.401   467  5651 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-31 20:23:27.402   474  1193 I hw-BpHwBinder: onLastStrongRef automatically unlinking death recipients
+12-31 20:23:27.402   474  5670 D BufferPoolAccessor2.0: Destruction - bufferpool2 0x74c66dc3e438 cached: 0/0M, 0/0% in use; allocs: 0, 0% recycled; transfers: 0, 0% unfetched
+12-31 20:23:27.402   467  5650 D MediaCodec: flushMediametrics
+12-31 20:23:27.436   467  5618 D NuPlayerDriver: notifyResetComplete(0x7b2f87832790)
+12-31 20:23:27.436   467  3218 W AMessage: failed to post message as target looper for handler 0 is gone.
+12-31 20:23:27.442   524  2934 I MediaFocusControl: abandonAudioFocus() from uid/pid 10168/837 clientId=android.media.AudioManager@8fd657f
+12-31 20:23:27.504  1442  5515 D SharedPreferencesImpl: Time required to fsync /data/user/0/com.google.android.gms/shared_prefs/AppDataSearch-main-icing-settings.xml: [<1: 0, <2: 5, <4: 4, <8: 3, <16: 1, <32: 2, <64: 2, <128: 1, <256: 1, <512: 1, <1024: 0, <2048: 0, <4096: 0, <8192: 0, <16384: 0, >=16384: 0]
+12-31 20:23:27.579  5312  5321 I labs.pulp.debug: NativeAlloc concurrent copying GC freed 78851(3082KB) AllocSpace objects, 1(16KB) LOS objects, 49% free, 7065KB/13MB, paused 289us,11us total 305.837ms
+12-31 20:23:27.609  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:27.616  1403  1488 E bwfc    : Phenotype API error. Event # edax@99e27dde, EventCode: 5 [CONTEXT service_id=51 ]
+12-31 20:23:27.616  1403  1488 E bwfc    : bwdx: 29501: Stale snapshot for com.google.android.libraries.search.device#com.google.android.tts(change count changed - expected 2  but was 1)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at bwfg.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):16)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at bwff.g(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.616  1403  1488 E bwfc    : 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: operation=CommitToConfigurationOperationCall, opStatusCode=29501 [CONTEXT service_id=51 ]
+12-31 20:23:27.616  1403  1488 W AsyncOperation: OperationException[Status{statusCode=Stale snapshot for com.google.android.libraries.search.device#com.google.android.tts(change count changed - expected 2  but was 1), resolution=null}]
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.616  1403  1488 W AsyncOperation: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:27.623  2403  2403 I PhenotypeBackgroundRecv: Skipping com.google.android.libraries.search.audio.device#com.google.android.tts which doesn't use ProcessStable flags.
+12-31 20:23:27.630  1442  1451 I gle.android.gms: Background young concurrent copying GC freed 72973(3480KB) AllocSpace objects, 52(2744KB) LOS objects, 19% free, 19MB/24MB, paused 42us,15us total 357.195ms
+12-31 20:23:27.635  1442  2570 W gle.android.gms: Long monitor contention with owner lowpool[21] (5515) at void arld.a(android.content.pm.PackageInfo, boolean, arkj, android.accounts.Account[], boolean, arck)(:com.google.android.gms@231818047@23.18.18 (190800-535401451):33) waiters=3 in long asbw.d(java.lang.String) for 311ms
+12-31 20:23:27.636  1442  1495 W gle.android.gms: Long monitor contention with owner lowpool[21] (5515) at void arld.a(android.content.pm.PackageInfo, boolean, arkj, android.accounts.Account[], boolean, arck)(:com.google.android.gms@231818047@23.18.18 (190800-535401451):33) waiters=1 in long asbw.d(java.lang.String) for 425ms
+12-31 20:23:27.636  1442  4722 W gle.android.gms: Long monitor contention with owner lowpool[21] (5515) at void arld.a(android.content.pm.PackageInfo, boolean, arkj, android.accounts.Account[], boolean, arck)(:com.google.android.gms@231818047@23.18.18 (190800-535401451):33) waiters=0 in long asbw.d(java.lang.String) for 465ms
+12-31 20:23:27.638  1442  3595 W gle.android.gms: Long monitor contention with owner lowpool[21] (5515) at void arld.a(android.content.pm.PackageInfo, boolean, arkj, android.accounts.Account[], boolean, arck)(:com.google.android.gms@231818047@23.18.18 (190800-535401451):33) waiters=2 in long asbw.d(java.lang.String) for 314ms
+12-31 20:23:27.652  1403  1488 E bwfc    : Phenotype API error. Event # edax@29bab38b, EventCode: 5 [CONTEXT service_id=51 ]
+12-31 20:23:27.652  1403  1488 E bwfc    : bwdx: 29501: Stale snapshot for com.google.android.googlequicksearchbox(change count changed - expected 2  but was 1)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at bwfg.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):16)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at bwff.g(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.652  1403  1488 E bwfc    : 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: operation=CommitToConfigurationOperationCall, opStatusCode=29501 [CONTEXT service_id=51 ]
+12-31 20:23:27.652  1403  1488 W AsyncOperation: OperationException[Status{statusCode=Stale snapshot for com.google.android.googlequicksearchbox(change count changed - expected 2  but was 1), resolution=null}]
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:27.652  1403  1488 W AsyncOperation: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:27.665  1916  2411 E A       : Failed to commit flags to Phenotype. Stale snapshot for com.google.android.googlequicksearchbox(change count changed - expected 2  but was 1) (29501)
+12-31 20:23:27.683  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:27.684  1916  3038 I BgTaskExecutorImpl: Starting EXCLUSIVE background task FETCH_CONFIGS_FROM_PHENOTYPE.
+12-31 20:23:27.688  1916  3015 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:27.724  1442  5656 I MS_Utils: version of com.google.android.apps.maps = 1066937505
+--------- beginning of system
+12-31 20:23:27.733   524  2934 W JobScheduler: Job didn't exist in JobStore: b7d9af8 #u0a132/-43 com.google.android.googlequicksearchbox/com.google.android.apps.gsa.tasks.BackgroundTasksJobService
+12-31 20:23:27.734  1568  1728 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:27.737  1916  1916 I A       : Refusing EXCLUSIVE task 21, it is already pending. Try again in 359 seconds.
+12-31 20:23:27.746  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:27.746  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:27.747  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:27.747  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:27.755  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:27.756  1442  5656 I MS_Utils: version of com.google.android.apps.maps = 1066937505
+12-31 20:23:27.765  1442  5515 I Icing   : updateResources: need to parse arkh{com.google.android.gms}
+12-31 20:23:27.780  1671  5601 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:27.783  1403  1403 D CompatibilityChangeReporter: Compat change id reported: 119147584; UID 10131; state: ENABLED
+12-31 20:23:27.786  1442  3595 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.gms componentName=AppsCorpus serviceId=36
+12-31 20:23:27.804   524   553 D ActivityManager: sync unfroze 3924 com.google.android.gm for 3
+12-31 20:23:27.843  5519  5566 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.libraries.consentverifier#com.google.android.googlequicksearchbox
+12-31 20:23:27.844  5519  5519 I PhenotypeBackgroundRecv: Skipping assistant_auto_tng_libraries_device#com.google.android.googlequicksearchbox which doesn't use ProcessStable flags.
+12-31 20:23:27.844  5519  5519 I PhenotypeBackgroundRecv: Skipping assistant_auto_tng_libraries_user#com.google.android.googlequicksearchbox which doesn't use ProcessStable flags.
+12-31 20:23:27.845  5519  5519 I PhenotypeBackgroundRecv: Skipping com.google.android.googlequicksearchbox which doesn't use ProcessStable flags.
+12-31 20:23:27.857  1671  1671 V ClearcutMetricXmitter: Transmission is done.
+12-31 20:23:27.887  1546  1546 I PhenotypeModule: PhenotypeModule.receiveBroadcast():373 onReceive() urgent = false
+12-31 20:23:27.888  1546  1546 I PhenotypeModule: PhenotypeModule.maybeFetchAndUpdate():166 maybeFetchAndUpdate: start new task to fetch
+12-31 20:23:27.897  1546  2152 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.libraries.consentverifier#com.google.android.inputmethod.latin
+12-31 20:23:27.907  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:27.939  1024  1024 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+12-31 20:23:27.940  1403  1488 W BpBinder: Large outgoing transaction of 323624 bytes, interface descriptor , code 4
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_birthdaydoodle_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_call_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_canvas_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_chkpkg_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_crashtest_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_dining_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_doodle_notifications_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_imageviewer_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_ipa_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_jslocation_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_localintent_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_messaging_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_nativesrp_activity_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_nativesrp_presenter_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_nowcontent_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_recents_activity_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_save_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_searchresults_activity_jar__name to integer.
+12-31 20:23:27.947  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_test_jar__name to integer.
+12-31 20:23:27.948  1916  2499 W A       : Can't format flag AndroidGsaVelourJars__velour_weather_jar__name to integer.
+12-31 20:23:27.948  1916  2499 W A       : Can't format flag bindle_flags__bloblobber_blob to integer.
+12-31 20:23:27.948  1916  2499 W A       : Can't format flag bindle_flags__velour_jar to integer.
+12-31 20:23:27.951  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:27.968  1916  2470 I A       : Refusing EXCLUSIVE task 24, it is already pending. Try again in 299 seconds.
+12-31 20:23:27.968  1024  1024 V MediaPlayerList: mPackageChangedBroadcastReceiver: action: android.intent.action.PACKAGE_CHANGED
+12-31 20:23:27.972  2911  5691 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:27.987  1916  2489 I FedAssExpListener: Fed-ass not supported for signed out users.
+12-31 20:23:27.987  1916  2489 I FedAssExpListener: Successfully processed experiments changed.
+12-31 20:23:27.987  1916  2489 I A       : NGA disabled since it's running Panthera and at least one a11y feature is on.
+12-31 20:23:27.990  1916  2470 I OpaEligibilityChecker: send OpaEligibilityChange broadcast to CommonBroadcastReceiver
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: Invalid input from icing corpus JSON flag.
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: android.util.MalformedJsonException: Use JsonReader.setLenient(true) to accept malformed JSON at line 123 column 2
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at android.util.JsonReader.syntaxError(JsonReader.java:1162)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at android.util.JsonReader.checkLenient(JsonReader.java:840)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at android.util.JsonReader.nextInArray(JsonReader.java:615)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at android.util.JsonReader.peek(JsonReader.java:345)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at android.util.JsonReader.hasNext(JsonReader.java:321)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.k.c(PG:7)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.apps.gsa.searchbox.c.b.b.j.a(Unknown Source:2)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.apps.gsa.search.core.i.r.run(PG:5)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.libraries.gsa.k.a.h.run(PG:2)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.apps.gsa.shared.util.c.a.cf.b(PG:1)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.apps.gsa.shared.util.c.a.ci.run(PG:1)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.libraries.i.ae.run(PG:1)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.libraries.i.k.run(PG:2)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at com.google.android.libraries.i.p.run(PG:4)
+12-31 20:23:27.999  1916  2470 W CorpusConfigHelper: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:28.009  1442  1451 W gle.android.gms: Cleared Reference was only reachable from finalizer (only reported once)
+12-31 20:23:28.011  1442  1451 I gle.android.gms: Background concurrent copying GC freed 202141(9534KB) AllocSpace objects, 17(1988KB) LOS objects, 49% free, 13MB/26MB, paused 32us,14us total 146.846ms
+12-31 20:23:28.026  2911  2911 I PhenotypeBackgroundRecv: Skipping com.google.android.dialer which doesn't use ProcessStable flags.
+12-31 20:23:28.049  5610  5610 W AccessibilityNodeInfoDumper: Fetch time: 61ms
+12-31 20:23:28.051  1648  1680 I AiAiEcho: Settings changed for uri: content://settings/secure/accessibility_enabled
+12-31 20:23:28.052  1648  1765 I AiAiEcho: Predicting[0]: 
+12-31 20:23:28.052  1648  1765 I AiAiEcho: EchoTargets: 
+12-31 20:23:28.052  1648  1765 I AiAiEcho: Filtered by AiAi flag check: 
+12-31 20:23:28.052  1648  1765 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-31 20:23:28.053  1648  1765 I AiAiEcho: Predicting[0]: 
+12-31 20:23:28.053  1648  1765 I AiAiEcho: EchoTargets: 
+12-31 20:23:28.053  1648  1765 I AiAiEcho: Filtered by AiAi flag check: 
+12-31 20:23:28.053  1648  1765 I AiAiEcho: Ranked targets strategy: SORT, count: 0, ranking metadata: 
+12-31 20:23:28.053  1648  1765 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface lockscreen with targets# 0 (types=[])
+12-31 20:23:28.053   837   837 W PageIndicator: Total number of pages invalid: 0. Assuming 1 page.
+12-31 20:23:28.053  1648  1765 I AiAiEcho: #postPredictionTargets: Sending updates to UISurface home with targets# 0 (types=[])
+12-31 20:23:28.055   524  2142 W WindowMagnificationMgr: requestConnection duplicated request: connect=false, mConnectionState=DISCONNECTED
+12-31 20:23:28.055   524  2142 D AccessibilityManagerService: restoreCurrentUserForTestAutomationIfNeededLocked(): ignoring because device doesn't support visible background users
+12-31 20:23:28.060  1916  2411 I A       : NGA enabled in interactor.
+12-31 20:23:28.060  1916  2411 I A       : Nga state changed to NgaStateDetails{state=ENABLED, isSpecialExperience=false}
+12-31 20:23:28.063  1671  5595 I A       : Initializing all components
+12-31 20:23:28.065  1671  5595 I A       : APA or Classic session decision: SessionDecision(sessionVariance=CLASSIC, platformVariance=CLASSIC, justification=CURRENT_PLATFORM_VARIANCE).
+12-31 20:23:28.073  1671  2160 I A       : onIsEnabledChanged, isEnabled: false
+12-31 20:23:28.080  5610  5610 D AndroidRuntime: Shutting down VM
+12-31 20:23:28.081  1442  1495 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.googlequicksearchbox componentName=agsa_icing_connection serviceId=32
+12-31 20:23:28.085   524   524 D BatterySaverPolicy: accessibility changed to false, updating policy.
+12-31 20:23:28.094  1442  2570 I Icing   : IndexChimeraService.getServiceInterface callingPackage=com.google.android.googlequicksearchbox componentName=agsa_icing_connection serviceId=33
+12-31 20:23:28.098   524   617 W ActivityManager: Unable to start service Intent { act=com.google.android.gms.drive.ApiService.RESET_AFTER_BOOT flg=0x4 cmp=com.google.android.gms/.drive.api.ApiService (has extras) } U=0: not found
+12-31 20:23:28.107  1671  5595 I A       : [Memory] eligibility: StashEligibility{6}
+12-31 20:23:28.108  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.110  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.110  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.111  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.111  1442  5515 W Icing   : No valid account for uploading user actions
+12-31 20:23:28.112  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.112  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.113  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.113  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.113  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.114  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.114  1671  2160 I A       : onOpaVisibilityChanged: false
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.116  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.117  1671  2160 I A       : Setting session to type: NO_SESSION
+12-31 20:23:28.117  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.117  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.117  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.119  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.119  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.120  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.120  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.120  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.120  1671  2160 I A       : setNavBarVisible: GestureNavBarVisible{navbarVisible=true}
+12-31 20:23:28.120  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.123  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.123  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.123  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.124  1671  2141 I A       : State changed: IDLE => IDLE by NGA_STATE_CHANGED and N/A with Optional.empty
+12-31 20:23:28.125  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.128  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.128  1671  2160 W A       : Disposing empty manager. Did you forgot to subscribe observables?
+12-31 20:23:28.128  1671  2160 I A       : onDisabled. Registered: false
+12-31 20:23:28.129  1671  2141 I A       : Recognizer choice: (recognizer_type: 1, recognizer_mode: 1, choice_reason: 4)
+12-31 20:23:28.130  3049  5700 W DiskBasedLogger: Disk-based log buffer doesn't exist, so there's nothing to clean up.
+12-31 20:23:28.132  1671  2141 I A       : onActiveStateChangeEvent: IDLE => IDLE
+12-31 20:23:28.136  1671  2141 W A       : Missing generator mapping for generator GENERATOR_CONTEXTUAL_SUGGESTIONS
+12-31 20:23:28.140  1442  5515 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-31 20:23:28.143  1671  2141 W A       : Missing generator mapping for generator GENERATOR_FRE_SUGGESTIONS_ON_TIMEOUT
+12-31 20:23:28.143  1671  2141 W A       : Missing generator mapping for generator GENERATOR_FRE_SUGGESTIONS_ON_INVOCATION
+12-31 20:23:28.155  1671  2141 I A       : #onActiveStateChangeEvent, newState: IDLE, previousState: IDLE.
+12-31 20:23:28.155   524   914 D CompatibilityChangeReporter: Compat change id reported: 197654537; UID 10192; state: ENABLED
+12-31 20:23:28.157  1671  2141 I A       : on opa visibility changed false
+12-31 20:23:28.157  1671  2141 I A       : on opa visibility changed false
+12-31 20:23:28.158  1671  2141 I A       : stopListening(NGA_PAUSED_UNKNOWN_REASON, NGA_CREATE), idleOverride=NOT_LISTENING
+12-31 20:23:28.162  1442  5515 I Icing   : updateResources: need to parse arkh{com.google.android.gms}
+12-31 20:23:28.165  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.169  1916  1916 I BgTaskExecutorImpl: Starting EXCLUSIVE background task INTERNAL_PERIODIC_TASK_SYNC.
+12-31 20:23:28.175  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.188  1671  2160 I A       : Initialize
+12-31 20:23:28.196  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task ACTIVITY_LEVEL_TASK.
+12-31 20:23:28.201  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.201  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.201  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.205  1671  2141 I NgaEntryPointEventSendr: setupConnection
+12-31 20:23:28.213  1916  2059 I earchbox:search: JIT allocated 69KB for compiled code of com.google.android.apps.gsa.s.h com.google.android.apps.gsa.s.h.a(int)
+12-31 20:23:28.219  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task AWARE_TIP_WORKER_PROCESS_TIPS.
+12-31 20:23:28.221  1916  2530 D StrictMode: StrictMode policy violation: android.os.strictmode.DiskReadViolation
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1666)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at libcore.io.BlockGuardOs.access(BlockGuardOs.java:74)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at libcore.io.ForwardingOs.access(ForwardingOs.java:128)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.app.ActivityThread$AndroidOs.access(ActivityThread.java:8054)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.io.UnixFileSystem.checkAccess(UnixFileSystem.java:313)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.io.File.exists(File.java:813)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.app.ContextImpl.getDataDir(ContextImpl.java:3196)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.app.ContextImpl.getDir(ContextImpl.java:3215)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.content.ContextWrapper.getDir(ContextWrapper.java:351)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.staticplugins.ee.a.d.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.amr.j(Unknown Source:3527)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.amr.b(PG:54)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at dagger.a.e.b(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ol.el(Unknown Source:6)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.j(Unknown Source:4051)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.b(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.search.core.service.g.a.c.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.gsa.k.a.f.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.dx.a(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.cv.run(PG:4)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.dz.run(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.ae.run(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.k.run(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.p.run(PG:4)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:28.221  1916  2530 D StrictMode: StrictMode policy violation: android.os.strictmode.DiskReadViolation
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.os.StrictMode$AndroidBlockGuardPolicy.onReadFromDisk(StrictMode.java:1666)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at libcore.io.BlockGuardOs.access(BlockGuardOs.java:74)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at libcore.io.ForwardingOs.access(ForwardingOs.java:128)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.app.ActivityThread$AndroidOs.access(ActivityThread.java:8054)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.io.UnixFileSystem.checkAccess(UnixFileSystem.java:313)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.io.File.exists(File.java:813)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.app.ContextImpl.getDir(ContextImpl.java:3216)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at android.content.ContextWrapper.getDir(ContextWrapper.java:351)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.staticplugins.ee.a.d.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.amr.j(Unknown Source:3527)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.amr.b(PG:54)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at dagger.a.e.b(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ol.el(Unknown Source:6)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.j(Unknown Source:4051)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.binaries.velvet.app.ok.b(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.apps.gsa.search.core.service.g.a.c.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.gsa.k.a.f.a(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.dx.a(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.cv.run(PG:4)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.common.util.concurrent.dz.run(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.ae.run(PG:1)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.k.run(PG:2)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at com.google.android.libraries.i.p.run(PG:4)
+12-31 20:23:28.221  1916  2530 D StrictMode: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:28.226  1916  5701 I A       : load shared preferences: file not found
+12-31 20:23:28.234  1546  1546 I EmojiSuperpacksManager: EmojiSuperpacksManager.triggerSync():374 triggerSync() : isBundled = false
+12-31 20:23:28.235  1916  2656 E TipSharedPrefManager: invalid tip 40070019: tip does not need conditions checked only once
+12-31 20:23:28.236  1916  2656 E TipSharedPrefManager: invalid tip 40070055: tip does not need conditions checked only once
+12-31 20:23:28.236  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.236  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.237  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.237  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.237  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.237  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.237  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.237  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.237  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.237  1916  2656 E TipSharedPrefManager: invalid tip 40070197: tip does not need conditions checked only once
+12-31 20:23:28.237  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.238  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.238  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.238  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.238  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.238  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.238  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.238  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.238  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.239  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.239  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.239  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.239  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.239  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.240  1916  2656 E TipSharedPrefManager: invalid tip 40070251: tip does not need conditions checked only once
+12-31 20:23:28.241  1546  1947 I SP      : Registering emoji.20190807, url: https://www.gstatic.com/android/keyboard/modelpack/emoji/20230201113008/superpacks_manifest.zip, constraints: m:*:*:*, flags: fg, requested: 20190807, current: -1
+12-31 20:23:28.242   524  2596 D CompatibilityChangeReporter: Compat change id reported: 161252188; UID 10132; state: DISABLED
+12-31 20:23:28.243  1546  1546 I EmojiSuperpacksManager: EmojiSuperpacksManager.triggerSync():374 triggerSync() : isBundled = false
+12-31 20:23:28.247  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.248  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.248  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onFailure():869 Fail load entries [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.248  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.248  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.250  1671  2141 I NgaEntryPointEventSendr: State changed: Disconnected => Connecting
+12-31 20:23:28.250  1671  2141 W A       : Routing took 45 ms
+12-31 20:23:28.253  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onFailure():869 Fail load entries [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.254  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.254  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.259  1916  1916 I A       : Creating pss binder().
+12-31 20:23:28.260  1671  2141 I NgaEntryPointEventSendr: onServiceConnected
+12-31 20:23:28.261  1916  2094 I A       : Calling beginBinderSession().
+12-31 20:23:28.263  1916  2094 I A       : beginBinderSession(): calling binder
+12-31 20:23:28.264  1671  2141 I NgaEntryPointEventSendr: State changed: Connecting => Ready
+12-31 20:23:28.267  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.270  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.273  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.273  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.273  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.273  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.273  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.273  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.273  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.274  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.275  1546  1546 I DictionarySuperpacksManager: DictionarySuperpacksManager$1.onEnabledInputMethodEntriesChanged():61 onEnabledInputMethodEntriesChanged
+12-31 20:23:28.278  2403  5567 I PhenotypeBackgroundRecv: Successfully updated snapshot for com.google.android.libraries.consentverifier#com.google.android.tts
+12-31 20:23:28.281  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.281  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task CHROME_EXPERIMENT_SYNC.
+12-31 20:23:28.282  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.285  1671  2141 I A       : Successfully initialized all components
+12-31 20:23:28.286  1546  1546 I StyledKeyboardTheme: StyledKeyboardTheme.<init>():87 Pref: [], themeName: [silk:], darkMode: [false], cacheKey: [overlay_builtin_dynamic_color_light_base.binarypb:dynamic-light-fff0f0f3-ff76d1ff-ce191c6173d879ea127e4e40bfd70d3c]
+12-31 20:23:28.287  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.288  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.288  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.288  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.288  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.288  1546  1546 I GoogleInputMethodService: GoogleInputMethodService.initializeKeyboardTheme():1343 Apply keyboard theme: theme_border_bottom4dp_stylesheet_noshadow_gsans_pillkey_silkpopup_materiallight_phone_400_overlay_builtin_dynamic_color_light_base.binarypb:dynamic-light-fff0f0f3-ff76d1ff-ce191c6173d879ea127e4e40bfd70d3c_port
+12-31 20:23:28.295  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.295  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.298  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.299  1403  1410 I .gms.persistent: Background young concurrent copying GC freed 640456(20MB) AllocSpace objects, 18(808KB) LOS objects, 42% free, 26MB/46MB, paused 181us,78us total 155.871ms
+12-31 20:23:28.307   837   837 D ControlsListingControllerImpl: ServiceConfig reloaded, count: 0
+12-31 20:23:28.308  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.311  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.312  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.312  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.313  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.325  1546  1546 I ClipboardDataHandler: ClipboardDataHandler.updateScreenshotsContentObserver():269 Disable the feature of handling screenshots in the clipboard.
+12-31 20:23:28.345  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/modelpack/emoji/20230201113008/superpacks_manifest.zip to emoji-20190807.zip.fetched (constraints: m:b:u:l)
+12-31 20:23:28.346   524  1877 W ActivityManager: Unable to start service Intent { cmp=com.google.android.apps.tachyon/.clientapi.ClientApiService } U=0: not found
+12-31 20:23:28.374  1546  1546 I DeviceModeUtil: DeviceModeUtil.getDeviceMode():122 Get device mode phone by ui mode:1 and smallestScreenWidthDp:411
+12-31 20:23:28.375  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.375  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.376  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.376  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.377  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.377  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.377  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.378  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.379  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.379  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.startLoadingInputMethodEntrySettings():739 Start loading input method entry settings: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}]
+12-31 20:23:28.379  1546  1546 I InputMethodEntryManager: InputMethodEntryManager.updateInputMethodEntrySettingsLoadingTask():826 update loading task with resetImplicitlyEnabledEntries is false
+12-31 20:23:28.379  1546  1546 I InputMethodEntryManager: InputMethodEntryManager$5.onSuccess():845 Success load entries: [LanguageTagVariantTuple{languageTag=en-US, variant=qwerty}], resetImplicitlyEnabledEntries=false
+12-31 20:23:28.380  1546  1546 I SuperDelight: SuperDelightManager.initializeDelightSuperpacks():340 initializeDelightSuperpacks()
+12-31 20:23:28.380  1546  1546 I SuperDelight: SuperDelightManager.getDelightMetadataUriAndVersion():1011 getDelightMetadataUriAndVersion(): Phenotype : 2023020919 : https://www.gstatic.com/android/keyboard/dictionarypack/Omei-normal/metadata.json
+12-31 20:23:28.381  1546  1546 I SuperDelight: SuperDelightAppsSuperpacksManager.initializeDelightAppsSuperpacks():92 initializeDelightAppsSuperpacks()
+12-31 20:23:28.392  1546  1546 I EmojiExtensionHelper: EmojiExtensionHelper.flagsUpdated():144 Received flag change: enable_emoji_tall_view{type=Boolean, finalValue=true, DEFAULT=false, PHENOTYPE=true}.
+12-31 20:23:28.400  1546  1618 W MetricsManager: MetricsManager.addProcessorImpl():614 Processor dzr@4e79ede already exists.
+12-31 20:23:28.400  1546  1546 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in eco
+12-31 20:23:28.400  1546  1546 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in eco
+12-31 20:23:28.405  1546  1620 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214027 -> 0_resource_name_obfuscated : WaitTime = 4 ms : RunTime = 1 ms
+12-31 20:23:28.416  1546  1620 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214028 -> 0_resource_name_obfuscated : WaitTime = 9 ms : RunTime = 6 ms
+12-31 20:23:28.416  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.416  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.416  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.416  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.416  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.417  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.417  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.417  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.417  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.417  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.417  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.420  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.420  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.420  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.420  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.421  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.421  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.421  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.421  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.421  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.421  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:28.421  1916  2656 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:28.421  1916  2656 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.421  1916  2656 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:28.421  1916  2656 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:28.422  1916  2656 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:28.422  1916  2656 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:28.423  1546  1620 I InputContextSharingModule: InputContextSharingModule.onCreate():44 onCreate()
+12-31 20:23:28.424  1403  5705 I NamespaceManager: Package com.android.refreshratecontrol name not found! Using module version.
+12-31 20:23:28.426  1916  2656 W A       : UiCallbackStub-onGenericEvent[ServiceEvent = 60] task was not run. Callback from Service received after client was disposed.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.429  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.430  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.430  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.431  1546  1546 I SpeechPackManager: SpeechPackManager.refreshManifest():352 refreshManifest()
+12-31 20:23:28.431  1916  3342 I PBSessionCacheImpl: Deleted sessionId[8428455863803221] from persistence.
+12-31 20:23:28.432  1403  5705 I NamespaceManager: Package com.google.oslo name not found! Using module version.
+12-31 20:23:28.432  1403  5705 I NamespaceManager: Package com.android.media name not found! Using module version.
+12-31 20:23:28.433  1403  5705 I NamespaceManager: Package com.android.media.swcodec name not found! Using module version.
+12-31 20:23:28.433  1546  1946 I PhenotypeModule: PhenotypeModule.handlePhenotypeConfigurationUpdatesInternal():350 Latency of updating configurations from phenotype (experiment v4): 139
+12-31 20:23:28.435  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task CLEAR_DATA_DETECTOR.
+12-31 20:23:28.437  1546  1546 I SpeechPackManager: SpeechPackManager.registerManifest():451 registerManifest() : https://dl.google.com/android/voice/gboard/terse/superpacks-manifest-20210519.json
+12-31 20:23:28.438  1403  5705 I NamespaceManager: Package com.android.appsearch name not found! Using module version.
+12-31 20:23:28.467  1916  3015 I BgTaskExecutorImpl: Starting EXCLUSIVE background task FETCH_CONFIGS_FROM_PHENOTYPE.
+12-31 20:23:28.477  1546  1947 I SP      : Registering emoji.2023020111, url: https://www.gstatic.com/android/keyboard/modelpack/emoji/20230201113008/superpacks_manifest.zip, constraints: m:*:*:*, flags: fg, requested: 2023020111, current: -1
+12-31 20:23:28.492  1403  5710 I Fitness : OnPackageChangedOperation got intent: Intent { act=android.intent.action.PACKAGE_CHANGED dat=package: flg=0x45000010 pkg=com.google.android.gms cmp=com.google.android.gms/.chimera.PersistentIntentOperationService (has extras) } [CONTEXT service_id=17 ]
+12-31 20:23:28.498  1546  1946 I PhenotypeModule: PhenotypeModule.handlePhenotypeConfigurationUpdates():277 Latency of updating configurations from phenotype (ExperimentV4): 249
+12-31 20:23:28.498  1546  1546 I AbstractOpenableExtension: AbstractOpenableExtension$3.onSuccess():525 KeyboardGroupManager destroyed in eco.
+12-31 20:23:28.498  1546  1620 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in een
+12-31 20:23:28.524  1442  1442 D BoundBrokerSvc: onBind: Intent { act=com.google.android.mobstore.service.START pkg=com.google.android.gms }
+12-31 20:23:28.524  1442  1442 D BoundBrokerSvc: Loading bound service for intent: Intent { act=com.google.android.mobstore.service.START pkg=com.google.android.gms }
+12-31 20:23:28.535  1442  5515 I Icing   : doRemovePackageData com.android.nfc
+12-31 20:23:28.535  1546  1546 I BaseClearcutAdapter: BaseClearcutAdapter.lambda$queryAndUpdateUserCheckboxOptIn$1():266 Checkbox = false
+12-31 20:23:28.536  1546  1620 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in een
+12-31 20:23:28.536  1546  1620 I AbstractOpenableExtension: AbstractOpenableExtension.maybeDestroyExistingKeyboardGroupManager():512 Destroy existing keyboard group manager in csi
+12-31 20:23:28.536  1546  1620 I AbstractOpenableExtension: AbstractOpenableExtension.createKeyboardGroupManagerListenableFuture():124 Create keyboard group manager listenable future in csi
+12-31 20:23:28.537  1546  1620 I SuperDelight: SuperDelightManager.initializeDelightSuperpacks():340 initializeDelightSuperpacks()
+12-31 20:23:28.537  1546  1620 I SuperDelight: SuperDelightManager.getDelightMetadataUriAndVersion():1011 getDelightMetadataUriAndVersion(): Phenotype : 2023020919 : https://www.gstatic.com/android/keyboard/dictionarypack/Omei-normal/metadata.json
+12-31 20:23:28.537  1546  1620 I SuperDelight: SuperDelightAppsSuperpacksManager.initializeDelightAppsSuperpacks():92 initializeDelightAppsSuperpacks()
+12-31 20:23:28.543  1546  1620 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214034 -> 0_resource_name_obfuscated : WaitTime = 1 ms : RunTime = 7 ms
+12-31 20:23:28.545  1546  1620 I KeyboardGroupDefParser: KeyboardGroupDefParser.parseKeyboardGroupDef():88 parseKeyboardGroupDef() 2132214033 -> 0_resource_name_obfuscated : WaitTime = 7 ms : RunTime = 0 ms
+12-31 20:23:28.546  1546  1946 I PhenotypeModule: PhenotypeModule.lambda$fetchAndUpdate$2():220 fetchAndUpdate() : Success, hasFlags=true, fetchStatus=2026-12-31 20:23:27{reason=2, isFullFetch=true, success=true, isEmpty=false, isDelta=false, fetchedFlagsCount=922, deletedFlagsCount=0, updatedFlagsCount=0, totalTime=657}
+12-31 20:23:28.551  1671  2141 I NgaEntryPointEventSendr: State changed: Ready => Disconnected (onOpaDisconnected)
+12-31 20:23:28.552  1442  5515 I Icing   : updateResources: need to parse arkh{com.google.android.gms}
+12-31 20:23:28.554  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.557  1403  5705 I NamespaceManager: Package com.android.neuralnetworks name not found! Using module version.
+12-31 20:23:28.558  1403  5710 I Fitness : FitCleanupIntentOperation received Intent android.intent.action.PACKAGE_CHANGED [CONTEXT service_id=17 ]
+12-31 20:23:28.560  1403  5705 I NamespaceManager: Package com.android.media name not found! Using module version.
+12-31 20:23:28.561  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task CONTACT_AFFINITY_MODEL_CONTACTS_CHANGE_REFRESH.
+12-31 20:23:28.567  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_ASSISTANT_ACTION_HISTORY_SYNC_TASK.
+12-31 20:23:28.568  1403  5705 I NamespaceManager: Package 1 name not found! Using module version.
+12-31 20:23:28.569  1546  1947 I SP      : Canceling checksum validation of manifests:emoji-20190807
+12-31 20:23:28.577  1546  1947 I SP      : Registering content_cache.2022112214, url: https://www.gstatic.com/android/keyboard/modelpack/contentcache/202211221443/superpacks_manifest.json, constraints: W:*:*:*, flags: bg, requested: 2022112214, current: 2020101916
+12-31 20:23:28.595  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.595  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.595  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.595  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.596  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.598  1916  5727 I A       : Attempting to cache the data for corpora [14].
+12-31 20:23:28.606  1916  5728 I FirstRunClassifier: First run of com.google.android.googlequicksearchbox on this device detected
+12-31 20:23:28.607   524  2725 D PackageManager: Instant App installer not found with android.intent.action.INSTALL_INSTANT_APP_PACKAGE
+12-31 20:23:28.607   524  2725 D PackageManager: Clear ephemeral installer activity
+12-31 20:23:28.609  1546  1947 I SP      : Registering emoticon_content_description.2022081613, url: https://www.gstatic.com/android/keyboard/emoticon_content_desc/202208161305/superpacks_manifest.json, constraints: W:*:*:*, flags: bg, requested: 2022081613, current: 2022081613
+12-31 20:23:28.609  1546  1620 I SuperDelight: SuperDelightManager.lambda$registerAndUpgradeSuperpacks$5():476 SuperDelightManager#registerAndUpgradeSuperpacks(delight): current 2022101700, required 2023020919
+12-31 20:23:28.626  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.627  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.627  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.627  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.631  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_PKG_ENTITIES_REFRESH_TASK.
+12-31 20:23:28.633  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task NGA_READ_ONLY_LOGS_BASED_TOP_CONTACTS_NGA_PUSH.
+12-31 20:23:28.636  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.637  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.637  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.643  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task PCP_V1_BACKGROUND_REFRESH.
+12-31 20:23:28.651  1916  5575 E PCP.BackgroundTask: Missing PCP TNG entry point binding, or zero state response to PCP is not enabled.
+12-31 20:23:28.653  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.653  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.653  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.653  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.653  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.657  1546  1947 I SP      : Registering dynamic_art.20220108, url: https://www.gstatic.com/android/keyboard/dynamic_art/20220108002302/manifest.json, constraints: *:*:*:*, flags: *, requested: 20220108, current: -1
+12-31 20:23:28.657  1546  2014 I SpeechPackManager: SpeechPackManager.lambda$registerManifest$4():461 registerManifest() : Fetching hash 1327534105
+12-31 20:23:28.663  1546  1555 I putmethod.latin: Background young concurrent copying GC freed 103756(4514KB) AllocSpace objects, 218(4652KB) LOS objects, 26% free, 15MB/21MB, paused 3.834ms,31us total 286.904ms
+12-31 20:23:28.667  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.667  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.667  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.667  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.667  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task CONTACT_AFFINITY_MODEL_PERIODIC_REFRESH.
+12-31 20:23:28.668  1546  1947 I SP      : Registering transformer_concept.2023011913, url: https://www.gstatic.com/android/keyboard/modelpack/transformer_concept/2023011913/superpacks_manifest.json, constraints: *:*:*:*, flags: *, requested: 2023011913, current: -1
+12-31 20:23:28.668  1546  1947 I SP      : Registering content_cache.2022112214, url: https://www.gstatic.com/android/keyboard/modelpack/contentcache/202211221443/superpacks_manifest.json, constraints: W:*:*:*, flags: bg, requested: 2022112214, current: 2020101916
+12-31 20:23:28.668  1546  1947 I SuperpacksManagerImpl: SuperpacksManagerImpl$3$1.onFailure():577 emoji.registerManifest() cancelled
+12-31 20:23:28.668  1546  1620 I SuperDelight: SuperDelightManager.lambda$registerAndUpgradeSuperpacks$5():476 SuperDelightManager#registerAndUpgradeSuperpacks(delight): current 2022101700, required 2023020919
+12-31 20:23:28.671  1916  5719 W CAMPeriodicRefresh: Refreshing not complete, unable to upload top contacts.
+12-31 20:23:28.671  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.671  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.671  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.671  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.672  1916  5728 I A       : No accounts found for [PKG_ENTITIES], not syncing anything.
+12-31 20:23:28.674  1546  1947 W SP      : Manifest for delight is not available, version: 2023020919
+12-31 20:23:28.678  2911  2972 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:28.685  2911  2911 I PhenotypeBackgroundRecv: Skipping com.google.android.dialershared.directboot#com.google.android.dialer which doesn't use ProcessStable flags.
+12-31 20:23:28.686  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_CORE_REFRESH_TASK.
+12-31 20:23:28.689  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.689  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.689  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.691  1546  1947 I SP      : Registering delight.2023020919, url: https://www.gstatic.com/android/keyboard/dictionarypack/Omei-normal/metadata.json, constraints: m:*:*:*, flags: *, requested: 2023020919, current: 2022101700
+12-31 20:23:28.715  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task DOODLE_SCHEDULE_SYNC_TASK.
+12-31 20:23:28.719  1546  1947 I SP      : Scheduling job with delay of 0s for {W:b:u:l, bg}, 1 candidates
+12-31 20:23:28.724  1916  5729 I A       : Attempting to cache the data for corpora [21].
+12-31 20:23:28.729  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task REFRESH_NOW_CONFIGURATION.
+12-31 20:23:28.735  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.735  1442  1884 W gle.android.gms: Long monitor contention with owner highpool[0] (1495) at java.lang.Object arhz.a()(:com.google.android.gms@231818047@23.18.18 (190800-535401451):21) waiters=0 in com.google.firebase.appindexing.internal.CallStatus dnec.n(dljf, aavk, com.google.firebase.appindexing.internal.MutateRequest, boolean, long) for 135ms
+12-31 20:23:28.736  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.736  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.736  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.739  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.739  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.739  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.739  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.761  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.761  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.761  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.763  1546  1546 I SpBackgroundTask: SuperpacksBackgroundJobService.onStartJob():23 onStartJob: android.app.job.JobParameters@4db3410
+12-31 20:23:28.763  1546  1546 I SP      : ====> Starting job {W:b:u:l, bg}
+12-31 20:23:28.764  1403  1403 W SystemServiceRegistry: No service published for: persistent_data_block
+12-31 20:23:28.766  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task REFRESH_SEARCH_HISTORY.
+12-31 20:23:28.767  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task FETCH_ADVERTISING_INFO.
+12-31 20:23:28.769  1916  5729 W LocationOracle: getBestLocation(): no location is available
+12-31 20:23:28.858  5519  5519 V ClearcutMetricXmitter: Transmission is done.
+12-31 20:23:28.865  1546  1618 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: ExpressionDataPrunePeriodicTask (id=1111301416). Success.
+12-31 20:23:28.866  1546  1618 I PlayCore: UID: [10142]  PID: [1546] SplitInstallService : deferredInstall([tenoranimation_feature_split])
+12-31 20:23:28.868  1546  5732 I PlayCore: UID: [10142]  PID: [1546] SplitInstallService : Initiate binding to the service.
+12-31 20:23:28.869   524  2409 W ActivityManager: Unable to start service Intent { act=com.google.android.play.core.splitinstall.BIND_SPLIT_INSTALL_SERVICE pkg=com.android.vending } U=0: not found
+12-31 20:23:28.869  1546  5732 I PlayCore: UID: [10142]  PID: [1546] SplitInstallService : Failed to bind to the service.
+12-31 20:23:28.870  1546  1546 W hle     : FeatureSplitObservationModule$requestDeferredInstall$2.onFailure():98 Failed in installing tenoranimation_feature_split.
+12-31 20:23:28.870  1546  1546 W hle     : lja: Failed to bind to the service.
+12-31 20:23:28.870  1546  1546 W hle     : 	at lit.b(PG:9)
+12-31 20:23:28.870  1546  1546 W hle     : 	at liq.run(PG:1)
+12-31 20:23:28.870  1546  1546 W hle     : 	at android.os.Handler.handleCallback(Handler.java:958)
+12-31 20:23:28.870  1546  1546 W hle     : 	at android.os.Handler.dispatchMessage(Handler.java:99)
+12-31 20:23:28.870  1546  1546 W hle     : 	at android.os.Looper.loopOnce(Looper.java:205)
+12-31 20:23:28.870  1546  1546 W hle     : 	at android.os.Looper.loop(Looper.java:294)
+12-31 20:23:28.870  1546  1546 W hle     : 	at android.os.HandlerThread.run(HandlerThread.java:67)
+12-31 20:23:28.872  1546  4471 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: mdd_periodical_task_MDD.CHARGING.PERIODIC.TASK (id=-625184177). Success.
+12-31 20:23:28.873  1546  4471 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: mdd_periodical_task_MDD.MAINTENANCE.PERIODIC.GCM.TASK (id=-1115903610). Success.
+12-31 20:23:28.874  1546  4471 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: mdd_periodical_task_MDD.CELLULAR.CHARGING.PERIODIC.TASK (id=671901099). Success.
+12-31 20:23:28.874  1546  4471 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: mdd_periodical_task_MDD.WIFI.CHARGING.PERIODIC.TASK (id=1350725024). Success.
+12-31 20:23:28.898  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.898  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.898  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.898  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.904  1916  5729 E A       : unrecognized content type: text/html; charset=UTF-8
+12-31 20:23:28.906   524  1750 W JobScheduler: Job didn't exist in JobStore: 608df35 #u0a132/-49 com.google.android.googlequicksearchbox/com.google.android.apps.gsa.tasks.BackgroundTasksJobService
+12-31 20:23:28.906  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:28.908  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.908  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.908  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:28.925  1546  4471 W MDD     : MDDManager Clearing MDD since FilesMetadata failed or needs migration.
+12-31 20:23:28.927  1546  1947 I SP      : Scheduling: download registered, 0 started, 0 paused, 1 scheduled, 1 pending: manifests:content_cache-2022112214 * {W:b:u:l, bg}
+12-31 20:23:28.928  1546  1947 I SP      : Registering gboard-small-speech-packs.1327534105, url: https://dl.google.com/android/voice/gboard/terse/superpacks-manifest-20210519.json, constraints: m:b:*:*, flags: *, requested: 1327534105, current: 758538843
+12-31 20:23:28.928  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/dynamic_art/20220108002302/manifest.json to dynamic_art-20220108.fetched (constraints: m:b:u:l)
+12-31 20:23:28.929  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/modelpack/transformer_concept/2023011913/superpacks_manifest.json to transformer_concept-2023011913.fetched (constraints: m:b:u:l)
+12-31 20:23:28.931  1546  4471 I DownloadManager: DownloadManager.downloadInternal():385 Download for nebulae-lc-artifacts scheduled with params DownloadParams{allowMetered=false, requireCharging=false, foreground=false, immediately=false, priority=0}
+12-31 20:23:28.932  1546  1947 I SuperpacksManagerImpl: SuperpacksManagerImpl$3$1.onFailure():577 content_cache.registerManifest() cancelled
+12-31 20:23:28.940  1546  4471 I JobSchedulerImpl: JobSchedulerImpl.schedule():91 Schedule task: mdd_download_task_unmetered_battery (id=-1811300920). Success.
+12-31 20:23:28.946  1546  1947 I SP      : Scheduling: job start ({W:b:u:l, bg}), 1 started, 0 paused, 0 scheduled, 1 pending: manifests:content_cache-2022112214 @ * {W:b:u:l, bg}
+12-31 20:23:28.950  1546  1947 I SP      : Registering delight.2023020919, url: https://www.gstatic.com/android/keyboard/dictionarypack/Omei-normal/metadata.json, constraints: m:*:*:*, flags: *, requested: 2023020919, current: 2022101700
+12-31 20:23:28.950  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/modelpack/contentcache/202211221443/superpacks_manifest.json to content_cache-2022112214.fetched (constraints: W:b:u:l)
+12-31 20:23:28.951  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/modelpack/emoji/20230201113008/superpacks_manifest.zip to emoji-2023020111.zip.fetched (constraints: m:b:u:l)
+12-31 20:23:28.955  1546  1619 I AbstractSyncResultCallback: AbstractSyncResultCallback.onFailure():36 onFailure(): delight.sync cancelled; expected if new request supersedes pending one.
+12-31 20:23:28.955   338  5740 I resolv  : GetAddrInfoHandler::run: {100 100 100 983140 10142 0}
+12-31 20:23:28.962  1546  1947 I SP      : Syncing emoticon_content_description (2022081613) with slices: [7a635888cb828dfa2fc744b7b9b50f04], metadata: false
+12-31 20:23:28.962  1546  1947 I SP      : Requesting download of URL https://dl.google.com/android/voice/gboard/terse/superpacks-manifest-20210519.json to gboard-small-speech-packs-1327534105.fetched (constraints: m:b:u:l)
+12-31 20:23:28.963  1546  1947 I SuperpacksManagerImpl: SuperpacksManagerImpl$3$1.onFailure():577 delight.registerManifest() cancelled
+12-31 20:23:28.965  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/dictionarypack/Omei-normal/metadata.json to delight-2023020919.fetched (constraints: m:b:u:l)
+12-31 20:23:28.969   338  5741 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-31 20:23:28.970   338  5742 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-31 20:23:28.970   338  5742 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d7954641430
+12-31 20:23:28.970   338  5742 I resolv  : doQuery: rcode=0, ancount=8, return value=161
+12-31 20:23:28.970   338  5741 I resolv  : resolv_cache_lookup: FOUND IN CACHE entry=0x7d792463b8d0
+12-31 20:23:28.970   338  5741 I resolv  : doQuery: rcode=0, ancount=8, return value=257
+12-31 20:23:28.971  1546  5739 D TrafficStats: tagSocket(139) with statsTag=0xffffffff, statsUid=-1
+12-31 20:23:28.977  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/ConscryptEngineSocket;->setUseSessionTickets(Z)V (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:28.977  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/OpenSSLSocketImpl;->setUseSessionTickets(Z)V (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:28.977  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/AbstractConscryptSocket;->setUseSessionTickets(Z)V (max-target-q, reflection, denied)
+12-31 20:23:28.978  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/ConscryptEngineSocket;->setHostname(Ljava/lang/String;)V (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:28.978  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/OpenSSLSocketImpl;->setHostname(Ljava/lang/String;)V (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:28.978  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/AbstractConscryptSocket;->setHostname(Ljava/lang/String;)V (max-target-q, reflection, denied)
+12-31 20:23:28.978  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/OpenSSLSocketImpl;->setAlpnProtocols([B)V (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:28.978  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/AbstractConscryptSocket;->setAlpnProtocols([B)V (max-target-q, reflection, denied)
+12-31 20:23:28.982  1546  1620 I SuperDelight: SuperDelightManager$2.onSuccess():635 delight sync success, adding to data file manager
+12-31 20:23:28.982  1546  1620 I DataFileManager: DataFileManager.addDataWithoutNotify():162 data en-US already exists
+12-31 20:23:28.999  1546  1953 I ManagedDeviceCheckModule: ManagedDeviceCheckModule$1.onSuccess():64 notifyUnmanagedDeviceStatusChanged(): unmanagedDevice=false
+12-31 20:23:29.011  1546  1947 I SP      : Successfully got manifest for dynamic_art-manifest: manifests:dynamic_art-20220108
+12-31 20:23:29.017  1546  1947 I SP      : Successfully got manifest for transformer_concept-manifest: manifests:transformer_concept-2023011913
+12-31 20:23:29.019  1442  5515 I Icing   : updateResources: need to parse arkh{com.google.android.gms}
+12-31 20:23:29.023  1546  1947 I SP      : Sync for emoticon_content_description succeeded in 72 ms: no changes
+12-31 20:23:29.023  1546  1947 I SP      : GC for 'emoticon_content_description' (10) with ttl of 0 ms took 0 ms (0/0/0)
+12-31 20:23:29.023  1546  1947 I SP      : Syncing dynamic_art (20220108) with slices: [b1f6f47a53f7820be91b9fe247728980, 305f81355a729e382ea9f374dd286d9f], metadata: false
+12-31 20:23:29.037  1442  5515 I Icing   : updateResources: need to parse arkh{com.google.android.gms}
+12-31 20:23:29.045  1546  1947 I SP      : Scheduling job with delay of 0s for {m:b:u:l, bg}, 1 candidates
+12-31 20:23:29.048  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task UPLOAD_HOTWORD_SETTINGS.
+12-31 20:23:29.053  1546  1947 I SP      : Scheduling: download registered, 0 started, 0 paused, 1 scheduled, 2 pending: manifests:content_cache-2022112214 @ {W:b:u:l, bg}, dynamic_art:b1f6f47a53f7820be91b9fe247728980 * {m:b:u:l, bg}
+12-31 20:23:29.055  1546  1947 I SP      : Scheduling job with delay of 0s for {m:b:u:l, bg}, 2 candidates
+12-31 20:23:29.060  1546  1947 I SP      : Scheduling: download registered, 0 started, 0 paused, 2 scheduled, 3 pending: manifests:content_cache-2022112214 @ {W:b:u:l, bg}, dynamic_art:b1f6f47a53f7820be91b9fe247728980 * {m:b:u:l, bg}, dynamic_art:305f81355a729e382ea9f374dd286d9f * {m:b:u:l, bg}
+12-31 20:23:29.061  1546  1947 I SP      : Syncing transformer_concept (2023011913) with slices: [2023011913_en], metadata: false
+12-31 20:23:29.072  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.076  1442  5515 W Icing   : No valid account for uploading user actions
+12-31 20:23:29.081  1546  1947 I SP      : Scheduling job with delay of 0s for {m:b:u:l, bg}, 3 candidates
+12-31 20:23:29.086  1403  5681 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.088  1546  1546 I JobSchedulerImpl: JobSchedulerImpl$TaskRunnerJobService.onStartJob():204 onStartJob(): mdd_download_task_unmetered_battery.
+12-31 20:23:29.088  1546  1546 I MDDTaskScheduler: MDDTaskScheduler$Runner.onRunTask():41 task mdd_download_task_unmetered_battery started
+12-31 20:23:29.088  1546  1546 I DownloadManager: DownloadManager.startDownload():471 start download of nebulae-lc-artifacts
+12-31 20:23:29.090  1546  1618 E MDDMetricsProcessor: MDDMetricsProcessor.processDownloadSuccess():87 nebulae-lc-artifacts is not requested
+12-31 20:23:29.090  1546  1546 I JobSchedulerImpl: JobSchedulerImpl$TaskRunnerJobService$Callback.onSuccess():379 Task: mdd_download_task_unmetered_battery successes.
+12-31 20:23:29.093  1546  1546 I SpBackgroundTask: SuperpacksBackgroundJobService.onStartJob():23 onStartJob: android.app.job.JobParameters@4a98e51
+12-31 20:23:29.093  1546  1546 I SP      : ====> Starting job {m:b:u:l, bg}
+12-31 20:23:29.097   524   533 I system_server: Background concurrent copying GC freed 637395(24MB) AllocSpace objects, 23(560KB) LOS objects, 47% free, 26MB/50MB, paused 50us,40us total 206.002ms
+12-31 20:23:29.112   524   534 W JavaBinder: BinderProxy is being destroyed but the application did not call unlinkToDeath to unlink all of its death recipients beforehand.  Releasing leaked death recipient: com.android.server.am.ActivityManagerService$14
+12-31 20:23:29.112   524   534 I BpBinder: onLastStrongRef automatically unlinking death recipients: 
+12-31 20:23:29.117  1546  1947 I SP      : Scheduling: download registered, 0 started, 0 paused, 3 scheduled, 4 pending: manifests:content_cache-2022112214 @ {W:b:u:l, bg}, dynamic_art:b1f6f47a53f7820be91b9fe247728980 * {m:b:u:l, bg}, dynamic_art:305f81355a729e382ea9f374dd286d9f * {m:b:u:l, bg}, transformer_concept:2023011913_en * {m:b:u:l, bg}
+12-31 20:23:29.123  1546  1947 I SP      : Scheduling: job start ({m:b:u:l, bg}), 3 started, 0 paused, 0 scheduled, 4 pending: manifests:content_cache-2022112214 @ {W:b:u:l, bg}, dynamic_art:b1f6f47a53f7820be91b9fe247728980 @ * {m:b:u:l, bg}, dynamic_art:305f81355a729e382ea9f374dd286d9f @ * {m:b:u:l, bg}, transformer_concept:2023011913_en @ * {m:b:u:l, bg}
+12-31 20:23:29.123  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/dynamic_art/20220108002302/animation.zip to b1f6f47a53f7820be91b9fe247728980.zip.fetched (constraints: m:b:u:l)
+12-31 20:23:29.123  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/dynamic_art/20220108002302/fonts.zip to 305f81355a729e382ea9f374dd286d9f.zip.fetched (constraints: m:b:u:l)
+12-31 20:23:29.124  1546  1947 I SP      : Requesting download of URL https://www.gstatic.com/android/keyboard/modelpack/transformer_concept/2023011913/en.zip to 2023011913_en.zip.fetched (constraints: m:b:u:l)
+12-31 20:23:29.130  1442  5515 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-31 20:23:29.146  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.146  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.150  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task FETCH_SCHEDULED_BUBBLES.
+12-31 20:23:29.151  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.151  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.153  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_CORE_RELAXED_REFRESH_TASK.
+12-31 20:23:29.160  1916  3037 I A       : Attempting to cache the data for corpora [21].
+12-31 20:23:29.160  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.160  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.160  1442  5515 W Icing   : No valid account for uploading user actions
+12-31 20:23:29.160  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.161  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.161  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.163  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_PKG_REFRESH_TASK.
+12-31 20:23:29.168  1916  5728 I A       : Attempting to cache the data for corpora [].
+12-31 20:23:29.169  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.169  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.170  1916  3038 I BlobLobber: Handling download id 5 (blob odws2_en:us:511_2019-09-12_270573492_release_signed)
+12-31 20:23:29.175  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_OPA_REFRESH_TASK.
+12-31 20:23:29.177  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task GELLER_REFRESH_TASK.
+12-31 20:23:29.178  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.178  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.178  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.178  1916  3037 I A       : Attempting to cache the data for corpora [81, 22, 55, 49, 33, 32, 12].
+12-31 20:23:29.194  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.194  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.195  1955  2036 V DownloadManager: Deleting /storage/emulated/0/Android/data/com.google.android.googlequicksearchbox/files/pending_blobs/odws2_en_us_511_2019-09-12_270573492_release_signed via provider delete
+12-31 20:23:29.202  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task REFRESH_AUTH_TOKENS.
+12-31 20:23:29.203  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task LEGACY_NOW_SYNC.
+12-31 20:23:29.206  1916  3037 I A       : #fetchAndUpdateConfigurationInternal
+12-31 20:23:29.207  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.207  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.207  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.211  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.211  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.217  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task RESTORE_SPEAKER_MODEL.
+12-31 20:23:29.217  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task MDD_CELLULAR_CHARGING_TASK.
+12-31 20:23:29.218  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:29.218  1916  2656 I A       : Using proto config with mendel
+12-31 20:23:29.222  1916  5728 I A       : Canceling restore - user account is null
+12-31 20:23:29.222  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.222  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.222  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.226  5748  5748 W BpBinder: Linking to death on android.gui.ISurfaceComposer but there are no threads (yet?) listening to incoming transactions. See ProcessState::startThreadPool and ProcessState::setThreadPoolMaxThreadCount. Generally you should setup the binder threadpool before other initialization steps.
+12-31 20:23:29.226  5748  5748 W ProcessState: Extra binder thread started, but 0 threads requested. Do not use *startThreadPool when zero threads are requested.
+12-31 20:23:29.228  1403  5702 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.237   138   138 I hwservicemanager: getTransport: Cannot find entry android.hardware.graphics.mapper@4.0::IMapper/default in either framework or device VINTF manifest.
+12-31 20:23:29.237  5748  5749 I Gralloc4: mapper 4.x is not supported
+--------- beginning of kernel
+12-31 20:23:29.400     0     0 I servicemanager: Could not find android.hardware.graphics.allocator.IAllocator/default in the VINTF manifest.
+12-31 20:23:29.239  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task SYNC_TAPAS_ZERO_PREFIX_CACHE.
+12-31 20:23:29.242  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.242  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.242  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.247  1633  1704 I MediaProvider: Scanned external_primary due to REASON_DEMAND, found 0 items in 48ms, 0 inserts 0 updates 0 deletes
+12-31 20:23:29.247  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task MDD_CHARGING_TASK.
+12-31 20:23:29.261  1916  5728 E SingleDataFileGroupPop: Failed to add file group 
+12-31 20:23:29.261  1916  3037 E SingleDataFileGroupPop: Failed to add file group 
+12-31 20:23:29.282  1916  3038 W DynamiteModule: Local module descriptor class for com.google.android.gms.providerinstaller.dynamite not found.
+12-31 20:23:29.290  1403  2674 W ProviderHelper: Unknown dynamite feature providerinstaller.dynamite
+12-31 20:23:29.295  1442  1451 I gle.android.gms: Background young concurrent copying GC freed 197617(11MB) AllocSpace objects, 22(772KB) LOS objects, 45% free, 14MB/26MB, paused 30us,17us total 209.686ms
+12-31 20:23:29.297  1442  5515 I Icing   : Usage reports ok 0, Failed Usage reports 0, indexed 0, rejected 0
+12-31 20:23:29.320  1916  3038 I DynamiteModule: Considering local module com.google.android.gms.providerinstaller.dynamite:0 and remote module com.google.android.gms.providerinstaller.dynamite:0
+12-31 20:23:29.322  1916  3038 W ProviderInstaller: Failed to load providerinstaller module: No acceptable module com.google.android.gms.providerinstaller.dynamite found. Local version is 0 and remote version is 0.
+12-31 20:23:29.323   338  5750 I resolv  : GetAddrInfoHandler::run: {100 786532 100 983140 10131 0}
+12-31 20:23:29.325   338  5752 I resolv  : res_nmkquery: (QUERY, IN, A)
+12-31 20:23:29.332   338  5752 I resolv  : res_nsend: used send_dg 165 terrno: 0
+12-31 20:23:29.333   338  5752 I resolv  : doQuery: rcode=0, ancount=8, return value=165
+12-31 20:23:29.333  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.333  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.334  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.334  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.335  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.335  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/OpenSSLSocketImpl;->getAlpnSelectedProtocol()[B (max-target-q,core-platform-api, reflection, denied)
+12-31 20:23:29.335  1546  5739 W putmethod.latin: Accessing hidden method Lcom/android/org/conscrypt/AbstractConscryptSocket;->getAlpnSelectedProtocol()[B (max-target-q, reflection, denied)
+12-31 20:23:29.337  1916  3038 D nativeloader: Configuring clns-11 for other apk /system/framework/com.android.media.remotedisplay.jar. target_sdk_version=33, uses_libraries=ALL, library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.google.android.gms
+12-31 20:23:29.338  1916  3038 D nativeloader: Configuring clns-12 for other apk /system/framework/com.android.location.provider.jar. target_sdk_version=33, uses_libraries=ALL, library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64, permitted_path=/data:/mnt/expand:/data/user/0/com.google.android.gms
+12-31 20:23:29.339  1916  3038 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.extensions.jar
+12-31 20:23:29.339   338  5751 I resolv  : res_nmkquery: (QUERY, IN, AAAA)
+12-31 20:23:29.339  1916  3038 D ApplicationLoaders: Returning zygote-cached class loader: /system_ext/framework/androidx.window.sidecar.jar
+12-31 20:23:29.343  1916  3038 D nativeloader: Configuring product-clns-13 for unbundled product apk /product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk. target_sdk_version=33, uses_libraries=, library_path=/product/priv-app/PrebuiltGmsCore/lib/x86_64:/product/priv-app/PrebuiltGmsCore/PrebuiltGmsCore.apk!/lib/x86_64:/product/lib64:/system/product/lib64, permitted_path=/data:/mnt/expand:/data/user/0/com.google.android.gms:/product/lib64:/system/product/lib64
+12-31 20:23:29.343  1546  1947 I SP      : <==== Finishing job {W:b:u:l, bg}, 250 ms. elapsed since start
+12-31 20:23:29.343  1546  1947 I SP      : Download stopped: manifests:content_cache-2022112214, succeeded, size: 797
+12-31 20:23:29.346   338  5751 I resolv  : res_nsend: used send_dg 261 terrno: 0
+12-31 20:23:29.346   338  5751 I resolv  : doQuery: rcode=0, ancount=8, return value=261
+12-31 20:23:29.346  1403  5702 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.347  1403  3936 D TrafficStats: tagSocket(78) with statsTag=0x1065fff, statsUid=10132
+12-31 20:23:29.364  1403  5702 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.369  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.369  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.371  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.371  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.371  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.375  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task TNG_DISCOVER_CLEANUP.
+12-31 20:23:29.377  1916  3038 V NativeCrypto: Registering com/google/android/gms/org/conscrypt/NativeCrypto's 295 native methods...
+12-31 20:23:29.382  1916  2656 I TngDiscoverClean: Trying to cleanup TNG:Discover flag change
+12-31 20:23:29.382  1916  2656 I TngDiscoverClean: Starting FeedSync in TNG:Discover
+12-31 20:23:29.391  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.391  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.391  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.391  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.399  1916  5719 D PhFileGroupPop: Added file groups assistant_appintegration_appactions_config
+12-31 20:23:29.406  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task TNG_MINUS_ONE_SYNC.
+12-31 20:23:29.408  1916  2656 I TngMinusOneSync: Syncing TNG:-1
+12-31 20:23:29.409  1916  2656 W TngMinusOneSync: TNG state changed: FIRST_ENROLLED
+12-31 20:23:29.415  1916  5728 E d       : RuntimeException while executing runnable cb{com.google.apps.tiktok.tracing.ej@f50bb59} with executor MoreExecutors.directExecutor()
+12-31 20:23:29.415  1916  5728 E d       : java.lang.NullPointerException: Attempt to read from field 'java.lang.String com.google.android.libraries.mdi.download.ae.b' on a null object reference in method 'void com.google.android.libraries.mdi.download.h.bq.gH(java.lang.Object)'
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.mdi.download.h.bq.gH(PG:2)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.apps.tiktok.tracing.ej.gH(PG:2)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.cb.run(PG:7)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.d.i(PG:1)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.d.iq(PG:5)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.ci.t(PG:1)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.mdi.download.h.bu.b(PG:26)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.mdi.download.gs.p(PG:3)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.mdi.download.gs.g(PG:4)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.apps.gsa.staticplugins.bw.a.a(PG:1)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.gsa.k.a.i.apply(PG:2)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.h.e(PG:2)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.common.util.concurrent.j.run(PG:9)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.i.ae.run(PG:1)
+12-31 20:23:29.415  1916  5728 E d       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:29.415  1916  5728 E d       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.i.i.run(PG:2)
+12-31 20:23:29.415  1916  5728 E d       : 	at com.google.android.libraries.i.p.run(PG:4)
+12-31 20:23:29.415  1916  5728 E d       : 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:29.415  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.415  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.415  1916  5728 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.421  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.422  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.422  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.422  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.424  1916  5584 I A       : Starting new batch; batchId=1 corpus=1014
+12-31 20:23:29.425  1916  5575 I A       : Joining existing batch; batchId=1 corpus=1004
+12-31 20:23:29.427  1916  5727 I A       : Joining existing batch; batchId=1 corpus=1008
+12-31 20:23:29.428  1916  5585 I A       : Joining existing batch; batchId=1 corpus=1015
+12-31 20:23:29.429  1916  5728 I A       : Download file group for language pack: en-US
+12-31 20:23:29.429  1916  5728 W A       : Locale en-US is not compatible, please check manifest exists
+12-31 20:23:29.429  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.429  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.430  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.430  1916  5728 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.430  1916  5728 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.430  1916  5728 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.430  1916  5728 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.430  1916  5728 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.430  1916  5728 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.430  1916  5728 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.430  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.430  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.430  1916  5728 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.431  1916  5728 I A       : Using proto config with mendel
+12-31 20:23:29.431  1916  5728 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.431  1916  5728 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.431  1916  5728 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.432  1916  5728 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.434  1916  1916 I BgTaskExecutorImpl: Starting PERIODIC background task MDD_MAINTENANCE_TASK.
+12-31 20:23:29.442  1916  3037 E d       : RuntimeException while executing runnable cb{com.google.apps.tiktok.tracing.ej@c8d7c91} with executor MoreExecutors.directExecutor()
+12-31 20:23:29.442  1916  3037 E d       : java.lang.NullPointerException: Attempt to read from field 'java.lang.String com.google.android.libraries.mdi.download.ae.b' on a null object reference in method 'void com.google.android.libraries.mdi.download.h.bq.gH(java.lang.Object)'
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.mdi.download.h.bq.gH(PG:2)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.apps.tiktok.tracing.ej.gH(PG:2)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.cb.run(PG:7)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.bf.execute(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.d.i(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.d.iq(PG:5)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.ci.t(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.mdi.download.h.bu.b(PG:26)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.mdi.download.gs.p(PG:3)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.mdi.download.gs.s(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.mdi.download.gs.g(PG:3)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.apps.gsa.staticplugins.bw.a.a(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.gsa.k.a.i.apply(PG:2)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.h.e(PG:2)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.common.util.concurrent.j.run(PG:9)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.i.ae.run(PG:1)
+12-31 20:23:29.442  1916  3037 E d       : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:29.442  1916  3037 E d       : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.i.i.run(PG:2)
+12-31 20:23:29.442  1916  3037 E d       : 	at com.google.android.libraries.i.p.run(PG:4)
+12-31 20:23:29.442  1916  3037 E d       : 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:29.442  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.442  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.442  1916  3037 E PhFileGroupPop: Failed to add file group 
+12-31 20:23:29.443  1916  3037 I A       : Download file group for language pack: en-US
+12-31 20:23:29.443  1916  3037 W A       : Locale en-US is not compatible, please check manifest exists
+12-31 20:23:29.443  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.443  1546  1947 I SP      : Scheduling: download stopped, 0 started, 0 paused, 0 scheduled, 3 pending: dynamic_art:b1f6f47a53f7820be91b9fe247728980 @ {m:b:u:l, bg}, dynamic_art:305f81355a729e382ea9f374dd286d9f @ {m:b:u:l, bg}, transformer_concept:2023011913_en @ {m:b:u:l, bg}
+12-31 20:23:29.448  1916  3032 I A       : Joining existing batch; batchId=1 corpus=1014
+12-31 20:23:29.481  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.482  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.482  1916  3037 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.482  1916  3037 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.488  1916  5585 I A       : Joining existing batch; batchId=1 corpus=1015
+12-31 20:23:29.492  1916  5729 I A       : Joining existing batch; batchId=1 corpus=1004
+12-31 20:23:29.499  1916  3037 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.502  1916  3037 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.505  1916  3037 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.505  1916  3037 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.505  1916  3037 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.506  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.506  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.506  1916  3037 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.506  1916  3037 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.506  1916  3037 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.506  1916  3037 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.506  1916  3037 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.506  1916  3037 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.607   524   576 I AppsFilter: interaction: PackageSetting{a22a35 dev.pumpkinlabs.pulp.debug/10192} -> PackageSetting{3640e05 com.google.android.googlequicksearchbox/10132} BLOCKED
+12-31 20:23:29.621  1546  1947 I SP      : Download stopped: dynamic_art:b1f6f47a53f7820be91b9fe247728980, succeeded, size: 557904
+12-31 20:23:29.636  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.636  1916  5728 I A       : Joining existing batch; batchId=1 corpus=1008
+12-31 20:23:29.636  1916  5719 D PhFileGroupPop: Added file groups fedass_policy_config_group
+12-31 20:23:29.636  1916  3038 I earchbox:search: Waiting for a blocking GC ClassLinker
+12-31 20:23:29.636  1916  2060 I earchbox:search: Background concurrent copying GC freed 319194(12MB) AllocSpace objects, 27(2108KB) LOS objects, 49% free, 18MB/36MB, paused 76us,24us total 286.078ms
+12-31 20:23:29.638  1916  3038 I earchbox:search: WaitForGcToComplete blocked ClassLinker on Background for 124.440ms
+12-31 20:23:29.646  1916  3038 I ProviderInstaller: Installed default security provider GmsCore_OpenSSL
+12-31 20:23:29.651  1916  5719 D PhFileGroupPop: Added file groups assistant_appintegration_appactions_config
+12-31 20:23:29.651  1916  5719 D PhFileGroupPop: Added file groups fedass_policy_config_group
+12-31 20:23:29.652  1916  3037 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.655  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.670  1916  3037 I A       : Using proto config with mendel
+12-31 20:23:29.672  1403  2219 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.692  5519  5566 W TimedProcessReaper: Scheduling killing of process to refresh configuration
+12-31 20:23:29.723  1916  3037 I A       : Merging legacy hotword config map with new proto.
+12-31 20:23:29.723  1916  3037 I A       : Adding from config to map. Locale: cmn-Hant-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.723  1916  3037 I A       : Adding from config to map. Locale: id-ID modelPrefix: x_google Location:cfffcc1a4c1c084c003c8eb27f73d770 isSpeakerIdSupported: true
+12-31 20:23:29.723  1916  3037 I A       : Adding from config to map. Locale: ko-KR modelPrefix: x_google Location:0b132163a2eb2c1194b202067475724b isSpeakerIdSupported: true
+12-31 20:23:29.723  1916  3037 I A       : Skipping. Expected model: 2 Found: 1
+12-31 20:23:29.723  1916  3037 I A       : Adding from config to map. Locale: zh-TW modelPrefix: x_google Location:4e7cae00daee30ec565c34e3aa67a51f isSpeakerIdSupported: true
+12-31 20:23:29.723  1916  3037 I HotwordModelPopulator: #updateHotwordFileGroup group name: hotword_model_en-US_okhey, raw locale: en-US, locale: en-US
+12-31 20:23:29.724  1916  2499 I ModelDnldProcssHelpr: #handleDownloadComplete, downloadId=5
+12-31 20:23:29.742  1916  2489 E DownloadManagerWrapper: Can't find downloadId=5
+12-31 20:23:29.756  1916  5719 D PhFileGroupPop: Added file groups tapas_cortex
+12-31 20:23:29.757  1916  2499 E ModelDnldProcssHelpr: pending download info for pending_hotword_model_download_info is null
+12-31 20:23:29.757  1916  2499 E ModelDnldProcssHelpr: pending download info for pending_xgoogle_hotword_model_download_info is null
+12-31 20:23:29.759  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.761  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.765  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.765  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.767  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.768  1916  2656 W SearchServiceCore: Abort, client detached.
+12-31 20:23:29.769  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.775  1546  1947 I SP      : Scheduling: download stopped, 0 started, 0 paused, 0 scheduled, 2 pending: dynamic_art:305f81355a729e382ea9f374dd286d9f @ {m:b:u:l, bg}, transformer_concept:2023011913_en @ {m:b:u:l, bg}
+12-31 20:23:29.775  1546  1947 I SP      : Successfully got manifest for content_cache-manifest: manifests:content_cache-2022112214
+12-31 20:23:29.793  1546  1947 I SP      : Download stopped: dynamic_art:305f81355a729e382ea9f374dd286d9f, succeeded, size: 30514
+12-31 20:23:29.798  1546  1947 I SP      : Scheduling: download stopped, 0 started, 0 paused, 0 scheduled, 1 pending: transformer_concept:2023011913_en @ {m:b:u:l, bg}
+12-31 20:23:29.812  1546  1947 I SP      : Successfully got manifest for gboard-small-speech-packs-manifest: manifests:gboard-small-speech-packs-1327534105
+12-31 20:23:29.819  1546  1947 I SP      : <==== Finishing job {m:b:u:l, bg}, 726 ms. elapsed since start
+12-31 20:23:29.821  1546  4471 I SpeechPackManager: SpeechPackManager$2.onSuccess():359 refreshManifest() : Refreshed URL = https://dl.google.com/android/voice/gboard/terse/superpacks-manifest-20210519.json
+12-31 20:23:29.822  1546  1947 I SP      : Download stopped: transformer_concept:2023011913_en, succeeded, size: 1493590
+12-31 20:23:29.830  1403  3369 W ChimeraUtils: Module com.google.android.gms.nearby_en missing resource null(0)
+12-31 20:23:29.835  1403  3936 D TrafficStats: tagSocket(136) with statsTag=0x1065fff, statsUid=-1
+12-31 20:23:29.846  1916  5728 I BlobLobber: Handling download id 6 (blob brain_en_us_201705_arm32_release_signed)
+12-31 20:23:29.865  1916  1916 I BgTaskExecutorImpl: Starting NONEXCLUSIVE background task ZIP_DOWNLOAD_PROCESSOR.
+12-31 20:23:29.883  1403  1488 E bwfc    : Phenotype API error. Event # edax@31755246, EventCode: 5 [CONTEXT service_id=51 ]
+12-31 20:23:29.883  1403  1488 E bwfc    : bwdx: 29501: Stale snapshot for com.google.android.inputmethod.latin#com.google.android.inputmethod.latin(change count changed - expected 2  but was 1)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at bwfg.b(:com.google.android.gms@231818047@23.18.18 (190800-535401451):16)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at bwff.g(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):4)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:29.883  1403  1488 E bwfc    : 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: operation=CommitToConfigurationOperationCall, opStatusCode=29501 [CONTEXT service_id=51 ]
+12-31 20:23:29.883  1403  1488 W AsyncOperation: OperationException[Status{statusCode=Stale snapshot for com.google.android.inputmethod.latin#com.google.android.inputmethod.latin(change count changed - expected 2  but was 1), resolution=null}]
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at bwfc.e(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at bwfc.f(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at avsy.eo(:com.google.android.gms@231818047@23.18.18 (190800-535401451):1)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at avtf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):14)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at dfhf.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):2)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at aced.c(:com.google.android.gms@231818047@23.18.18 (190800-535401451):6)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at aced.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):8)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at acjn.run(:com.google.android.gms@231818047@23.18.18 (190800-535401451):0)
+12-31 20:23:29.883  1403  1488 W AsyncOperation: 	at java.lang.Thread.run(Thread.java:1012)
+12-31 20:23:29.888  1546  1947 I SP      : Successfully got manifest for delight-manifest: manifests:delight-2023020919
+12-31 20:23:29.924  1916  2489 W LanguagePackUpdateContr: Querying download manager failed for ID : 5
+12-31 20:23:29.937  1051  1051 D CarrierSvcBindHelper: onPackageModified: com.google.android.googlequicksearchbox
+12-31 20:23:29.937  1051  1051 D CarrierSvcBindHelper: No carrier app for: 0
+12-31 20:23:29.944   524   626 I InputReader: Reconfiguring input devices, changes=KEYBOARD_LAYOUTS
+12-31 20:23:29.956   524   614 I RoleService: Granting default roles...
+12-31 20:23:29.957  1051  1356 D ImsResolver: maybeAddedImsService, packageName: com.google.android.googlequicksearchbox
+12-31 20:23:29.958   837   897 D StylusManager: Stylus InputDevice changed: 14 virtio_input_multi_touch_11

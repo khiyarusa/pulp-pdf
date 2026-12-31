@@ -1,0 +1,85 @@
+{
+  "screen": "library",
+  "clickable_nodes": 19,
+  "clickable_with_description": 15,
+  "missing_descriptions": [
+    {
+      "resource_id": "filter_all",
+      "class": "android.view.View"
+    },
+    {
+      "resource_id": "filter_reading",
+      "class": "android.view.View"
+    },
+    {
+      "resource_id": "filter_favorites",
+      "class": "android.view.View"
+    },
+    {
+      "resource_id": "filter_finished",
+      "class": "android.view.View"
+    }
+  ],
+  "descriptions": [
+    {
+      "resource_id": "language_toggle",
+      "description": "تغییر زبان"
+    },
+    {
+      "resource_id": "appearance_toggle",
+      "description": "تغییر پوسته"
+    },
+    {
+      "resource_id": "search_field",
+      "description": "جستجو در کتاب‌ها…"
+    },
+    {
+      "resource_id": "continue_card",
+      "description": "ادامهٔ خواندن: The Art of Reading"
+    },
+    {
+      "resource_id": "sort_button",
+      "description": "مرتب‌سازی"
+    },
+    {
+      "resource_id": "view_toggle",
+      "description": "نمای فهرست"
+    },
+    {
+      "resource_id": "book_62c944e7-abd8-4750-ac2d-c552e5b93f6a",
+      "description": "The Art of Reading"
+    },
+    {
+      "resource_id": "fav_62c944e7-abd8-4750-ac2d-c552e5b93f6a",
+      "description": "افزودن به محبوب‌ها"
+    },
+    {
+      "resource_id": "book_152d5651-e753-46eb-9036-3279aab71b16",
+      "description": "Pulp Design Systems"
+    },
+    {
+      "resource_id": "fav_152d5651-e753-46eb-9036-3279aab71b16",
+      "description": "افزودن به محبوب‌ها"
+    },
+    {
+      "resource_id": "book_c56df6fd-8b13-4627-82fa-17c743cdb1a8",
+      "description": "مبانی مطالعهٔ مؤثر"
+    },
+    {
+      "resource_id": "fav_c56df6fd-8b13-4627-82fa-17c743cdb1a8",
+      "description": "افزودن به محبوب‌ها"
+    },
+    {
+      "resource_id": "book_8f26260e-7cba-427e-b11d-1aa304a43ea6",
+      "description": "Algorithms Notes"
+    },
+    {
+      "resource_id": "fav_8f26260e-7cba-427e-b11d-1aa304a43ea6",
+      "description": "افزودن به محبوب‌ها"
+    },
+    {
+      "resource_id": "add_button",
+      "description": "افزودن"
+    }
+  ]
+}

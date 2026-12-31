@@ -1,0 +1,14 @@
+{
+  "package": "dev.pumpkinlabs.pulp.debug",
+  "cold_start_total_ms": 2431,
+  "cold_start_wait_ms": 2433,
+  "open_to_first_page_ms": 1379,
+  "reader_total_pss_mb": 132.4,
+  "debug_x86_64_apk_bytes": 22743730,
+  "release_arm64_apk_bytes": 8352446,
+  "measured_at": "2026-12-31T20:31:05Z",
+  "release_cold_start_total_ms": 2514,
+  "release_cold_start_wait_ms": 2537,
+  "release_open_100p_first_page_ms": 980,
+  "release_reader_total_pss_mb": 66.4
+}
