@@ -65,7 +65,11 @@ def wait_boot(timeout: int = 300) -> None:
     shell("svc power stayon true")
     shell("input keyevent 82", check=False)
     shell("wm dismiss-keyguard", check=False)
-    time.sleep(2)
+    # Freshly booted emulators are still busy starting system apps; let them settle so the
+    # first launch does not race a system ANR dialog.
+    time.sleep(20)
+    shell("input keyevent 3", check=False)
+    time.sleep(3)
 
 
 def install(apk: Path) -> None:
@@ -137,6 +141,20 @@ def bounds_center(node: ET.Element) -> tuple[int, int]:
     return (x1 + x2) // 2, (y1 + y2) // 2
 
 
+def dismiss_system_dialog(root: ET.Element) -> bool:
+    """Dismisses a system ANR dialog by tapping its Wait button; returns True if one was handled."""
+    wait_btn = find_node(root, "aerr_wait")
+    if wait_btn is None:
+        return False
+    title = find_node(root, "alertTitle")
+    label = "".join(title.itertext()).strip() if title is not None else "system dialog"
+    x, y = bounds_center(wait_btn)
+    print(f"dismissing system dialog via Wait: {label}")
+    shell(f"input tap {x} {y}")
+    time.sleep(1.2)
+    return True
+
+
 def wait_for_tag(tag: str, timeout: float = 15.0) -> ET.Element:
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -144,8 +162,15 @@ def wait_for_tag(tag: str, timeout: float = 15.0) -> ET.Element:
         node = find_node(root, tag)
         if node is not None:
             return node
+        if dismiss_system_dialog(root):
+            continue
         time.sleep(0.6)
     root = dump_ui()
+    if dismiss_system_dialog(root):
+        root = dump_ui()
+        node = find_node(root, tag)
+        if node is not None:
+            return node
     ids = sorted({n.attrib.get("resource-id", "") for n in root.iter("node") if n.attrib.get("resource-id")})
     raise EvidenceError(f"tag '{tag}' not found within {timeout}s; visible ids: {ids}")
 
@@ -295,8 +320,8 @@ def tap_top(tag: str, settle: float = 0.0) -> None:
     tap_tag(tag, settle=settle)
 
 
-def dump_logcat(name: str) -> str:
-    text = adb("logcat", "-d", "-t", "800", timeout=60, check=False)
+def dump_logcat(name: str, lines: int = 800) -> str:
+    text = adb("logcat", "-d", "-t", str(lines), timeout=90, check=False)
     (OUT / name).write_text(text)
     return text
 
@@ -314,8 +339,8 @@ def migration_phase() -> None:
     clear_data()
     push_legacy_fixture()
     launch(["--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS])
-    time.sleep(4.0)
-    wait_for_tag("continue_card", timeout=20)
+    time.sleep(5.0)
+    wait_for_tag("continue_card", timeout=45)
     screenshot("migration_library_fa.png")
     tap_tag("continue_card")
     time.sleep(3.5)
@@ -323,7 +348,9 @@ def migration_phase() -> None:
     screenshot("migration_reader_fa.png")
     log = dump_logcat("logcat_migration.txt")
     assert_no_crash(log)
-    assert "open_to_first_page_ms" in log, "PulpOpen timing missing in migration logcat"
+    timing = adb("logcat", "-d", "-s", "PulpOpen", timeout=60, check=False)
+    if "open_to_first_page_ms" not in timing:
+        raise EvidenceError(f"PulpOpen timing missing in migration logcat: {timing.strip()[-300:]}")
     tap_top("reader_back", settle=1.2)
 
 
@@ -332,8 +359,8 @@ def fresh_tour() -> None:
     force_stop()
     clear_data()
     launch(["--ez", "pulp.debug.seed", "true", "--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS])
-    time.sleep(4.5)
-    wait_for_tag("continue_card", timeout=25)
+    time.sleep(5.0)
+    wait_for_tag("continue_card", timeout=45)
     screenshot("library_fa.png")
 
     tap_tag("view_toggle", settle=1.2)
@@ -532,10 +559,16 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except EvidenceError as exc:
+    except Exception as exc:
         print(f"EVIDENCE FAILED: {exc}", file=sys.stderr)
         try:
-            dump_logcat("logcat_failure.txt")
+            dump_logcat("logcat_failure.txt", lines=4000)
+        except Exception:
+            pass
+        try:
+            data = adb("exec-out", "screencap", "-p", timeout=60, binary=True)
+            if data.startswith(b"\x89PNG"):
+                (OUT / "failure.png").write_bytes(data)
         except Exception:
             pass
         sys.exit(1)
