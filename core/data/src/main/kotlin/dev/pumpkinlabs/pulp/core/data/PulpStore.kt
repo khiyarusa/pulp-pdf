@@ -355,7 +355,7 @@ class PulpStore(
             val base = displayName.substringAfterLast('/').substringAfterLast('\\')
             val withoutExt = if (base.startsWith(".")) "" else base.substringBeforeLast('.', base)
             val cleaned = withoutExt.replace('_', ' ').replace(Regex("\\s+"), " ").trim()
-            return cleaned.ifBlank { base.ifBlank { "Untitled" } }.take(180)
+            return cleaned.ifBlank { "Untitled" }.take(180)
         }
     }
 }
