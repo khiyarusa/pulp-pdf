@@ -45,9 +45,12 @@ android {
         }
     }
 
+    val bundleOnly = providers.gradleProperty("pulp.bundle").isPresent
     splits {
         abi {
-            isEnable = true
+            // AGP 9 cannot emit shrunk resources for ABI splits and an app bundle in one
+            // invocation; the bundle build passes -Ppulp.bundle and builds without splits.
+            isEnable = !bundleOnly
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false

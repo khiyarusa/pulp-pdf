@@ -125,8 +125,11 @@ jobs:
       - name: Android Lint
         run: ./gradlew :app:lintDebug --console=plain
 
-      - name: Build debug, release (R8 + ABI splits) and AAB
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
+      - name: Build debug and release APKs (R8 + ABI splits)
+        run: ./gradlew :app:assembleDebug :app:assembleRelease --console=plain
+
+      - name: Build release AAB
+        run: ./gradlew :app:bundleRelease -Ppulp.bundle --console=plain
 
       - name: Checksums and size budget
         run: |

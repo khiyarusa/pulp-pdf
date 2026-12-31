@@ -77,7 +77,9 @@ jobs:
           PULP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           PULP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           PULP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease --console=plain
+        run: |
+          ./gradlew :app:assembleDebug :app:assembleRelease --console=plain
+          ./gradlew :app:bundleRelease -Ppulp.bundle --console=plain
 
       - name: Build debug-only artifacts (no signing secrets)
         if: steps.signing.outputs.configured != 'true'
