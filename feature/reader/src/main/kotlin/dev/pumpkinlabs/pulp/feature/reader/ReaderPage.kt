@@ -96,7 +96,7 @@ fun ReaderPage(
     BoxWithConstraints(modifier = if (continuous) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
         val aspect = (pageSize.width / pageSize.height).coerceAtLeast(0.05f)
         val horizontalPadding: Dp = if (continuous) 12.dp else 10.dp
-        val availableWidthPx = with(density) { (maxWidth - horizontalPadding * 2).coerceAtLeast(1.dp).toPx() }
+        val availableWidthPx = with(density) { (maxWidth - horizontalPadding * 2f).coerceAtLeast(1.dp).toPx() }
         val availableHeightPx = if (continuous) Float.MAX_VALUE else with(density) { (maxHeight - 20.dp).coerceAtLeast(1.dp).toPx() }
         val sheetWidthPx = if (continuous) availableWidthPx else minOf(availableWidthPx, availableHeightPx * aspect)
         val sheetHeightPx = sheetWidthPx / aspect

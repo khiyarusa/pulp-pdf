@@ -389,5 +389,7 @@ private fun DocumentEntity.toSummary(): DocumentSummary = DocumentSummary(
     hasForms = hasForms,
 )
 
-/** SHA-256 helper re-exported for the annotation store. */
+/** SHA-256 helpers shared with the annotation store. */
 internal fun sha256Hex(bytes: ByteArray): String = Hashing.sha256Hex(bytes)
+
+internal fun sha256Hex(text: String): String = Hashing.sha256Hex(text)
