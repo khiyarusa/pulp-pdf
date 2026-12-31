@@ -93,14 +93,15 @@ jobs:
           BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           rm -rf release-assets
           mkdir -p release-assets
-          cp app/build/outputs/apk/debug/*.apk "release-assets/pulp-${VERSION}-debug.apk"
+          DEBUG_APK="$(ls app/build/outputs/apk/debug/*arm64-v8a*debug*.apk | head -1)"
+          cp "$DEBUG_APK" "release-assets/pulp-${VERSION}-debug.apk"
 
           echo "Verifying debug APK..."
           "$BUILD_TOOLS/apksigner" verify --verbose "release-assets/pulp-${VERSION}-debug.apk"
           "$BUILD_TOOLS/zipalign" -c 4 "release-assets/pulp-${VERSION}-debug.apk"
 
           if [ "$SIGNED" = "true" ]; then
-            RELEASE_APK="$(ls app/build/outputs/apk/release/*.apk | head -1)"
+            RELEASE_APK="$(ls app/build/outputs/apk/release/*arm64-v8a*release*.apk | head -1)"
             case "$RELEASE_APK" in
               *unsigned*) echo "ERROR: Gradle produced an unsigned release APK despite signing secrets." >&2; exit 1 ;;
             esac
