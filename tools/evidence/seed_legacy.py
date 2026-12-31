@@ -93,7 +93,21 @@ def encode_plpa_v1(
     return struct.pack(">III", MAGIC, 1, len(payload)) + payload + struct.pack(">I", crc)
 
 
-def build(out_dir: Path) -> dict:
+def make_perf_pdf(pages: int = 100) -> bytes:
+    """Builds a 100-page PDF with the same generator as the sample books (open-time budget fixture)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import make_samples as ms
+
+    pdf = ms.Pdf()
+    for page_no in range(1, pages + 1):
+        p = pdf.new_page()
+        ms.add_page_furniture(p, pdf, page_no, pages, "Algorithms Notes")
+        p.text(48, 104, f"Chapter {page_no}", size=24, font=2, color=ms.INK)
+        p.text(48, 150, ms.LOREM, size=11.5, font=3, color=ms.INK, leading=1.62, max_width=pdf.w - 96)
+    return pdf.build(title="Algorithms Notes — 100 pages", author="Sara", subject="Performance fixture")
+
+
+def build(out_dir: Path, package: str = PACKAGE, with_perf: bool = False) -> dict:
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True)
@@ -116,7 +130,7 @@ def build(out_dir: Path) -> dict:
     pdf_bytes = (SAMPLES / "legacy-book.pdf").read_bytes()
     cover_bytes = (SAMPLES / "legacy-cover.png").read_bytes()
     pdf_sha = sha256_hex(pdf_bytes)
-    data_root = f"/data/user/0/{PACKAGE}/files"
+    data_root = f"/data/user/0/{package}/files"
     local_pdf = f"{data_root}/library/legacy.pdf"
 
     files_dir = out_dir / "files"
@@ -167,6 +181,22 @@ def build(out_dir: Path) -> dict:
         "INSERT INTO bookmarks (id, documentId, pageIndex, label, kind, createdAt) VALUES (?, ?, ?, ?, ?, ?)",
         (BM_ID, DOC_ID, 1, "نشانک قدیمی", "BOOKMARK", now - 3_000_000),
     )
+    if with_perf:
+        perf_bytes = make_perf_pdf(100)
+        (files_dir / "library" / "perf100.pdf").write_bytes(perf_bytes)
+        perf_path = f"{data_root}/library/perf100.pdf"
+        cur.execute(
+            """INSERT INTO documents (id, title, author, subject, uri, mode, localPath, mimeType, sizeBytes, pageCount,
+                   addedAt, lastOpenedAt, lastModifiedAt, lastPage, lastPageFraction, readingProgress, favorite,
+                   collectionId, tagsJson, coverFile, sha256, readingStatus, deletedAt, isEncrypted, hasSignatures, hasForms)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                "perf-book-100", "Algorithms Notes — 100 pages", "Sara", "Performance fixture",
+                f"file://{perf_path}", "MANAGED", perf_path, "application/pdf", len(perf_bytes), 100,
+                now, None, now, 0, 0.0, 0.0, 0, None, "[]", None, sha256_hex(perf_bytes), "UNREAD",
+                None, 0, 0, 0,
+            ),
+        )
     conn.commit()
     cur.execute("PRAGMA integrity_check")
     assert cur.fetchone()[0] == "ok"
@@ -184,8 +214,23 @@ def build(out_dir: Path) -> dict:
 
 
 def main() -> int:
-    out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build" / "legacy-fixture"
-    manifest = build(out)
+    args = sys.argv[1:]
+    package = PACKAGE
+    with_perf = False
+    positional: list[str] = []
+    i = 0
+    while i < len(args):
+        if args[i] == "--package" and i + 1 < len(args):
+            package = args[i + 1]
+            i += 2
+        elif args[i] == "--with-perf":
+            with_perf = True
+            i += 1
+        else:
+            positional.append(args[i])
+            i += 1
+    out = Path(positional[0]) if positional else ROOT / "build" / "legacy-fixture"
+    manifest = build(out, package=package, with_perf=with_perf)
     print(json.dumps(manifest, indent=2))
     return 0
 

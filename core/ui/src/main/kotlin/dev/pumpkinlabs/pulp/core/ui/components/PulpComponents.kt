@@ -123,20 +123,19 @@ fun SpringPressBox(
     )
     var semanticModifier = modifier
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .semantics(mergeDescendants = true) {
-            role = Role.Button
-            if (contentDescription != null) this.contentDescription = contentDescription
-        }
-    if (testTag != null) semanticModifier = semanticModifier.testTag(testTag)
-    Box(
-        modifier = semanticModifier.combinedClickable(
+        .combinedClickable(
             interactionSource = interaction,
             indication = null,
             enabled = enabled,
             onClick = onClick,
             onLongClick = onLongClick,
-        ),
-    ) {
+        )
+        .semantics {
+            role = Role.Button
+            if (contentDescription != null) this.contentDescription = contentDescription
+        }
+    if (testTag != null) semanticModifier = semanticModifier.testTag(testTag)
+    Box(modifier = semanticModifier) {
         content(pressed)
     }
 }

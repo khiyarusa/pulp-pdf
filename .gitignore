@@ -31,3 +31,6 @@ rust/target/
 
 # CI-built native libraries (produced by the rust job)
 app/src/main/jniLibs/
+
+__pycache__/
+*.pyc

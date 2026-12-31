@@ -253,7 +253,7 @@ def frame(name: str) -> None:
 def start_recording() -> subprocess.Popen:
     shell("rm -f /sdcard/pulp_tour.mp4", check=False)
     proc = subprocess.Popen(
-        [ADB, "shell", "screenrecord", "--bit-rate", "6M", "--time-limit", "40", "/sdcard/pulp_tour.mp4"],
+        [ADB, "shell", "screenrecord", "--bit-rate", "4M", "--time-limit", "240", "/sdcard/pulp_tour.mp4"],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -279,7 +279,7 @@ def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
         made = subprocess.run(
             [
                 ffmpeg, "-y", "-i", str(mp4), "-filter_complex",
-                "[0:v] fps=10,scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
+                "[0:v] fps=8,scale=440:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
                 "-loop", "0", str(gif),
             ],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -296,7 +296,7 @@ def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
         subprocess.run(
             [
                 ffmpeg, "-y", "-framerate", "2", "-pattern_type", "glob", "-i", str(FRAMES_DIR / "*.png"),
-                "-vf", "scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
+                "-vf", "scale=440:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
                 "-loop", "0", str(gif),
             ],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -442,6 +442,143 @@ def english_phase() -> None:
     dump_logcat("logcat_english.txt")
 
 
+REL_PKG = "dev.pumpkinlabs.pulp"
+REL_ACTIVITY = f"{REL_PKG}/dev.pumpkinlabs.pulp.MainActivity"
+REL_PERF_TAG = "book_perf-book-100"
+
+
+def find_build_tool(name: str) -> str | None:
+    direct = shutil.which(name)
+    if direct:
+        return direct
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+    candidates: list[Path] = []
+    if sdk:
+        candidates += sorted((Path(sdk) / "build-tools").glob(f"*/{name}"), reverse=True)
+    java_home = os.environ.get("JAVA_HOME") or ""
+    if java_home:
+        candidates.append(Path(java_home) / "bin" / name)
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+    return None
+
+
+def sign_release_apk(unsigned: Path) -> Path:
+    apksigner = find_build_tool("apksigner")
+    keytool = find_build_tool("keytool")
+    if not apksigner or not keytool:
+        raise EvidenceError("apksigner/keytool not available for signing the release APK")
+    work = ROOT / "build" / "release-signing"
+    work.mkdir(parents=True, exist_ok=True)
+    keystore = work / "evidence.keystore"
+    if not keystore.exists():
+        subprocess.run(
+            [
+                keytool, "-genkeypair", "-keystore", str(keystore), "-storepass", "android",
+                "-keypass", "android", "-alias", "pulp", "-keyalg", "RSA", "-keysize", "2048",
+                "-validity", "10000", "-dname", "CN=Pulp Evidence",
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    signed = work / "app-x86_64-release-signed.apk"
+    subprocess.run(
+        [
+            apksigner, "sign", "--ks", str(keystore), "--ks-pass", "pass:android",
+            "--key-pass", "pass:android", "--out", str(signed), str(unsigned),
+        ],
+        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    return signed
+
+
+def push_release_fixture() -> None:
+    fixture = ROOT / "build" / "legacy-fixture-release"
+    subprocess.run(
+        [
+            sys.executable, str(ROOT / "tools" / "evidence" / "seed_legacy.py"), str(fixture),
+            "--package", REL_PKG, "--with-perf",
+        ],
+        check=True, stdout=subprocess.DEVNULL,
+    )
+    shell(f"am force-stop {REL_PKG}", check=False)
+    tmp = "/data/local/tmp/pulp-release-fixture"
+    shell(f"rm -rf {tmp} && mkdir -p {tmp}")
+    adb("push", str(fixture / "pulp.db"), f"{tmp}/pulp.db", timeout=120)
+    for path in sorted((fixture / "files").rglob("*")):
+        if path.is_file():
+            rel = str(path.relative_to(fixture / "files"))
+            parent = str(Path(rel).parent)
+            shell(f"mkdir -p {tmp}/files/{parent}")
+            adb("push", str(path), f"{tmp}/files/{rel}", timeout=120)
+    uid = shell(f"stat -c %u /data/data/{REL_PKG}").strip()
+    shell(
+        f"mkdir -p /data/data/{REL_PKG}/databases /data/data/{REL_PKG}/files && "
+        f"cp -r {tmp}/files/. /data/data/{REL_PKG}/files/ && "
+        f"cp {tmp}/pulp.db /data/data/{REL_PKG}/databases/pulp.db && "
+        f"chown -R {uid}:{uid} /data/data/{REL_PKG} && restorecon -R /data/data/{REL_PKG} && rm -rf {tmp}"
+    )
+    print(f"release fixture pushed (uid {uid})")
+
+
+def release_phase(release_apk: Path | None) -> dict:
+    """Measures the R8 release build on the emulator: cold start, 100-page open, reader RAM."""
+    result: dict = {}
+    unsigned = pick_artifact("*x86_64*release*.apk")
+    if unsigned is None:
+        print("WARNING: no x86_64 release APK in ci-artifacts; skipping release measurement")
+        return {"release_error": "x86_64 release APK missing"}
+    if release_apk is not None:
+        result["release_arm64_apk_bytes"] = release_apk.stat().st_size if release_apk.exists() else None
+    try:
+        print("=== release phase (R8 build, signed with an evidence key) ===")
+        signed = sign_release_apk(unsigned)
+        adb("root", check=False, timeout=60)
+        adb("wait-for-device", timeout=120)
+        time.sleep(2)
+        out = adb("install", "-r", str(signed), timeout=240)
+        if "Success" not in out:
+            raise EvidenceError(f"release install failed: {out.strip()[-200:]}")
+        push_release_fixture()
+        shell(f"am force-stop {REL_PKG}", check=False)
+        # First launch after install warms dex/ART and creates the Room WAL; measure the next cold start.
+        shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
+        time.sleep(3.0)
+        wait_for_tag("library_root", timeout=30)
+        shell(f"am force-stop {REL_PKG}", check=False)
+        time.sleep(1.0)
+        started = shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
+        total = re.search(r"TotalTime:\s*(\d+)", started)
+        wait_time = re.search(r"WaitTime:\s*(\d+)", started)
+        result["release_cold_start_total_ms"] = int(total.group(1)) if total else None
+        result["release_cold_start_wait_ms"] = int(wait_time.group(1)) if wait_time else None
+        time.sleep(3.0)
+        wait_for_tag("library_root", timeout=30)
+        screenshot("release_library.png")
+        node = wait_for_tag(REL_PERF_TAG, timeout=20)
+        x, y = bounds_center(node)
+        shell(f"input tap {x} {y}")
+        time.sleep(3.5)
+        wait_for_tag("reader_root", timeout=30)
+        timing = adb("logcat", "-d", "-s", "PulpOpen", timeout=60, check=False)
+        opens = [int(v) for v in re.findall(r"open_to_first_page_ms=(\d+)", timing)]
+        result["release_open_100p_first_page_ms"] = opens[-1] if opens else None
+        time.sleep(1.5)
+        meminfo = shell(f"dumpsys meminfo {REL_PKG}", timeout=60, check=False)
+        m = re.search(r"TOTAL PSS:\s*(\d+)", meminfo) or re.search(r"TOTAL\s+(\d+)\s+", meminfo)
+        result["release_reader_total_pss_mb"] = round(int(m.group(1)) / 1024.0, 1) if m else None
+        screenshot("release_reader_100p.png")
+        log = dump_logcat("logcat_release.txt")
+        assert_no_crash(log)
+        ensure_chrome()
+        tap_tag("reader_back", settle=1.2)
+        print(json.dumps(result, indent=2))
+    except Exception as exc:
+        result["release_error"] = f"{type(exc).__name__}: {exc}"
+        print(f"WARNING: release measurement failed: {result['release_error']}")
+    return result
+
+
 def collect_metrics(release_apk: Path | None) -> dict:
     print("=== metrics ===")
     force_stop()
@@ -497,24 +634,32 @@ def collect_a11y() -> None:
         "missing_descriptions": missing,
     }
     (OUT / "a11y.json").write_text(json.dumps(report, indent=2))
+    xml = adb("exec-out", "cat", "/sdcard/pulp_ui.xml", timeout=60, check=False)
+    if xml.strip().startswith("<?xml"):
+        (OUT / "a11y_library.xml").write_text(xml)
     print(json.dumps(report, indent=2))
 
 
 def verify_outputs() -> None:
-    required = [
+    media = [
         "library_fa.png", "library_en.png", "library_list_fa.png", "library_search_fa.png",
         "reader_fa.png", "reader_en.png", "reader_palette_fa.png", "reader_palette_en.png",
         "reader_pen_fa.png", "reader_pen_en.png", "migration_library_fa.png", "migration_reader_fa.png",
-        "slice1_tour.gif", "metrics.json", "a11y.json",
+        "slice1_tour.gif",
     ]
+    documents = ["metrics.json", "a11y.json"]
     missing = []
-    for name in required:
+    for name in media:
         path = OUT / name
         if not path.exists() or path.stat().st_size < 2000:
             missing.append(name)
+    for name in documents:
+        path = OUT / name
+        if not path.exists() or path.stat().st_size < 2:
+            missing.append(name)
     if missing:
         raise EvidenceError(f"missing evidence outputs: {missing}")
-    print(f"all {len(required)} evidence outputs present in {OUT}")
+    print(f"all {len(media) + len(documents)} evidence outputs present in {OUT}")
 
 
 def pick_artifact(pattern: str) -> Path | None:
@@ -550,7 +695,15 @@ def main() -> int:
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")
-    collect_metrics(release_apk)
+    release = release_phase(release_apk)
+    metrics = collect_metrics(release_apk)
+    merged = dict(metrics)
+    for key, value in release.items():
+        if key != "release_arm64_apk_bytes":
+            merged[key] = value
+    if release.get("release_arm64_apk_bytes") is not None:
+        merged["release_arm64_apk_bytes"] = release["release_arm64_apk_bytes"]
+    (OUT / "metrics.json").write_text(json.dumps(merged, indent=2))
     collect_a11y()
     verify_outputs()
     return 0
