@@ -353,7 +353,7 @@ class PulpStore(
         /** "The Art of Reading.pdf" → "The Art of Reading"; underscores/dashes become spaces. */
         fun titleFromFileName(displayName: String): String {
             val base = displayName.substringAfterLast('/').substringAfterLast('\\')
-            val withoutExt = base.substringBeforeLast('.', base)
+            val withoutExt = if (base.startsWith(".")) "" else base.substringBeforeLast('.', base)
             val cleaned = withoutExt.replace('_', ' ').replace(Regex("\\s+"), " ").trim()
             return cleaned.ifBlank { base.ifBlank { "Untitled" } }.take(180)
         }

@@ -47,7 +47,7 @@ import kotlinx.coroutines.flow.StateFlow
  */
 @Composable
 fun PulpApp(
-    sharedUri: StateFlow<Uri?> = remember { MutableStateFlow(null) },
+    sharedUri: StateFlow<Uri?> = remember { MutableStateFlow<Uri?>(null) },
     onConsumeUri: () -> Unit = {},
 ) {
     val context = LocalContext.current

@@ -171,7 +171,7 @@ fun CoverArt(
     val key = file?.let { "${it.absolutePath}:${it.lastModified()}" }
     var bitmap by remember(key) { mutableStateOf(key?.let { CoverCache.get(it) }) }
     LaunchedEffect(key) {
-        if (bitmap == null && file != null && file.exists()) {
+        if (bitmap == null && file != null && key != null && file.exists()) {
             val loaded = withContext(Dispatchers.IO) {
                 runCatching {
                     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

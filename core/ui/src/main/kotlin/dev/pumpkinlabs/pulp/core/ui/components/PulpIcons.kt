@@ -227,7 +227,7 @@ private fun DrawScope.drawPulpIcon(icon: PulpIcon, tint: Color, filled: Boolean,
         }
         PulpIcon.PAGED -> {
             drawRoundRect(tint, Offset(4f * u, 5f * u), Size(10.5f * u, 14f * u), CornerRadius(2f * u, 2f * u), style = style)
-            drawRoundRect(tint, Offset(9.5f * u, 5f * u), Size(10.5f * u, 14f * u), CornerRadius(2f * u, 2f * u), style = stroke.copy(alpha = 0.55f))
+            drawRoundRect(tint, Offset(9.5f * u, 5f * u), Size(10.5f * u, 14f * u), CornerRadius(2f * u, 2f * u), style = Stroke(width = stroke, alpha = 0.55f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
         PulpIcon.SCROLL -> {
             line(6f, 6f, 18f, 6f); line(6f, 12f, 18f, 12f); line(6f, 18f, 18f, 18f)

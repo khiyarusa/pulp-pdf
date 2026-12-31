@@ -208,6 +208,20 @@ def push_legacy_fixture() -> None:
     print("legacy fixture pushed into app private storage")
 
 
+FRAMES_DIR = OUT / "_frames"
+_frame_index = 0
+
+
+def frame(name: str) -> None:
+    """Captures a still during the tour (fallback source for the GIF if screenrecord fails)."""
+    global _frame_index
+    FRAMES_DIR.mkdir(parents=True, exist_ok=True)
+    _frame_index += 1
+    data = adb("exec-out", "screencap", "-p", timeout=60, binary=True)
+    if data.startswith(b"\x89PNG"):
+        (FRAMES_DIR / f"{_frame_index:02d}_{name}.png").write_bytes(data)
+
+
 def start_recording() -> subprocess.Popen:
     shell("rm -f /sdcard/pulp_tour.mp4", check=False)
     proc = subprocess.Popen(
@@ -227,12 +241,12 @@ def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
         proc.kill()
     time.sleep(1.0)
     mp4 = OUT / "slice1_tour.mp4"
-    adb("pull", "/sdcard/pulp_tour.mp4", str(mp4), timeout=120)
-    if not mp4.exists() or mp4.stat().st_size < 50_000:
-        raise EvidenceError("screenrecord produced no usable video")
+    adb("pull", "/sdcard/pulp_tour.mp4", str(mp4), timeout=120, check=False)
     ffmpeg = shutil.which("ffmpeg")
-    if ffmpeg:
-        gif = OUT / gif_name
+    if not ffmpeg:
+        raise EvidenceError("ffmpeg is required to build the motion GIF")
+    gif = OUT / gif_name
+    if mp4.exists() and mp4.stat().st_size >= 50_000:
         subprocess.run(
             [
                 ffmpeg, "-y", "-i", str(mp4), "-filter_complex",
@@ -241,10 +255,23 @@ def stop_recording(proc: subprocess.Popen, gif_name: str) -> None:
             ],
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
-        print(f"gif: {gif_name} ({gif.stat().st_size} bytes)")
+        print(f"gif from screenrecord: {gif_name} ({gif.stat().st_size} bytes)")
     else:
-        print("WARNING: ffmpeg not found; GIF not generated")
+        print("WARNING: screenrecord produced no usable video; building GIF from captured frames")
+        frames = sorted(FRAMES_DIR.glob("*.png")) if FRAMES_DIR.exists() else []
+        if len(frames) < 4:
+            raise EvidenceError("neither screenrecord nor frame capture produced usable GIF input")
+        subprocess.run(
+            [
+                ffmpeg, "-y", "-framerate", "2", "-pattern_type", "glob", "-i", str(FRAMES_DIR / "*.png"),
+                "-vf", "scale=480:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer:bayer_scale=4",
+                "-loop", "0", str(gif),
+            ],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        print(f"gif from frames: {gif_name} ({gif.stat().st_size} bytes)")
     mp4.unlink(missing_ok=True)
+    shutil.rmtree(FRAMES_DIR, ignore_errors=True)
 
 
 def ensure_chrome() -> None:
@@ -313,23 +340,31 @@ def fresh_tour() -> None:
     proc = start_recording()
     time.sleep(0.8)
     # live language switch EN → FA (mirrors the layout)
+    frame("library_start")
     tap_tag("language_toggle", settle=1.3)
+    frame("library_english")
     tap_tag("language_toggle", settle=1.1)
+    frame("library_fa")
     # live search
     tap_tag("search_field", settle=0.5)
     type_text("art")
     time.sleep(0.9)
     shell("input keyevent 4")
     time.sleep(0.5)
+    frame("search")
     tap_tag("search_clear", settle=0.9)
     # open the book (shared element) and turn a page
     tap_tag("continue_card")
     time.sleep(2.6)
+    frame("reader_open")
     swipe(int(w * 0.18), int(h * 0.52), int(w * 0.86), int(h * 0.52), 320, settle=1.4)
+    frame("page_turned")
     ensure_chrome()
     # palette: night theme + sepia filter, capture, then back to paper + normal
     tap_tag("palette_button", settle=1.1)
+    frame("palette")
     tap_tag("theme_NIGHT", settle=1.2)
+    frame("night_theme")
     tap_tag("filter_SEPIA", settle=1.1)
     screenshot("reader_palette_fa.png")
     tap_tag("theme_PAPER", settle=1.0)
@@ -337,19 +372,20 @@ def fresh_tour() -> None:
     tap_tag("palette_button", settle=0.8)
     # pen: draw two strokes, capture, finish
     tap_tag("pen_button", settle=1.1)
+    frame("pen_dock")
     swipe(int(w * 0.28), int(h * 0.40), int(w * 0.72), int(h * 0.45), 450, settle=0.4)
     swipe(int(w * 0.72), int(h * 0.45), int(w * 0.58), int(h * 0.60), 450, settle=0.6)
     screenshot("reader_pen_fa.png")
     tap_tag("pen_done", settle=0.7)
     tap_tag("bookmark_button", settle=0.9)
     tap_tag("reader_back", settle=1.6)
+    frame("library_after")
     stop_recording(proc, "slice1_tour.gif")
     dump_logcat("logcat_tour.txt")
 
 
 def english_phase() -> None:
     print("=== english screenshots ===")
-    ensure_chrome()
     tap_tag("language_toggle", settle=1.4)
     wait_for_tag("continue_card", timeout=10)
     screenshot("library_en.png")
