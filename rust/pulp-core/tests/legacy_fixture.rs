@@ -7,7 +7,10 @@ use pulp_core::annotation::decode;
 fn legacy_plpa_v1_fixture_should_decode_with_exact_values() {
     let bytes = include_bytes!("../../../testing/samples/legacy-annotation.plp");
     assert_eq!(&bytes[0..4], b"PLPA");
-    assert_eq!(u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]), 1);
+    assert_eq!(
+        u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+        1
+    );
     let a = decode(bytes).expect("legacy v1 fixture must decode");
     assert_eq!(a.id, "legacy-ink-1");
     assert_eq!(a.document_id, "legacy-book-1");
