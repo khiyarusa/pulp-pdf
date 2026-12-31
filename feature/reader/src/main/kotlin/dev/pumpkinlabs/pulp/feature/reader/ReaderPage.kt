@@ -103,7 +103,10 @@ fun ReaderPage(
         val sheetWidthDp = with(density) { sheetWidthPx.toDp() }
         val sheetHeightDp = with(density) { sheetHeightPx.toDp() }
 
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = if (continuous) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
             val shape = RoundedCornerShape(if (palette.isDark) 8.dp else 12.dp)
             var sheetModifier = Modifier
                 .size(sheetWidthDp, sheetHeightDp)

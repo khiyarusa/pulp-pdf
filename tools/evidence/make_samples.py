@@ -40,11 +40,11 @@ class Pdf:
     def __init__(self, width: float = 595, height: float = 842):
         self.w = width
         self.h = height
-        self.pages: list[str] = []
+        self.pages: list[list[str]] = []
 
-    def new_page(self) -> list[str]:
+    def new_page(self) -> "_PageOps":
         ops: list[str] = []
-        self.pages.append("\n".join(ops))
+        self.pages.append(ops)
         return _PageOps(self, ops)
 
     def build(self, title: str = "", author: str = "", subject: str = "") -> bytes:
@@ -64,7 +64,7 @@ class Pdf:
         page_ids = []
         content_ids = []
         for ops in self.pages:
-            raw = ops.encode("latin-1")
+            raw = "\n".join(ops).encode("latin-1")
             comp = zlib.compress(raw, 9)
             cid = add(b"<< /Length " + str(len(comp)).encode() + b" /Filter /FlateDecode >>\nstream\n" + comp + b"\nendstream")
             content_ids.append(cid)
