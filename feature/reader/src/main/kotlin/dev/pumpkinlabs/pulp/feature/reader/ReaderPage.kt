@@ -101,7 +101,7 @@ fun ReaderPage(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     // The page's own size is resolved lazily off the main thread (cached after the first lookup).
-    val pageSize by produceState(initialValue = initialPageSize, key1 = page) {
+    val pageSize by produceState(initialValue = initialPageSize, key1 = page, key2 = state.sizeRevision) {
         value = viewModel.pageSizeFor(page)
     }
     val targetWidth = renderWidthPx.roundToInt()

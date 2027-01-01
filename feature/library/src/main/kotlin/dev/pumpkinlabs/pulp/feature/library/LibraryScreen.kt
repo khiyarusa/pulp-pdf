@@ -70,7 +70,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -129,6 +128,16 @@ fun LibraryScreen(
     val graph = remember(context) { PulpGraph.get(context) }
     val store = graph.store
 
+    // Decorative loops (blob drift, header pulse, FAB ring, hero float) start one frame after the
+    // library data is on screen: while starting up on a software GPU every animated frame competes
+    // with the frame that makes the library tappable.
+    var settled by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading) {
+            androidx.compose.runtime.withFrameNanos { }
+            settled = true
+        }
+    }
     // Cold-start evidence: time from process start to the first drawn library frame with data.
     var startLogged by remember { mutableStateOf(false) }
     LaunchedEffect(state.loading) {
@@ -197,7 +206,7 @@ fun LibraryScreen(
             .background(colors.paper)
             .testTag("library_root"),
     ) {
-        AnimatedBlobBackground()
+        AnimatedBlobBackground(enabled = settled)
         LazyVerticalGrid(
             columns = if (state.viewMode == LibraryViewMode.GRID) GridCells.Fixed(2) else GridCells.Fixed(1),
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
@@ -210,6 +219,7 @@ fun LibraryScreen(
                     state = state,
                     strings = strings,
                     colors = colors,
+                    animate = settled,
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleDark = viewModel::toggleDark,
                 )
@@ -228,6 +238,7 @@ fun LibraryScreen(
                     ContinueHero(
                         book = hero,
                         hasStarted = hero.lastOpenedAt != null,
+                        animate = settled,
                         strings = strings,
                         colors = colors,
                         coverFile = store.coverFile(hero.coverFile),
@@ -302,6 +313,7 @@ fun LibraryScreen(
                 strings = strings,
                 colors = colors,
                 busy = state.importing,
+                animate = settled,
                 onClick = { picker.launch(arrayOf("*/*")) },
             )
         }
@@ -372,11 +384,12 @@ private fun LibraryHeader(
     state: LibraryUiState,
     strings: PulpStrings,
     colors: PulpColors,
+    animate: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleDark: () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
-    val pulse = if (reduce) null else rememberInfiniteTransition(label = "headerPulse").animateFloat(
+    val pulse = if (reduce || !animate) null else rememberInfiniteTransition(label = "headerPulse").animateFloat(
         initialValue = 0.55f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1600, easing = LinearEasing), RepeatMode.Reverse),
@@ -548,6 +561,7 @@ private fun SearchField(
 private fun ContinueHero(
     book: DocumentSummary,
     hasStarted: Boolean,
+    animate: Boolean,
     strings: PulpStrings,
     colors: PulpColors,
     coverFile: java.io.File?,
@@ -556,7 +570,7 @@ private fun ContinueHero(
     onClick: () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
-    val float = if (reduce) null else rememberInfiniteTransition(label = "heroFloat").animateFloat(
+    val float = if (reduce || !animate) null else rememberInfiniteTransition(label = "heroFloat").animateFloat(
         initialValue = -3f,
         targetValue = 3f,
         animationSpec = infiniteRepeatable(tween(4500, easing = LinearEasing), RepeatMode.Reverse),
@@ -570,9 +584,9 @@ private fun ContinueHero(
         testTag = "continue_card",
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(18.dp, shape, ambientColor = colors.pumpkin.copy(alpha = 0.35f), spotColor = colors.pumpkin.copy(alpha = 0.4f))
             .clip(shape)
-            .background(Brush.linearGradient(listOf(colors.heroStart, colors.heroEnd))),
+            .background(Brush.linearGradient(listOf(colors.heroStart, colors.heroEnd)))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), shape),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -603,7 +617,7 @@ private fun ContinueHero(
                 }
                 CoverArt(
                     file = coverFile,
-                    modifier = coverModifier.fillMaxSize().shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)),
+                    modifier = coverModifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
                     cornerRadius = 14.dp,
                     fallbackColor = Color.White.copy(alpha = 0.35f),
                 )
@@ -853,7 +867,6 @@ private fun BookCard(
                     file = coverFile,
                     modifier = Modifier
                         .fillMaxSize()
-                        .shadow(10.dp, RoundedCornerShape(16.dp))
                         .clip(RoundedCornerShape(16.dp)),
                     cornerRadius = 16.dp,
                 )
@@ -1041,10 +1054,17 @@ private fun SwipeableBookRow(
 }
 
 @Composable
-private fun AddFab(strings: PulpStrings, colors: PulpColors, busy: Boolean, onClick: () -> Unit) {
+private fun AddFab(strings: PulpStrings, colors: PulpColors, busy: Boolean, animate: Boolean, onClick: () -> Unit) {
     val reduce = LocalReduceMotion.current
-    val ring = if (reduce) null else rememberInfiniteTransition(label = "fabRing").animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "ring")
+    val ring = if (reduce || !animate) null else rememberInfiniteTransition(label = "fabRing").animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "ring")
     Box(contentAlignment = Alignment.Center) {
+        // Soft halo instead of an elevation shadow: one less shader pipeline on the first frame.
+        Box(
+            modifier = Modifier
+                .size(74.dp)
+                .clip(CircleShape)
+                .background(colors.pumpkin.copy(alpha = 0.16f)),
+        )
         if (ring != null) {
             Canvas(modifier = Modifier.size(96.dp)) {
                 val t = ring.value
@@ -1060,7 +1080,6 @@ private fun AddFab(strings: PulpStrings, colors: PulpColors, busy: Boolean, onCl
             Box(
                 modifier = Modifier
                     .size(62.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = colors.pumpkin.copy(alpha = 0.5f), spotColor = colors.pumpkin.copy(alpha = 0.5f))
                     .clip(CircleShape)
                     .background(Brush.linearGradient(listOf(colors.pumpkin, colors.amber))),
                 contentAlignment = Alignment.Center,

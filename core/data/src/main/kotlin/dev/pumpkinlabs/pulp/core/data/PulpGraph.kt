@@ -16,6 +16,7 @@ class PulpGraph private constructor(context: Context) {
     val annotationStore: AnnotationStore = AnnotationStore(appContext, database)
     val pdfEngine: PdfEngine by lazy { PdfiumEngine(appContext) }
     val store: PulpStore by lazy { PulpStore(appContext, database, pdfEngine) }
+    val prefetcher: SessionPrefetcher by lazy { SessionPrefetcher(store, pdfEngine) }
 
     companion object {
         @Volatile

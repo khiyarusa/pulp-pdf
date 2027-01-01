@@ -82,18 +82,24 @@ object CoverCache {
 
 /** Soft drifting gradient blobs that give the library its living background. */
 @Composable
-fun AnimatedBlobBackground(modifier: Modifier = Modifier, colors: PulpColors = LocalPulpColors.current) {
+fun AnimatedBlobBackground(
+    modifier: Modifier = Modifier,
+    colors: PulpColors = LocalPulpColors.current,
+    enabled: Boolean = true,
+) {
     val reduce = LocalReduceMotion.current
     // The blobs are shaded once into a small opaque bitmap and afterwards only transformed.
     // Re-shading full-screen radial gradients every frame starved software/weak GPUs during
     // startup and scrolling; a single cached bitmap blit costs a fraction of that.
     val art = remember(colors) { blobArt(colors) }
-    // The first frame paints the static art; drifting starts one frame later so cold start is not
-    // paying for an infinite transition before the library is on screen.
+    // The first frame paints the static art; drifting starts only once the caller says the screen
+    // has settled, so cold start is not paying for an infinite transition before data is on screen.
     var animate by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        withFrameNanos { }
-        animate = true
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            withFrameNanos { }
+            animate = true
+        }
     }
     if (reduce || !animate) {
         Image(bitmap = art, contentDescription = null, modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)

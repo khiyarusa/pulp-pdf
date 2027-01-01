@@ -81,6 +81,7 @@ data class ReaderUiState(
     val dimLevel: Float = 0f,
     val orientationLocked: Boolean = false,
     val rotationSteps: Int = 0,
+    val sizeRevision: Int = 0,
 ) {
     /** Any tool other than SELECT captures gestures on the page (pages do not swipe). */
     val annotationActive: Boolean get() = tool != AnnotationTool.SELECT
@@ -102,8 +103,6 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
     private var renderer: PageRenderer? = null
-    private var sessionSizes: List<PageSizePt>? = null
-    private val sizeCache = ConcurrentHashMap<Int, PageSizePt>()
     @Volatile
     private var openStartedAt = 0L
     @Volatile
@@ -143,16 +142,17 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             _state.value = _state.value.copy(loading = false, error = ReaderError.NOT_FOUND)
             return
         }
+        val prefetched = if (password == null) graph.prefetcher.take(documentId) else null
         coroutineScope {
             // The annotation query overlaps the native PDF open instead of running after it.
             val annotations = async(Dispatchers.IO) {
                 runCatching { annotationStore.loadForDocument(documentId) }.getOrNull()
             }
             val openStart = SystemClock.uptimeMillis()
-            val outcome = store.openSession(document, password)
+            val outcome = if (prefetched != null) prefetched.await() else store.openSession(document, password)
             val sessionMs = SystemClock.uptimeMillis() - openStart
             when (outcome) {
-                is OpenOutcome.Opened -> attachSession(document, outcome.session, annotations, docQueryMs, sessionMs)
+                is OpenOutcome.Opened -> attachSession(document, outcome.session, annotations, docQueryMs, sessionMs, prefetched != null)
                 is OpenOutcome.PasswordRequired -> {
                     annotations.cancel()
                     _state.value = _state.value.copy(
@@ -185,6 +185,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         annotations: Deferred<AnnotationStore.LoadResult?>,
         docQueryMs: Long,
         sessionMs: Long,
+        prefetched: Boolean,
     ) {
         val pageCount = pdfSession.pageCount
         if (pageCount <= 0) {
@@ -198,18 +199,11 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         }
         renderer?.close()
         session = pdfSession
-        // Sizes are resolved lazily by the session; only the page we are about to draw is touched.
-        val sizeStart = SystemClock.uptimeMillis()
-        val sizes = withContext(Dispatchers.IO) { runCatching { pdfSession.pageSizesPt }.getOrNull() }
-        sessionSizes = sizes
-        sizeCache.clear()
+        // Page dimensions arrive with the first render (one native page open instead of two); until
+        // then the sheet uses the document's last known size or a standard portrait page.
         val initialPage = document.lastPage.coerceIn(0, pageCount - 1)
-        val initialSize = withContext(Dispatchers.IO) {
-            runCatching { sizes?.getOrNull(initialPage) }.getOrNull()
-        } ?: PageSizePt(595f, 842f)
-        val pageSizeMs = SystemClock.uptimeMillis() - sizeStart
-        sizeCache[initialPage] = initialSize
-        renderer = PageRenderer(pdfSession, sizes ?: List(pageCount) { PageSizePt(595f, 842f) })
+        val initialSize = _state.value.pageSize.takeIf { _state.value.document?.id == document.id } ?: PageSizePt(595f, 842f)
+        renderer = PageRenderer(pdfSession)
         val awaitStart = SystemClock.uptimeMillis()
         val loaded = runCatching { annotations.await() }.getOrNull()
         val annotationsMs = SystemClock.uptimeMillis() - awaitStart
@@ -235,39 +229,40 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             panel = ReaderPanel.NONE,
             pageJumpOpen = false,
             rotationSteps = 0,
+            sizeRevision = _state.value.sizeRevision + 1,
         )
         Log.i(
             "PulpOpen",
-            "open_breakdown doc_query_ms=$docQueryMs session_ms=$sessionMs page_size_ms=$pageSizeMs annotations_wait_ms=$annotationsMs",
+            "open_breakdown doc_query_ms=$docQueryMs session_ms=$sessionMs annotations_wait_ms=$annotationsMs prefetched=$prefetched",
         )
         store.touchOpened(documentId)
         persistProgress(initialPage)
     }
 
-    fun cachedPageSize(page: Int): PageSizePt? = sizeCache[page]
+    fun cachedPageSize(page: Int): PageSizePt? = renderer?.cachedSize(page)
 
-    /** Resolves a page's size off the main thread (the PDF session opens the page lazily). */
-    suspend fun pageSizeFor(page: Int): PageSizePt {
-        sizeCache[page]?.let { return it }
-        val sizes = sessionSizes ?: return _state.value.pageSize
-        val resolved = withContext(Dispatchers.IO) {
-            runCatching { sizes.getOrNull(page) }.getOrNull()
-        } ?: return _state.value.pageSize
-        sizeCache[page] = resolved
-        if (_state.value.currentPage == page) {
-            _state.value = _state.value.copy(pageSize = resolved)
-        }
-        return resolved
-    }
+    /** Page size learned from a render; falls back to the current page size until rendered. */
+    suspend fun pageSizeFor(page: Int): PageSizePt = renderer?.cachedSize(page) ?: _state.value.pageSize
 
     suspend fun renderPage(pageIndex: Int, widthPx: Int): Bitmap? {
         val started = openStartedAt
         val renderStart = SystemClock.uptimeMillis()
+        val hadSize = renderer?.cachedSize(pageIndex) != null
         val bitmap = renderer?.render(pageIndex, widthPx)
+        val learned = if (!hadSize) renderer?.cachedSize(pageIndex) else null
+        if (learned != null) {
+            val cur = _state.value
+            _state.value = cur.copy(
+                pageSize = if (cur.currentPage == pageIndex) learned else cur.pageSize,
+                sizeRevision = cur.sizeRevision + 1,
+            )
+        }
         if (bitmap != null && !firstPageLogged && started > 0L) {
             firstPageLogged = true
             val now = SystemClock.uptimeMillis()
             Log.i("PulpOpen", "open_to_first_page_ms=${now - started}")
+            val tapAt = lastOpenRequestAt
+            if (tapAt > 0L) Log.i("PulpOpen", "open_tap_to_first_page_ms=${now - tapAt}")
             Log.i(
                 "PulpOpen",
                 "open_breakdown render_start_ms=${renderStart - started} render_ms=${now - renderStart} width_px=$widthPx",
@@ -379,12 +374,9 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     fun setPage(pageIndex: Int) {
         val current = _state.value
         if (pageIndex == current.currentPage || pageIndex !in 0 until current.pageCount) return
-        val cached = sizeCache[pageIndex]
+        val cached = renderer?.cachedSize(pageIndex)
         _state.value = current.copy(currentPage = pageIndex, pageSize = cached ?: current.pageSize)
         persistProgress(pageIndex)
-        if (cached == null) {
-            viewModelScope.launch { pageSizeFor(pageIndex) }
-        }
     }
 
     private fun persistProgress(pageIndex: Int) {
@@ -762,6 +754,14 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     companion object {
         private const val MAX_HISTORY = 80
         private val zoomMemory = ConcurrentHashMap<String, ZoomState>()
+
+        /** Uptime of the library tap that opened this reader (for tap-to-first-page evidence). */
+        @Volatile
+        private var lastOpenRequestAt = 0L
+
+        fun markOpenRequested() {
+            lastOpenRequestAt = SystemClock.uptimeMillis()
+        }
 
         fun factory(documentId: String) = viewModelFactory {
             initializer {

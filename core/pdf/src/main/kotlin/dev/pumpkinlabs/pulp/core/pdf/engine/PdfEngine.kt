@@ -42,6 +42,21 @@ interface PdfSession : Closeable {
     ): Bitmap?
 
     /**
+     * Renders a page at [widthPx] and also returns the page's display size, so the first render of
+     * a page does not need a separate page-open just to read its dimensions.
+     */
+    suspend fun renderPageToWidth(
+        pageIndex: Int,
+        widthPx: Int,
+        backgroundColorArgb: Int = 0xFFFFFFFF.toInt(),
+    ): Pair<Bitmap, PageSizePt>? {
+        val size = pageSizesPt.getOrNull(pageIndex) ?: return null
+        val height = (widthPx.toFloat() * size.height / size.width).toInt().coerceIn(64, 8192)
+        val bitmap = renderPage(pageIndex, widthPx, height, backgroundColorArgb) ?: return null
+        return bitmap to size
+    }
+
+    /**
      * Renders a high-resolution tile in the page's base orientation. [clipLeftPt]..[clipBottomPt]
      * describe the tile in PDF points. Implementations may fall back to a cropped full-page render.
      */

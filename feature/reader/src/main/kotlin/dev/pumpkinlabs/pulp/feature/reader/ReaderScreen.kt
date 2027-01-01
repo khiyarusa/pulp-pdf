@@ -26,6 +26,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -67,6 +68,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -835,36 +837,49 @@ private fun ReaderTopBar(
                     active = menuOpen,
                     size = 36.dp,
                 )
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }) {
+                DropdownMenu(
+                    expanded = menuOpen,
+                    onDismissRequest = { onMenu(false) },
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = palette.chrome.copy(alpha = 1f),
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, palette.chromeInk.copy(alpha = 0.12f)),
+                ) {
                     DropdownMenuItem(
                         text = { Text(strings.outlineTitle) },
                         onClick = { onMenu(false); onOutline() },
                         modifier = Modifier.testTag("menu_outline"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                     DropdownMenuItem(
                         text = { Text(strings.thumbnailsTitle) },
                         onClick = { onMenu(false); onThumbs() },
                         modifier = Modifier.testTag("menu_thumbs"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                     DropdownMenuItem(
                         text = { Text(strings.bookmarksTitle) },
                         onClick = { onMenu(false); onBookmarks() },
                         modifier = Modifier.testTag("menu_bookmarks"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                     DropdownMenuItem(
                         text = { Text(strings.pageJumpTitle) },
                         onClick = { onMenu(false); onJump() },
                         modifier = Modifier.testTag("menu_jump"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                     DropdownMenuItem(
                         text = { Text(strings.shareAction) },
                         onClick = { onMenu(false); onShare() },
                         modifier = Modifier.testTag("menu_share"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                     DropdownMenuItem(
                         text = { Text(strings.keepAwakeAction) },
                         onClick = { onMenu(false); onKeepAwake() },
                         modifier = Modifier.testTag("menu_keep_awake"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                         trailingIcon = if (state.keepAwake) {
                             { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
                         } else {
@@ -875,6 +890,7 @@ private fun ReaderTopBar(
                         text = { Text(strings.dimAction) },
                         onClick = { onMenu(false); onDim() },
                         modifier = Modifier.testTag("menu_dim"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                         trailingIcon = if (state.dimLevel > 0f) {
                             { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
                         } else {
@@ -885,6 +901,7 @@ private fun ReaderTopBar(
                         text = { Text(strings.orientationLockAction) },
                         onClick = { onMenu(false); onOrientation() },
                         modifier = Modifier.testTag("menu_orientation"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                         trailingIcon = if (state.orientationLocked) {
                             { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
                         } else {
@@ -895,6 +912,7 @@ private fun ReaderTopBar(
                         text = { Text(strings.rotateAction) },
                         onClick = { onMenu(false); onRotate() },
                         modifier = Modifier.testTag("menu_rotate"),
+                        colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                     )
                 }
             }
@@ -1303,7 +1321,7 @@ private fun NoteDialog(
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(palette.chrome)
+                .background(palette.chrome.copy(alpha = 1f))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(18.dp)
                 .testTag("note_dialog"),
@@ -1677,7 +1695,7 @@ private fun ReaderPanelOverlay(
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .clip(RoundedCornerShape(26.dp))
-                .background(palette.chrome)
+                .background(palette.chrome.copy(alpha = 1f))
                 .border(1.dp, palette.chromeInk.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(horizontal = 14.dp, vertical = 12.dp)
@@ -1882,6 +1900,7 @@ private fun PageJumpDialog(
 ) {
     var text by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    // Users type a 1-based page number; the reader works in 0-based indices.
     val parsed = text.trim().let { raw ->
         val latin = raw.map { ch -> if (ch in '۰'..'۹') '0' + (ch - '۰') else ch }.joinToString("")
         latin.toIntOrNull()
@@ -1901,7 +1920,7 @@ private fun PageJumpDialog(
                 .padding(horizontal = 28.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(palette.chrome)
+                .background(palette.chrome.copy(alpha = 1f))
                 .pointerInput(Unit) { detectTapGestures { } }
                 .padding(18.dp)
                 .testTag("page_jump_dialog"),
@@ -1935,7 +1954,7 @@ private fun PageJumpDialog(
                     textStyle = TextStyle(color = palette.chromeInk, fontSize = 16.sp),
                     cursorBrush = SolidColor(palette.accent),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { parsed?.let(onGo) }),
+                    keyboardActions = KeyboardActions(onGo = { parsed?.let { if (it in 1..pageCount) onGo(it - 1) } }),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).focusRequester(focusRequester).testTag("page_jump_field"),
                 )
             }
@@ -1954,7 +1973,7 @@ private fun PageJumpDialog(
                     }
                 }
                 SpringPressBox(
-                    onClick = { parsed?.let(onGo) },
+                    onClick = { parsed?.let { if (it in 1..pageCount) onGo(it - 1) } },
                     contentDescription = strings.goAction,
                     testTag = "page_jump_go",
                     enabled = parsed != null && parsed in 1..pageCount,

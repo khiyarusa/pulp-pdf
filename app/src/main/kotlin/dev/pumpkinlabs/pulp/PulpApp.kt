@@ -2,6 +2,7 @@
 
 package dev.pumpkinlabs.pulp
 
+import android.app.Application
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SharedTransitionLayout
@@ -12,6 +13,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +29,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.HasDefaultViewModelProviderFactory
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.data.AppSettings
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
@@ -39,6 +47,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.PulpTheme
 import dev.pumpkinlabs.pulp.feature.library.LibraryScreen
 import dev.pumpkinlabs.pulp.feature.library.LibraryViewModel
 import dev.pumpkinlabs.pulp.feature.reader.ReaderScreen
+import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -101,22 +110,44 @@ fun PulpApp(
                 ) { docId ->
                     if (docId == null) {
                         LibraryScreen(
-                            onOpenBook = { book -> readerDocumentId = book.id },
+                            onOpenBook = { book ->
+                                ReaderViewModel.markOpenRequested()
+                                graph.prefetcher.prefetch(book)
+                                readerDocumentId = book.id
+                            },
                             viewModel = libraryViewModel,
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = this@AnimatedContent,
                         )
                     } else {
-                        ReaderScreen(
-                            documentId = docId,
-                            onBack = { readerDocumentId = null },
-                            sharedTransitionScope = this@SharedTransitionLayout,
-                            animatedVisibilityScope = this@AnimatedContent,
-                        )
+                        // Each reader visit owns its view model store so the PDF session, page cache
+                        // and annotation history are released as soon as the reader leaves the screen.
+                        val app = context.applicationContext as Application
+                        val readerOwner = remember(docId) { ReaderOwner(app) }
+                        DisposableEffect(readerOwner) {
+                            onDispose { readerOwner.viewModelStore.clear() }
+                        }
+                        CompositionLocalProvider(LocalViewModelStoreOwner provides readerOwner) {
+                            ReaderScreen(
+                                documentId = docId,
+                                onBack = { readerDocumentId = null },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = this@AnimatedContent,
+                            )
+                        }
                     }
                 }
             }
             }
         }
     }
+}
+
+/** View-model store scoped to one reader visit; cleared when the reader leaves composition. */
+private class ReaderOwner(app: Application) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
+    override val viewModelStore: ViewModelStore = ViewModelStore()
+    override val defaultViewModelProviderFactory: ViewModelProvider.Factory =
+        ViewModelProvider.AndroidViewModelFactory.getInstance(app)
+    override val defaultViewModelCreationExtras: CreationExtras =
+        CreationExtras(mapOf(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY to app))
 }

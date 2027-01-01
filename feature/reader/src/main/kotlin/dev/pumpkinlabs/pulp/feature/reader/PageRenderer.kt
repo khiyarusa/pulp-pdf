@@ -6,39 +6,53 @@ import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Bounded, asynchronous page bitmap cache for one open document. Bitmaps are rendered at a
- * bucketed resolution so small zoom changes reuse cached pages; memory is capped at 40 MB.
+ * Renders PDF pages into a bounded LRU cache. A page's first render uses the session's
+ * single-open path ([PdfSession.renderPageToWidth]) so page dimensions and pixels come from one
+ * native page open; later renders (other widths, re-renders) reuse the cached size.
  */
 class PageRenderer(
     private val session: PdfSession,
-    val pageSizes: List<PageSizePt>,
 ) {
     private val cache = object : LruCache<String, Bitmap>(CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount.coerceAtLeast(1)
     }
+    private val sizes = ConcurrentHashMap<Int, PageSizePt>()
     private val mutex = Mutex()
     @Volatile
     private var closed = false
 
+    fun cachedSize(pageIndex: Int): PageSizePt? = sizes[pageIndex]
+
     fun cached(pageIndex: Int, requestedWidthPx: Int): Bitmap? = cache.get(key(pageIndex, bucket(requestedWidthPx)))
 
     suspend fun render(pageIndex: Int, requestedWidthPx: Int): Bitmap? {
-        if (closed || pageIndex !in pageSizes.indices) return null
+        if (closed || pageIndex < 0 || pageIndex >= session.pageCount) return null
         val width = bucket(requestedWidthPx)
         val cacheKey = key(pageIndex, width)
         cache.get(cacheKey)?.let { return it }
         return mutex.withLock {
             if (closed) return@withLock null
             cache.get(cacheKey)?.let { return@withLock it }
-            val size = pageSizes[pageIndex]
-            val height = (width.toFloat() * size.height / size.width).toInt().coerceIn(64, MAX_RENDER_HEIGHT)
-            val bitmap = try {
-                session.renderPage(pageIndex, width, height)
-            } catch (_: Throwable) {
-                null
-            } ?: return@withLock null
+            val known = sizes[pageIndex]
+            val bitmap: Bitmap? = if (known == null) {
+                val result = try {
+                    session.renderPageToWidth(pageIndex, width)
+                } catch (_: Throwable) {
+                    null
+                } ?: return@withLock null
+                sizes[pageIndex] = result.second
+                result.first
+            } else {
+                val height = (width.toFloat() * known.height / known.width).toInt().coerceIn(64, MAX_RENDER_HEIGHT)
+                try {
+                    session.renderPage(pageIndex, width, height)
+                } catch (_: Throwable) {
+                    null
+                } ?: return@withLock null
+            }
             if (closed) {
                 bitmap.recycle()
                 null

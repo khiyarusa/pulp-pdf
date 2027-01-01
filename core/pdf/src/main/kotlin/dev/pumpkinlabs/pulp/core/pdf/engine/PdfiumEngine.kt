@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.RectF
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import android.os.ParcelFileDescriptor
 import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
 import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
@@ -55,6 +57,7 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
     }
 
     override suspend fun open(source: PdfSource, password: String?): PdfSession = withContext(Dispatchers.IO) {
+        val tOpen = SystemClock.uptimeMillis()
         var pfd: ParcelFileDescriptor? = null
         var document: PdfDocument? = null
         var keepPfd = false
@@ -85,13 +88,20 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                 }
             }
             document = opened
+            val openedAt = SystemClock.uptimeMillis()
             val pageCount = opened.getPageCount()
+            val countedAt = SystemClock.uptimeMillis()
             if (pageCount <= 0) throw PdfOpenException(OpenErrorKind.CORRUPT, "The PDF has no readable pages")
             if (pageCount > MAX_PAGES) {
                 throw PdfOpenException(OpenErrorKind.TOO_LARGE, "This PDF has more than $MAX_PAGES pages, which Pulp cannot open safely")
             }
             keepPfd = true
-            PdfiumSession(opened, pageCount, pfd, isEncrypted = password != null)
+            val session = PdfiumSession(opened, pageCount, pfd, isEncrypted = password != null)
+            Log.i(
+                "PulpOpen",
+                "pdf_open new_doc_ms=${openedAt - tOpen} page_count_ms=${countedAt - openedAt} session_ms=${SystemClock.uptimeMillis() - countedAt}",
+            )
+            session
         } catch (e: CancellationException) {
             runCatching { document?.close() }
             throw e
@@ -184,7 +194,8 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
             return computed
         }
 
-        override val metadata: PdfMetadataInfo = runCatching {
+        override val metadata: PdfMetadataInfo by lazy {
+            runCatching {
             val meta = document.getDocumentMeta()
             PdfMetadataInfo(
                 title = meta.title.orEmpty().trim(),
@@ -196,7 +207,8 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                 creationDate = meta.creationDate.orEmpty(),
                 modificationDate = meta.modDate.orEmpty(),
             )
-        }.getOrDefault(PdfMetadataInfo())
+            }.getOrDefault(PdfMetadataInfo())
+        }
 
         private fun pageTransform(page: PdfPage): PdfPageDisplayTransform {
             val rotation = runCatching { page.getPageRotation() }.getOrDefault(0).coerceIn(0, 3)
@@ -215,6 +227,32 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
             }
         }
 
+        private fun renderBitmapLocked(page: PdfPage, widthPx: Int, heightPx: Int, backgroundColorArgb: Int): Bitmap? {
+            val bitmap = try {
+                Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+            } catch (e: OutOfMemoryError) {
+                return null
+            }
+            return try {
+                bitmap.eraseColor(backgroundColorArgb)
+                page.renderPageBitmap(
+                    bitmap = bitmap,
+                    startX = 0,
+                    startY = 0,
+                    drawSizeX = widthPx,
+                    drawSizeY = heightPx,
+                    renderAnnot = false,
+                    textMask = false,
+                    canvasColor = 0,
+                    pageBackgroundColor = Color.WHITE,
+                )
+                bitmap
+            } catch (t: Throwable) {
+                if (!bitmap.isRecycled) bitmap.recycle()
+                throw t
+            }
+        }
+
         override suspend fun renderPage(pageIndex: Int, widthPx: Int, heightPx: Int, backgroundColorArgb: Int): Bitmap? =
             withContext(Dispatchers.IO) {
                 coroutineContext.ensureActive()
@@ -227,31 +265,32 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                         if (closed) return@withLock null
                         val page = openPage(pageIndex) ?: return@withLock null
                         page.use {
-                            val bitmap = try {
-                                Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-                            } catch (e: OutOfMemoryError) {
-                                return@withLock null
-                            }
-                            try {
-                                bitmap.eraseColor(backgroundColorArgb)
-                                coroutineContext.ensureActive()
-                                it.renderPageBitmap(
-                                    bitmap = bitmap,
-                                    startX = 0,
-                                    startY = 0,
-                                    drawSizeX = widthPx,
-                                    drawSizeY = heightPx,
-                                    renderAnnot = false,
-                                    textMask = false,
-                                    canvasColor = 0,
-                                    pageBackgroundColor = Color.WHITE,
-                                )
-                                coroutineContext.ensureActive()
-                                bitmap
-                            } catch (t: Throwable) {
-                                if (!bitmap.isRecycled) bitmap.recycle()
-                                throw t
-                            }
+                            val bitmap = renderBitmapLocked(it, widthPx, heightPx, backgroundColorArgb) ?: return@withLock null
+                            coroutineContext.ensureActive()
+                            bitmap
+                        }
+                    }
+                }
+            }
+
+        override suspend fun renderPageToWidth(pageIndex: Int, widthPx: Int, backgroundColorArgb: Int): Pair<Bitmap, PageSizePt>? =
+            withContext(Dispatchers.IO) {
+                coroutineContext.ensureActive()
+                if (widthPx <= 0) return@withContext null
+                mutex.withLock {
+                    coroutineContext.ensureActive()
+                    synchronized(nativeLock) {
+                        if (closed) return@withLock null
+                        val page = openPage(pageIndex) ?: return@withLock null
+                        page.use {
+                            val transform = pageTransform(it)
+                            val size = PageSizePt(transform.displayWidth.coerceAtLeast(1f), transform.displayHeight.coerceAtLeast(1f))
+                            sizeCache[pageIndex] = size
+                            val heightPx = (widthPx.toFloat() * size.height / size.width).toInt().coerceIn(64, MAX_RENDER_HEIGHT)
+                            if (widthPx.toLong() * heightPx.toLong() > MAX_RENDER_PIXELS) return@withLock null
+                            val bitmap = renderBitmapLocked(it, widthPx, heightPx, backgroundColorArgb) ?: return@withLock null
+                            coroutineContext.ensureActive()
+                            bitmap to size
                         }
                     }
                 }
@@ -595,6 +634,7 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
         const val MAX_FILE_BYTES = 2L * 1024L * 1024L * 1024L
         const val MAX_PAGES = 20_000
         const val MAX_RENDER_PIXELS = 32_000_000L
+        const val MAX_RENDER_HEIGHT = 8192
         const val MAX_TEXT_CHARS_PER_PAGE = 2_000_000
         const val MAX_SEARCH_TEXT_CHARS = 400_000
         private const val MAX_FIND_ITERATIONS = 20_000

@@ -735,6 +735,8 @@ def release_phase(release_apk: Path | None) -> dict:
         (OUT / "release_pulpopen_log.txt").write_text(timing)
         opens = [int(v) for v in re.findall(r"open_to_first_page_ms=(\d+)", timing)]
         result["release_open_100p_first_page_ms"] = opens[-1] if opens else None
+        tap_to_page = [int(v) for v in re.findall(r"open_tap_to_first_page_ms=(\d+)", timing)]
+        result["release_open_100p_tap_to_page_ms"] = tap_to_page[-1] if tap_to_page else None
         time.sleep(1.5)
         meminfo = shell(f"dumpsys meminfo {REL_PKG}", timeout=60, check=False)
         m = re.search(r"TOTAL PSS:\s*(\d+)", meminfo) or re.search(r"TOTAL\s+(\d+)\s+", meminfo)
