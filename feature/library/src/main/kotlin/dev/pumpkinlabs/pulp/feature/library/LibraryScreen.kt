@@ -946,9 +946,7 @@ private fun BookCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = book.author.ifBlank {
-                if (dev.pumpkinlabs.pulp.core.data.ReflowFormats.isPdf(book.mimeType)) strings.pagesCount(book.pageCount) else strings.chaptersCount(book.pageCount)
-            },
+            text = book.author.ifBlank { libraryMetaLabel(book, strings) },
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             color = colors.inkMuted,
             maxLines = 1,
@@ -1038,9 +1036,7 @@ private fun SwipeableBookRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(book.title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = book.author.ifBlank {
-                        if (dev.pumpkinlabs.pulp.core.data.ReflowFormats.isPdf(book.mimeType)) strings.pagesCount(book.pageCount) else strings.chaptersCount(book.pageCount)
-                    },
+                    text = book.author.ifBlank { libraryMetaLabel(book, strings) },
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = colors.inkMuted,
                     maxLines = 1,
@@ -1284,3 +1280,11 @@ private fun NoResults(strings: PulpStrings, colors: PulpColors) {
         Text(strings.noResultsBody, style = androidx.compose.material3.MaterialTheme.typography.bodyMedium, color = colors.inkMuted)
     }
 }
+
+private fun libraryMetaLabel(book: DocumentSummary, strings: dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings): String =
+    when (dev.pumpkinlabs.pulp.core.data.ReflowFormats.kindFor(book.mimeType)) {
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.PDF -> strings.pagesCount(book.pageCount)
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.REFLOW -> strings.chaptersCount(book.pageCount)
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.SHEET -> strings.sheetsCount(book.pageCount)
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.SLIDES -> strings.slidesCount(book.pageCount)
+    }

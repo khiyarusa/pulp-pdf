@@ -572,6 +572,16 @@ def stage3_tools_phase() -> None:
     tap_top("reader_back", settle=1.5)
 
 
+def _reset_continue_to_pdf() -> None:
+    _search_library("The Art of Reading")
+    tap_desc("The Art of Reading", settle=2.2)
+    wait_for_tag("reader_root", timeout=20)
+    time.sleep(0.6)
+    tap_top("reader_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+
+
 def _search_library(query: str) -> None:
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.6)
@@ -630,12 +640,12 @@ def stage4_reflow_phase() -> None:
     stop_recording(proc, "stage4_reflow.gif")
     for query, shot in (
         ("Reflow Fiction", "reflow_fb2_fa.png"),
-        ("Reflow Notes", "reflow_markdown_fa.png"),
+        ("Reflow Markdown", "reflow_markdown_fa.png"),
         ("Reflow Letter", "reflow_rtf_fa.png"),
         ("Reflow Plain", "reflow_plain_fa.png"),
     ):
         _search_library(query)
-        tap_desc(query, settle=2.0)
+        tap_desc("Reflow Markdown Notes" if query == "Reflow Markdown" else query, settle=2.0)
         wait_for_tag("reflow_root", timeout=20)
         time.sleep(0.8)
         screenshot(shot)
@@ -643,17 +653,82 @@ def stage4_reflow_phase() -> None:
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.8)
     # Point "continue reading" back at the PDF so later phases open the paged reader.
-    _search_library("The Art of Reading")
-    tap_desc("The Art of Reading", settle=2.2)
-    wait_for_tag("reader_root", timeout=20)
-    time.sleep(0.6)
-    tap_top("reader_back", settle=1.4)
-    if has_tag("search_clear"):
-        tap_tag("search_clear", settle=0.8)
+    _reset_continue_to_pdf()
     log = dump_logcat("logcat_reflow.txt")
     assert_no_crash(log)
     if "PulpReflow" not in log:
         raise EvidenceError("reflow_open timing log missing from logcat_reflow.txt")
+
+
+def stage5_office_phase() -> None:
+    print("=== stage 5 office documents phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    _search_library("Office")
+    screenshot("library_office_fa.png")
+    w, h = screen_size()
+    _search_library("Office Report")
+    tap_desc("Office Report", settle=2.2)
+    wait_for_tag("reflow_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_docx_fa.png")
+    swipe(int(w * 0.5), int(h * 0.74), int(w * 0.5), int(h * 0.30), 420, settle=0.8)
+    screenshot("office_docx_table_fa.png")
+    tap_tag("reflow_back", settle=1.4)
+    _search_library("Office Notes")
+    tap_desc("Office Notes", settle=2.0)
+    wait_for_tag("reflow_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_odt_fa.png")
+    tap_tag("reflow_back", settle=1.4)
+    _search_library("Office Budget")
+    tap_desc("Office Budget", settle=2.2)
+    wait_for_tag("sheet_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_xlsx_fa.png")
+    swipe(int(w * 0.5), int(h * 0.72), int(w * 0.5), int(h * 0.34), 420, settle=0.8)
+    screenshot("office_xlsx_scrolled_fa.png")
+    tap_tag("sheet_tab_1", settle=1.2)
+    screenshot("office_xlsx_sheet2_fa.png")
+    tap_tag("sheet_back", settle=1.4)
+    _search_library("Office Stats")
+    tap_desc("Office Stats", settle=2.0)
+    wait_for_tag("sheet_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_ods_fa.png")
+    tap_tag("sheet_back", settle=1.4)
+    _search_library("Office Data")
+    tap_desc("Office Data", settle=2.0)
+    wait_for_tag("sheet_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_csv_fa.png")
+    tap_tag("sheet_back", settle=1.4)
+    _search_library("Office Tsv")
+    tap_desc("Office Tsv", settle=2.0)
+    wait_for_tag("sheet_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_tsv_fa.png")
+    tap_tag("sheet_back", settle=1.4)
+    _search_library("Office Deck")
+    tap_desc("Office Deck", settle=2.2)
+    wait_for_tag("slides_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_pptx_fa.png")
+    tap_tag("slides_next", settle=1.4)
+    screenshot("office_pptx_slide2_fa.png")
+    tap_tag("slides_back", settle=1.4)
+    _search_library("Office Slides")
+    tap_desc("Office Slides", settle=2.0)
+    wait_for_tag("slides_root", timeout=20)
+    time.sleep(0.8)
+    screenshot("office_odp_fa.png")
+    tap_tag("slides_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+    _reset_continue_to_pdf()
+    log = dump_logcat("logcat_office.txt")
+    assert_no_crash(log)
+    if "PulpOffice" not in log:
+        raise EvidenceError("office timing logs missing from logcat_office.txt")
 
 
 def english_phase() -> None:
@@ -965,6 +1040,11 @@ def verify_outputs() -> None:
         "reflow_night_font_fa.png", "reflow_night_reading_fa.png", "reflow_bookmarked_fa.png",
         "reflow_fb2_fa.png", "reflow_markdown_fa.png", "reflow_rtf_fa.png", "reflow_plain_fa.png",
         "reflow_en.png",
+        "library_office_fa.png", "office_docx_fa.png", "office_docx_table_fa.png",
+        "office_odt_fa.png", "office_xlsx_fa.png", "office_xlsx_scrolled_fa.png",
+        "office_xlsx_sheet2_fa.png", "office_ods_fa.png", "office_csv_fa.png",
+        "office_tsv_fa.png", "office_pptx_fa.png", "office_pptx_slide2_fa.png",
+        "office_odp_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
@@ -1014,6 +1094,7 @@ def main() -> int:
     fresh_tour()
     stage3_tools_phase()
     stage4_reflow_phase()
+    stage5_office_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

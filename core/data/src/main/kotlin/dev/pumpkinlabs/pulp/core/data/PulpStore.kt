@@ -223,19 +223,39 @@ class PulpStore(
             }
         } else {
             val bytes = runCatching { file.readBytes() }.getOrNull()
-            val extracted = if (bytes == null) {
-                Result.failure(IOException("The file could not be read"))
-            } else {
-                PulpCore.extractReflow(bytes, info.id, displayName)
-            }
-            val doc = extracted.getOrElse { error ->
+            if (bytes == null) {
                 runCatching { file.delete() }
-                return ImportOutcome.Failed("corrupt", error.message)
+                return ImportOutcome.Failed("corrupt", "The file could not be read")
             }
-            if (doc.title.isNotBlank()) title = doc.title.trim().take(180)
-            author = doc.author.take(200)
-            pageCount = doc.chapters.size
-            coverName = renderReflowCover(id, doc)
+            when (ReflowFormats.kindFor(ReflowFormats.mimeFor(info.id))) {
+                DocumentKind.SHEET -> {
+                    val doc = PulpCore.extractSheet(bytes, info.id, displayName).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", error.message)
+                    }
+                    if (doc.title.isNotBlank()) title = doc.title.trim().take(180)
+                    pageCount = doc.sheets.size
+                }
+                DocumentKind.SLIDES -> {
+                    val deck = PulpCore.extractSlides(bytes, info.id, displayName).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", error.message)
+                    }
+                    if (deck.title.isNotBlank()) title = deck.title.trim().take(180)
+                    author = deck.author.take(200)
+                    pageCount = deck.slides.size
+                }
+                else -> {
+                    val doc = PulpCore.extractReflow(bytes, info.id, displayName).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", error.message)
+                    }
+                    if (doc.title.isNotBlank()) title = doc.title.trim().take(180)
+                    author = doc.author.take(200)
+                    pageCount = doc.chapters.size
+                    coverName = renderReflowCover(id, doc)
+                }
+            }
         }
         val now = System.currentTimeMillis()
         val entity = DocumentEntity(

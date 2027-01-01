@@ -6,7 +6,10 @@ import dev.pumpkinlabs.pulp.core.rust.coreVersion as ffiCoreVersion
 import dev.pumpkinlabs.pulp.core.rust.decodeAnnotation as ffiDecodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.encodeAnnotation as ffiEncodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.eraseAnnotation as ffiEraseAnnotation
+import dev.pumpkinlabs.pulp.core.rust.extractOffice as ffiExtractOffice
 import dev.pumpkinlabs.pulp.core.rust.extractReflow as ffiExtractReflow
+import dev.pumpkinlabs.pulp.core.rust.extractSheet as ffiExtractSheet
+import dev.pumpkinlabs.pulp.core.rust.extractSlides as ffiExtractSlides
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
 import dev.pumpkinlabs.pulp.core.rust.searchContains as ffiSearchContains
 import dev.pumpkinlabs.pulp.core.rust.simplifyStroke as ffiSimplifyStroke
@@ -44,6 +47,18 @@ object PulpCore {
      */
     fun extractReflow(bytes: ByteArray, formatId: String, fileName: String): Result<ReflowDocument> =
         runCatching { ffiExtractReflow(bytes, formatId, fileName) }
+
+    /** Extracts a DOCX or ODT document (paragraphs, headings, lists, images, tables) in Rust. */
+    fun extractOffice(bytes: ByteArray, formatId: String, fileName: String): Result<ReflowDocument> =
+        runCatching { ffiExtractOffice(bytes, formatId, fileName) }
+
+    /** Extracts an XLSX, ODS, CSV or TSV workbook into sheets of cell text in Rust. */
+    fun extractSheet(bytes: ByteArray, formatId: String, fileName: String): Result<SheetDocument> =
+        runCatching { ffiExtractSheet(bytes, formatId, fileName) }
+
+    /** Extracts a PPTX or ODP presentation into slides of titled blocks in Rust. */
+    fun extractSlides(bytes: ByteArray, formatId: String, fileName: String): Result<SlideDeck> =
+        runCatching { ffiExtractSlides(bytes, formatId, fileName) }
 
     fun encodeAnnotation(annotation: AnnotationRecord): ByteArray = ffiEncodeAnnotation(annotation)
 

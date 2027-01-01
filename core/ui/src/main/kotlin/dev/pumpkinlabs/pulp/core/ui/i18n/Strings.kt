@@ -181,6 +181,15 @@ interface PulpStrings {
     fun reflowChapterOf(current: Int, total: Int): String
     fun chaptersCount(count: Int): String
     fun formatBadgeFor(mimeType: String?): String
+
+    // Office documents: spreadsheets and slides (stage 05)
+    fun sheetsCount(count: Int): String
+    fun slidesCount(count: Int): String
+    fun slideOf(current: Int, total: Int): String
+    val emptySheet: String
+    val rowLabel: String
+    val sheetLabel: String
+    val slideWord: String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -191,6 +200,14 @@ private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()
     "text/markdown", "text/x-markdown" -> "MD"
     "application/rtf", "text/rtf" -> "RTF"
     "text/plain" -> "TXT"
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "DOCX"
+    "application/vnd.oasis.opendocument.text" -> "ODT"
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "XLSX"
+    "application/vnd.oasis.opendocument.spreadsheet" -> "ODS"
+    "text/csv", "application/csv" -> "CSV"
+    "text/tab-separated-values" -> "TSV"
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "PPTX"
+    "application/vnd.oasis.opendocument.presentation" -> "ODP"
     else -> "PDF"
 }
 
@@ -396,6 +413,13 @@ class FaStrings : PulpStrings {
         "${reflowChapterWord} ${num(current)} ${ofWord} ${num(total)}"
     override fun chaptersCount(count: Int): String = "${num(count)} فصل"
     override fun formatBadgeFor(mimeType: String?): String = formatBadge(mimeType)
+    override fun sheetsCount(count: Int): String = "${num(count)} شیت"
+    override fun slidesCount(count: Int): String = "${num(count)} اسلاید"
+    override fun slideOf(current: Int, total: Int): String = "اسلاید ${num(current)} ${ofWord} ${num(total)}"
+    override val emptySheet = "این شیت خالی است"
+    override val rowLabel = "ردیف"
+    override val sheetLabel = "شیت"
+    override val slideWord = "اسلاید"
 }
 
 class EnStrings : PulpStrings {
@@ -595,6 +619,13 @@ class EnStrings : PulpStrings {
     override fun reflowChapterOf(current: Int, total: Int): String = "Chapter $current of $total"
     override fun chaptersCount(count: Int): String = "$count ${if (count == 1) "chapter" else "chapters"}"
     override fun formatBadgeFor(mimeType: String?): String = formatBadge(mimeType)
+    override fun sheetsCount(count: Int): String = "$count ${if (count == 1) "sheet" else "sheets"}"
+    override fun slidesCount(count: Int): String = "$count ${if (count == 1) "slide" else "slides"}"
+    override fun slideOf(current: Int, total: Int): String = "Slide $current of $total"
+    override val emptySheet = "This sheet is empty"
+    override val rowLabel = "Row"
+    override val sheetLabel = "Sheet"
+    override val slideWord = "Slide"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

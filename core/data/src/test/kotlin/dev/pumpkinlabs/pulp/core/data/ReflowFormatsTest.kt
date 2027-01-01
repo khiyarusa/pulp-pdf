@@ -9,11 +9,28 @@ import org.junit.Test
 class ReflowFormatsTest {
     @Test
     fun mimeAndFormatIdsRoundTrip() {
-        val ids = listOf("pdf", "epub", "fb2", "mobi", "html", "markdown", "rtf", "text")
+        val ids = listOf(
+            "pdf", "epub", "fb2", "mobi", "html", "markdown", "rtf", "text",
+            "docx", "odt", "xlsx", "ods", "csv", "tsv", "pptx", "odp",
+        )
         for (id in ids) {
             val mime = ReflowFormats.mimeFor(id)
             assertEquals(id, ReflowFormats.formatIdFor(mime))
         }
+    }
+
+    @Test
+    fun kindRoutesEachFormatFamilyToItsReader() {
+        assertEquals(DocumentKind.PDF, ReflowFormats.kindFor("application/pdf"))
+        assertEquals(DocumentKind.REFLOW, ReflowFormats.kindFor("application/epub+zip"))
+        assertEquals(DocumentKind.REFLOW, ReflowFormats.kindFor(ReflowFormats.mimeFor("docx")))
+        assertEquals(DocumentKind.REFLOW, ReflowFormats.kindFor(ReflowFormats.mimeFor("odt")))
+        assertEquals(DocumentKind.SHEET, ReflowFormats.kindFor(ReflowFormats.mimeFor("xlsx")))
+        assertEquals(DocumentKind.SHEET, ReflowFormats.kindFor(ReflowFormats.mimeFor("ods")))
+        assertEquals(DocumentKind.SHEET, ReflowFormats.kindFor(ReflowFormats.mimeFor("csv")))
+        assertEquals(DocumentKind.SHEET, ReflowFormats.kindFor(ReflowFormats.mimeFor("tsv")))
+        assertEquals(DocumentKind.SLIDES, ReflowFormats.kindFor(ReflowFormats.mimeFor("pptx")))
+        assertEquals(DocumentKind.SLIDES, ReflowFormats.kindFor(ReflowFormats.mimeFor("odp")))
     }
 
     @Test

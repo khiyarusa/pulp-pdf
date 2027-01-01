@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -395,7 +397,64 @@ private fun ReflowBlockView(
                 ReflowImageBlock(name = name, images = images, palette = palette, strings = strings)
             }
         }
+        ReflowBlockKind.TABLE -> ReflowTableView(
+            text = block.text,
+            palette = palette,
+            fontFamily = fontFamily,
+            bodySize = bodySize,
+        )
         else -> Text(text = block.text, style = base, modifier = Modifier.padding(vertical = 5.dp))
+    }
+}
+
+@Composable
+private fun ReflowTableView(
+    text: String,
+    palette: ReadingPalette,
+    fontFamily: FontFamily,
+    bodySize: TextUnit,
+) {
+    val rows = remember(text) { text.split('\n').map { line -> line.split('\t') } }
+    val columns = remember(rows) { rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1 }
+    val cellWidth = if (columns <= 3) 104.dp else 92.dp
+    val scroll = rememberScrollState()
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.sheet)
+            .border(1.dp, palette.inkMuted.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+            .horizontalScroll(scroll)
+            .testTag("reflow_table"),
+    ) {
+        rows.forEachIndexed { rowIndex, cells ->
+            val header = rowIndex == 0
+            Row(
+                modifier = Modifier.background(
+                    if (header) palette.accent.copy(alpha = 0.12f) else Color.Transparent,
+                ),
+            ) {
+                for (c in 0 until columns) {
+                    Text(
+                        text = cells.getOrNull(c).orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = fontFamily,
+                            fontSize = (bodySize.value * 0.82f).sp,
+                            lineHeight = (bodySize.value * 1.24f).sp,
+                            fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
+                        ),
+                        color = palette.ink,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .width(cellWidth)
+                            .border(0.5.dp, palette.inkMuted.copy(alpha = 0.18f))
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -910,7 +969,7 @@ private fun ReflowThemeSwatch(
 }
 
 @Composable
-private fun ReflowLoadingState(strings: PulpStrings, palette: ReadingPalette) {
+internal fun ReflowLoadingState(strings: PulpStrings, palette: ReadingPalette) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Text(
             text = strings.readerLoading,
@@ -921,7 +980,7 @@ private fun ReflowLoadingState(strings: PulpStrings, palette: ReadingPalette) {
 }
 
 @Composable
-private fun ReflowErrorState(
+internal fun ReflowErrorState(
     error: ReflowError,
     strings: PulpStrings,
     palette: ReadingPalette,
