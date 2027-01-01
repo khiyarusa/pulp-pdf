@@ -16,7 +16,7 @@ class PulpApplication : Application() {
         Thread({
             runCatching {
                 graph.database.openHelper.writableDatabase
-                graph.store.observeActive().first()
+                kotlinx.coroutines.runBlocking { graph.store.observeActive().first() }
             }
         }, "pulp-library-warmup").apply {
             priority = Thread.NORM_PRIORITY - 1

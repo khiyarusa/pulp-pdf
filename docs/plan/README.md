@@ -1,6 +1,6 @@
 # Pulp v2 — Rewrite Plan
 
-Status: **approved direction, slice 1 in progress**
+Status: **slice 1 approved (2027-01-01); stage 03 in progress**
 Owner: Amin · Implementer: Capy (main thread only) · Branch: `update-v2` (`main` is untouched)
 Spec source: [`docs/update-v2/`](../update-v2/README.md) (the original Persian brief and rules)
 
@@ -43,12 +43,14 @@ Actions CI that owns every heavy build.
 | [05-testing-strategy.md](05-testing-strategy.md) | Rust unit/property/fuzz, corpus, Kotlin unit/Compose/Robolectric, emulator E2E, migration, accessibility, performance measurement |
 | [06-ci-cd.md](06-ci-cd.md) | GitHub Actions workflows: Rust host + Android targets, Android build/test/lint, emulator evidence job, release, caching, artifacts, budgets |
 | [07-slice-1.md](07-slice-1.md) | Exact slice-1 scope, files, public APIs, test list, evidence capture script, and hard-stop report format |
+| [08-pdf-reader-capabilities.md](08-pdf-reader-capabilities.md) | Professional PDF reader capability map: every reading, zoom, annotation, theme, format, study, studio and performance capability with its stage and status |
 
 ## Current execution state
 
 - **Plan**: this folder (committed first, before implementation).
-- **Slice 1 (stages 00–02)**: Rust core skeleton + UniFFI + Android ABI builds, live library,
-  live PDF reader with one smooth pen. Screenshots/GIF/metrics are captured on a real Android
-  emulator in GitHub Actions and recorded in `PROGRESS-V2.md`.
-- **Hard stop**: after slice 1 evidence and report. Stage 03+ starts only after Amin's explicit
-  approval.
+- **Slice 1 (stages 00–02)**: shipped and approved by Amin on 2027-01-01; evidence in
+  [`docs/evidence/slice-1/`](../evidence/slice-1/README.md), numbers and gate checklist in
+  [`docs/update-v2/PROGRESS-V2.md`](../update-v2/PROGRESS-V2.md).
+- **Stage 03 (in progress)**: closing the three slice-1 budget gaps (cold start ≤ 800 ms,
+  100-page open ≤ 400 ms, 19/19 accessibility) first, then the full annotation suite, complete zoom,
+  and navigation panels per [08-pdf-reader-capabilities.md](08-pdf-reader-capabilities.md).
