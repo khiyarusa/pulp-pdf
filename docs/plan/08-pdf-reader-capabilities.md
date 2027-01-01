@@ -17,38 +17,38 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 | Paged reading | Horizontal pager, smooth swipe, page snap, page counter, slider jump | shipped (02) |
 | Continuous scroll | Vertical continuous scroll with page cards and spacing | shipped (02) |
 | Mixed modes | Toggle paged/continuous with animated layout change, remembered per document | shipped (02) |
-| Page jump | Slider + page indicator; direct "go to page" input | slider shipped (02); input stage 03 |
-| Zoom: pinch | Two-finger pinch anchored under the fingers, clamped 1×–5× | shipped (02, paged); continuous mode stage 03 |
+| Page jump | Slider + page indicator; direct "go to page" input | shipped (03) |
+| Zoom: pinch | Two-finger pinch anchored under the fingers, clamped 1×–5× | shipped (03, paged + continuous) |
 | Zoom: double tap | Animated zoom to 2.4× at the tapped point, double tap again to reset | shipped (02) |
-| Zoom: controls | + / − buttons, 100 %, fit width, fit page, animated zoom steps | stage 03 |
-| Pan while zoomed | One-finger pan when zoomed, two-finger pan always, bounded to page edges | shipped (02, paged); continuous stage 03 |
-| Zoom persistence | Zoom/offset survive page turns; reset control; per-document memory | stage 03 |
-| Rotation / spread | Page rotation override, two-page spread in landscape | stage 03 |
-| Table of contents | PDF outline sheet with nested items and jump | stage 03 |
-| Thumbnails | Page thumbnail strip/grid with lazy render | stage 03 |
+| Zoom: controls | + / − buttons, 100 %, fit width, fit page, animated zoom steps | shipped (03) |
+| Pan while zoomed | One-finger pan when zoomed, two-finger pan always, bounded to page edges | shipped (03, paged + continuous) |
+| Zoom persistence | Zoom/offset survive page turns; reset control; per-document memory | shipped (03) |
+| Rotation / spread | Page rotation override, two-page spread in landscape | rotation shipped (03); spread planned |
+| Table of contents | PDF outline sheet with nested items and jump | shipped (03) |
+| Thumbnails | Page thumbnail strip/grid with lazy render | shipped (03) |
 | Links | Internal page links, external links shown with confirmation (no network) | stage 08 |
 | Text selection & copy | Long-press selection with handles, copy, share as text | stage 08 |
 | In-document search | Full-text search with highlights and next/previous, results list | stage 08 (Rust index) |
-| Bookmarks | Per-page bookmark toggle with ribbon, list, legacy 0.6 bookmarks | toggle shipped (02); list stage 03 |
+| Bookmarks | Per-page bookmark toggle with ribbon, list, legacy 0.6 bookmarks | shipped (03) |
 | Reading progress | Continue from exact page, animated progress in library | shipped (01–02) |
-| Keep screen on | Optional keep-awake while reading | stage 03 |
-| Brightness | In-reader dimming overlay independent of system brightness | stage 03 |
-| Screen orientation | Per-reader orientation lock option (portrait/auto) | stage 03 |
-| Accessibility | Content descriptions on all controls, 48 dp targets, reduced-motion mode | 19/19 controls stage 03; audit each stage |
+| Keep screen on | Optional keep-awake while reading | shipped (03) |
+| Brightness | In-reader dimming overlay independent of system brightness | shipped (03) |
+| Screen orientation | Per-reader orientation lock option (portrait/auto) | shipped (03) |
+| Accessibility | Content descriptions on all controls, 48 dp targets, reduced-motion mode | library 19/19 (03); reader dump pending; audit each stage |
 
 ## 2. Annotation & markup (stage 03 — active)
 
 | Capability | Behaviour | Status |
 |---|---|---|
-| Ink pens | Ballpoint, fine pen, pencil, brush, marker with distinct feel (width, pressure, taper, texture seed) | ballpoint shipped (02); full set stage 03 |
-| Highlighter | Freeform highlighter stroke and text highlight (selection-based) | freeform stage 03; text highlight stage 08 |
-| Shapes | Line, arrow, rectangle, rounded rectangle, ellipse, triangle | stage 03 |
-| Text objects | Sticky note and text box with in-place editing, RTL text support | stage 03 |
-| Pressure & velocity | Stylus pressure and speed modulate width; palm rejection while pen is active | basic pressure shipped (02); full model stage 03 |
-| Smoothing | Midpoint quadratic smoothing, input filtering, tapered ends, per-segment width | stage 03 |
-| Eraser | Stroke eraser (whole object) and pixel eraser (split stroke) | stroke eraser stage 03; pixel eraser stage 03 |
-| Selection & edit | Tap/lasso select, move, restyle colour/width/opacity, duplicate, delete, z-order | stage 03 |
-| Undo / redo | Unified command history for add, delete, move, restyle (bounded) | add/delete stage 02; unified stack stage 03 |
+| Ink pens | Ballpoint, fine pen, pencil, brush, marker with distinct feel (width, pressure, taper, texture seed) | shipped (03) |
+| Highlighter | Freeform highlighter stroke and text highlight (selection-based) | freeform shipped (03); text highlight stage 08 |
+| Shapes | Line, arrow, rectangle, rounded rectangle, ellipse, triangle | shipped (03) |
+| Text objects | Sticky note and text box with in-place editing, RTL text support | sticky note shipped (03); text box planned |
+| Pressure & velocity | Stylus pressure and speed modulate width; palm rejection while pen is active | velocity + pressure shipped (03) |
+| Smoothing | Midpoint quadratic smoothing, input filtering, tapered ends, per-segment width | shipped (03, Rust RDP) |
+| Eraser | Stroke eraser (whole object) and pixel eraser (split stroke) | shipped (03, Rust split) |
+| Selection & edit | Tap/lasso select, move, restyle colour/width/opacity, duplicate, delete, z-order | tap select/move/restyle/delete shipped (03); lasso/duplicate/z-order planned |
+| Undo / redo | Unified command history for add, delete, move, restyle (bounded) | shipped (03) |
 | Codec | PLPA v2 encode/decode in Rust, PLPA v1 legacy read, CRC32, hard caps, property tests | shipped (00); extended tests stage 03 |
 | Persistence | Atomic payload write, SHA-256, Room metadata, per-page load | shipped (00–02) |
 | Export / flatten | Bake annotations into a new PDF, export annotated copy (original untouched) | stage 10 |
@@ -61,8 +61,8 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 | Reading themes | Paper, Sepia, Night, AMOLED with animated background/chrome transitions | shipped (02) |
 | Page filters | Normal, Night soft, Invert, Grayscale, Sepia with interpolated colour matrices | shipped (02) |
 | Custom theme | User-tunable page tint, text contrast, accent | stage 12 |
-| Margins / crop | Crop whitespace, margin presets, custom margins in continuous mode | stage 03 |
-| Line/typography | Reflowable formats (EPUB/FB2/TXT/MD/HTML) with Persian typography controls | stage 04 |
+| Margins / crop | Crop whitespace, margin presets, custom margins in continuous mode | planned |
+| Line/typography | Reflowable formats (EPUB/FB2/TXT/MD/HTML) with Persian typography controls | shipped (04: EPUB/FB2/MOBI/HTML/RTF/MD/TXT, 3 fonts, 80–180% size) |
 | RTL & Persian | Full RTL mirroring, Persian digits, Noto Sans Arabic, ZWNJ-safe search normalisation | shipped (00–02) |
 | App language | Persian-first and English, instant switch without restart, legacy language carried over | shipped (01–02) |
 
@@ -78,7 +78,7 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 | Favourites & delete | Heart toggle with bounce, swipe actions, soft delete + undo toast | shipped (01–02) |
 | Collections & tags | User collections, tags, smart shelves | stage 09 |
 | Rejection UX | Human explanation per unsupported format from Rust sniff | shipped (00–01) |
-| Share / open-with | VIEW/SEND intents into Pulp; share a managed copy out | open-with shipped (01); share-out stage 03 |
+| Share / open-with | VIEW/SEND intents into Pulp; share a managed copy out | shipped (03) |
 | Metadata editing | Edit title/author/cover, rename | stage 10 |
 
 ## 5. Formats (beyond PDF)
@@ -87,7 +87,7 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 |---|---|---|
 | PDF | Render, zoom, annotate, bookmarks, outline | stages 00–03 |
 | Images | PNG/JPEG/WebP/GIF/BMP/HEIC viewer with zoom and gallery | stage 06 |
-| EPUB / FB2 / MOBI / TXT / MD / HTML / RTF | Reflowable reader with images, anchors, annotation mapping | stage 04 |
+| EPUB / FB2 / MOBI / TXT / MD / HTML / RTF | Reflowable reader with images, anchors, annotation mapping | reader + images + TOC + bookmarks shipped (04); reflow annotation anchors pending |
 | DOCX / ODT | Reflowed document view with tables and images | stage 05 |
 | XLSX / ODS / CSV | Table view, frozen headers, cell inspection | stage 05 |
 | PPTX / ODP | Slide deck view | stage 05 |
@@ -120,13 +120,13 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 
 | Capability | Budget | Status |
 |---|---|---|
-| Release arm64 APK | ≤ 30 MB | 7.97 MB shipped (02) |
-| Cold start to touchable library | ≤ 800 ms (weak-phone reference profile) | stage 03: startup work + baseline profile (slice-1 emulator numbers recorded in PROGRESS) |
-| 100-page PDF open → first page | ≤ 400 ms | stage 03: lazy page sizes, width-matched first render, warm PDFium |
-| Reader RAM | ≤ 180 MB | 66.4 MB release shipped (02) |
+| Release arm64 APK | ≤ 30 MB | 8.06 MB shipped (03) |
+| Cold start to touchable library | ≤ 800 ms (weak-phone reference profile) | 2294 ms TotalTime / 3508 ms touchable on swiftshader emulator (03); first frame is software raster — baseline profile stage 12 |
+| 100-page PDF open → first page | ≤ 400 ms | 833 ms emulator (03): prefetched session 134 ms + render 166 ms + first-frame compose/raster |
+| Reader RAM | ≤ 180 MB | 71.3 MB release shipped (03) |
 | Scroll / zoom frame rate | stable 60 fps, no frame > 32 ms on reference scenario | stage 03 measurement + stage 12 Baseline Profile |
 | Full-text search 500 docs | ≤ 300 ms | stage 08 |
-| Accessibility | 100 % of controls described, contrast, targets, reduced motion | stage 03: 19/19 library controls |
+| Accessibility | 100 % of controls described, contrast, targets, reduced motion | 19/19 library controls (03); reader + reflow dumps pending |
 | Offline & privacy | No INTERNET permission, no telemetry, no accounts | shipped (00–02), enforced by CI manifest check |
 | Migration | 0.6 library, annotations, bookmarks, study data, settings | library + annotations + bookmarks shipped (02); study/settings/backup stages 09–11 |
 | Tests | Rust unit/property/fuzz, Kotlin unit, Compose UI, emulator E2E, migration | Rust + Kotlin unit shipped; Compose/E2E expand each stage |

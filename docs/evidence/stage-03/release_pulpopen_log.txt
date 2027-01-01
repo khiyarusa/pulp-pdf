@@ -1,0 +1,7 @@
+--------- beginning of main
+01-01 21:08:33.842 12121 12121 I PulpOpen: prefetch_started_ms=24617
+01-01 21:08:33.927 12121 12140 I PulpOpen: pdf_open new_doc_ms=83 page_count_ms=0 session_ms=0
+01-01 21:08:33.998 12121 12121 I PulpOpen: open_breakdown doc_query_ms=8 session_ms=134 annotations_wait_ms=0 prefetched=true
+01-01 21:08:34.689 12121 12121 I PulpOpen: open_to_first_page_ms=833
+01-01 21:08:34.689 12121 12121 I PulpOpen: open_tap_to_first_page_ms=846
+01-01 21:08:34.689 12121 12121 I PulpOpen: open_breakdown render_start_ms=667 render_ms=166 width_px=1080

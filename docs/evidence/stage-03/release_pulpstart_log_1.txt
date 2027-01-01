@@ -1,0 +1,8 @@
+--------- beginning of main
+01-01 21:07:38.484 11967 11967 I PulpStart: app_oncreate_start_ms=75 graph_ms=21
+01-01 21:07:38.681 11967 11982 I PulpStart: warmup_done_ms=292
+01-01 21:07:38.763 11967 11967 I PulpStart: activity_set_content_ms=374 onCreate_block_ms=1
+01-01 21:07:38.818 11967 11967 I PulpStart: compose_start_ms=430
+01-01 21:07:41.464 11967 11967 I PulpStart: library_books_emitted_ms=3075 count=2
+01-01 21:07:41.520 11967 11967 I PulpStart: first_frame_ms=3132
+01-01 21:07:41.896 11967 11967 I PulpStart: cold_start_to_library_ms=3508
