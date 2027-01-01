@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -78,7 +79,14 @@ object CoverCache {
 @Composable
 fun AnimatedBlobBackground(modifier: Modifier = Modifier, colors: PulpColors = LocalPulpColors.current) {
     val reduce = LocalReduceMotion.current
-    if (reduce) {
+    // The first frame paints static blobs; the drifting gradients start one frame later so cold
+    // start is not paying for three infinite transitions before the library is on screen.
+    var animate by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        animate = true
+    }
+    if (reduce || !animate) {
         Canvas(modifier.fillMaxSize()) {
             drawCircle(Brush.radialGradient(listOf(colors.blobPumpkin, Color.Transparent), center = Offset(size.width * 0.15f, size.height * 0.12f), radius = size.width * 0.7f), radius = size.width * 0.7f, center = Offset(size.width * 0.15f, size.height * 0.12f))
             drawCircle(Brush.radialGradient(listOf(colors.blobAmber, Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.35f), radius = size.width * 0.6f), radius = size.width * 0.6f, center = Offset(size.width * 0.9f, size.height * 0.35f))
@@ -265,7 +273,7 @@ fun PulpPill(
     SpringPressBox(
         onClick = onClick,
         modifier = modifier,
-        contentDescription = contentDescription,
+        contentDescription = contentDescription ?: text,
         testTag = testTag,
     ) {
         Box(

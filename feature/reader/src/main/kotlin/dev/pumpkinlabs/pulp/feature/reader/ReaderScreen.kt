@@ -227,7 +227,9 @@ fun ReaderScreen(
                 val filterMatrix = PageFilters.matrixFor(filterFrom, filterTo, filterProgress.value)
                 val filterActive = filterFrom != PageFilterName.NORMAL || filterTo != PageFilterName.NORMAL
                 val colorFilter = if (filterActive) ColorFilter.colorMatrix(ColorMatrix(filterMatrix)) else null
-                val renderWidth = if (zoom.zoom > 1.6f) 2304f else (viewport.value.width * 1.35f).coerceIn(720f, 1500f)
+                // First page is rendered at the sheet's own pixel width (sharp on screen, fast to
+                // produce); zooming in past 1.4x switches to a high-resolution re-render.
+                val renderWidth = if (zoom.zoom > 1.4f) 2304f else (viewport.value.width * 1.0f).coerceIn(720f, 1440f)
 
                 fun goToPage(target: Int) {
                     val page = target.coerceIn(0, pageCount - 1)
@@ -306,7 +308,7 @@ fun ReaderScreen(
                                 ) { page ->
                                     ReaderPage(
                                         page = page,
-                                        pageSize = state.pageSizes.getOrElse(page) { state.pageSizes.first() },
+                                        initialPageSize = if (page == currentPage) state.pageSize else (viewModel.cachedPageSize(page) ?: state.pageSize),
                                         state = state,
                                         viewModel = viewModel,
                                         strings = strings,
@@ -332,13 +334,13 @@ fun ReaderScreen(
                             items(pageCount) { page ->
                                 ReaderPage(
                                     page = page,
-                                    pageSize = state.pageSizes.getOrElse(page) { state.pageSizes.first() },
+                                    initialPageSize = if (page == currentPage) state.pageSize else (viewModel.cachedPageSize(page) ?: state.pageSize),
                                     state = state,
                                     viewModel = viewModel,
                                     strings = strings,
                                     palette = palette,
                                     colorFilter = colorFilter,
-                                    renderWidthPx = (viewport.value.width * 1.25f).coerceIn(720f, 1500f),
+                                    renderWidthPx = (viewport.value.width * 1.0f).coerceIn(720f, 1440f),
                                     continuous = true,
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,

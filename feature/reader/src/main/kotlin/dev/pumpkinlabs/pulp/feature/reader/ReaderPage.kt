@@ -66,7 +66,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ReaderPage(
     page: Int,
-    pageSize: PageSizePt,
+    initialPageSize: PageSizePt,
     state: ReaderUiState,
     viewModel: ReaderViewModel,
     strings: PulpStrings,
@@ -79,6 +79,10 @@ fun ReaderPage(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    // The page's own size is resolved lazily off the main thread (cached after the first lookup).
+    val pageSize by produceState(initialValue = initialPageSize, key1 = page) {
+        value = viewModel.pageSizeFor(page)
+    }
     val targetWidth = renderWidthPx.roundToInt()
     val bitmap by produceState<ImageBitmap?>(
         initialValue = viewModel.cachedPage(page, targetWidth)?.asImageBitmap(),

@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -52,7 +53,8 @@ fun PulpApp(
 ) {
     val context = LocalContext.current
     val graph = remember(context) { PulpGraph.get(context) }
-    val settings by graph.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val initialSettings = remember { graph.settings.snapshot() }
+    val settings by graph.settings.settings.collectAsStateWithLifecycle(initialValue = initialSettings)
     val strings = remember(settings.language) { stringsFor(settings.language) }
     val reduceMotion = rememberReduceMotion()
     val direction = if (strings.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -68,6 +70,12 @@ fun PulpApp(
     }
 
     var readerDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        val elapsed = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+        android.util.Log.i("PulpStart", "first_frame_ms=$elapsed")
+    }
 
     CompositionLocalProvider(
         LocalPulpStrings provides strings,

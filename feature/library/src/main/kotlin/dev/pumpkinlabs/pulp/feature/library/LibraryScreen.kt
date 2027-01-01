@@ -126,7 +126,28 @@ fun LibraryScreen(
     val strings = LocalPulpStrings.current
     val colors = LocalPulpColors.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember(context) { PulpGraph.get(context).store }
+    val graph = remember(context) { PulpGraph.get(context) }
+    val store = graph.store
+
+    // Cold-start evidence: time from process start to the first drawn library frame with data.
+    var startLogged by remember { mutableStateOf(false) }
+    LaunchedEffect(state.loading) {
+        if (!state.loading && !startLogged) {
+            startLogged = true
+            androidx.compose.runtime.withFrameNanos { }
+            val elapsed = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
+            android.util.Log.i("PulpStart", "cold_start_to_library_ms=$elapsed")
+        }
+    }
+    // Warm PDFium and the Rust core in the background once the library is on screen so the first
+    // book open and first import do not pay for loading native libraries.
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.withFrameNanos { }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { graph.pdfEngine.warmUp() }
+            runCatching { dev.pumpkinlabs.pulp.core.rust.PulpCore.version() }
+        }
+    }
 
     var sheetBook by remember { mutableStateOf<DocumentSummary?>(null) }
     var rejected by remember { mutableStateOf<FormatInfo?>(null) }

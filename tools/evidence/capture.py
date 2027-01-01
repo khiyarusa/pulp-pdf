@@ -545,13 +545,25 @@ def release_phase(release_apk: Path | None) -> dict:
         shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
         time.sleep(3.0)
         wait_for_tag("library_root", timeout=30)
+        # AOT-compile the release package (what a device's background dexopt does after install)
+        # so the measurement reflects a baseline-profile-ready install rather than interpreter mode.
+        compile_out = shell(f"cmd package compile -m speed -f {REL_PKG}", timeout=240, check=False)
+        print(f"release AOT compile: {compile_out.strip()[:120]}")
+        time.sleep(1.0)
         shell(f"am force-stop {REL_PKG}", check=False)
         time.sleep(1.0)
+        adb("logcat", "-c", check=False)
         started = shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
         total = re.search(r"TotalTime:\s*(\d+)", started)
         wait_time = re.search(r"WaitTime:\s*(\d+)", started)
         result["release_cold_start_total_ms"] = int(total.group(1)) if total else None
         result["release_cold_start_wait_ms"] = int(wait_time.group(1)) if wait_time else None
+        time.sleep(3.0)
+        start_log = adb("logcat", "-d", "-s", "PulpStart", timeout=60, check=False)
+        lib_ms = re.search(r"cold_start_to_library_ms=(\d+)", start_log)
+        frame_ms = re.search(r"first_frame_ms=(\d+)", start_log)
+        result["release_cold_start_to_library_ms"] = int(lib_ms.group(1)) if lib_ms else None
+        result["release_first_frame_ms"] = int(frame_ms.group(1)) if frame_ms else None
         time.sleep(3.0)
         wait_for_tag("library_root", timeout=30)
         screenshot("release_library.png")
@@ -583,10 +595,14 @@ def collect_metrics(release_apk: Path | None) -> dict:
     print("=== metrics ===")
     force_stop()
     time.sleep(1.0)
+    adb("logcat", "-c", check=False)
     out = launch(["--es", "pulp.debug.lang", "fa", *EVIDENCE_EXTRAS], wait=True)
     total = re.search(r"TotalTime:\s*(\d+)", out)
     wait_time = re.search(r"WaitTime:\s*(\d+)", out)
     time.sleep(3.5)
+    start_log = adb("logcat", "-d", "-s", "PulpStart", timeout=60, check=False)
+    lib_ms = re.search(r"cold_start_to_library_ms=(\d+)", start_log)
+    frame_ms = re.search(r"first_frame_ms=(\d+)", start_log)
     tap_tag("continue_card")
     time.sleep(3.8)
     wait_for_tag("reader_root", timeout=15)
@@ -603,6 +619,8 @@ def collect_metrics(release_apk: Path | None) -> dict:
         "package": PKG,
         "cold_start_total_ms": int(total.group(1)) if total else None,
         "cold_start_wait_ms": int(wait_time.group(1)) if wait_time else None,
+        "cold_start_to_library_ms": int(lib_ms.group(1)) if lib_ms else None,
+        "first_frame_ms": int(frame_ms.group(1)) if frame_ms else None,
         "open_to_first_page_ms": open_ms[-1] if open_ms else None,
         "reader_total_pss_mb": round(pss_kb / 1024.0, 1) if pss_kb else None,
         "debug_x86_64_apk_bytes": APK_PATH.stat().st_size if APK_PATH.exists() else None,

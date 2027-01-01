@@ -19,12 +19,15 @@ import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
 import dev.pumpkinlabs.pulp.core.rust.AnnotationRecord
 import dev.pumpkinlabs.pulp.core.rust.AnnotationStyleRecord
 import dev.pumpkinlabs.pulp.core.rust.StrokePointRecord
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 enum class ReaderError { NOT_FOUND, CORRUPT, TOO_LARGE, OPEN_FAILED, STORAGE }
 
@@ -32,7 +35,7 @@ data class ReaderUiState(
     val loading: Boolean = true,
     val document: DocumentSummary? = null,
     val pageCount: Int = 0,
-    val pageSizes: List<PageSizePt> = emptyList(),
+    val pageSize: PageSizePt = PageSizePt(595f, 842f),
     val currentPage: Int = 0,
     val bookmarks: Set<Int> = emptySet(),
     val annotations: List<AnnotationRecord> = emptyList(),
@@ -61,6 +64,8 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     val state: StateFlow<ReaderUiState> = _state.asStateFlow()
 
     private var renderer: PageRenderer? = null
+    private var sessionSizes: List<PageSizePt>? = null
+    private val sizeCache = ConcurrentHashMap<Int, PageSizePt>()
     @Volatile
     private var openStartedAt = 0L
     @Volatile
@@ -123,9 +128,8 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     }
 
     private suspend fun attachSession(document: DocumentSummary, session: PdfSession) {
-        val pageSizes = runCatching { session.pageSizesPt }.getOrDefault(emptyList())
-        val pageCount = session.pageCount.coerceAtLeast(pageSizes.size)
-        if (pageCount <= 0 || pageSizes.isEmpty()) {
+        val pageCount = session.pageCount
+        if (pageCount <= 0) {
             runCatching { session.close() }
             _state.value = _state.value.copy(loading = false, document = document, error = ReaderError.CORRUPT)
             return
@@ -134,8 +138,16 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             runCatching { store.updateAfterUnlock(document.id, session) }
         }
         renderer?.close()
-        renderer = PageRenderer(session, pageSizes)
+        // Sizes are resolved lazily by the session; only the page we are about to draw is touched.
+        val sizes = withContext(Dispatchers.IO) { runCatching { session.pageSizesPt }.getOrNull() }
+        sessionSizes = sizes
+        sizeCache.clear()
         val initialPage = document.lastPage.coerceIn(0, pageCount - 1)
+        val initialSize = withContext(Dispatchers.IO) {
+            runCatching { sizes?.getOrNull(initialPage) }.getOrNull()
+        } ?: PageSizePt(595f, 842f)
+        sizeCache[initialPage] = initialSize
+        renderer = PageRenderer(session, sizes ?: List(pageCount) { PageSizePt(595f, 842f) })
         val loaded = annotationStore.loadForDocument(documentId)
         undoStack.clear()
         redoStack.clear()
@@ -143,7 +155,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             loading = false,
             document = store.getDocument(documentId) ?: document,
             pageCount = pageCount,
-            pageSizes = pageSizes,
+            pageSize = initialSize,
             currentPage = initialPage,
             annotations = loaded.annotations,
             corruptAnnotations = loaded.corruptCount,
@@ -155,6 +167,22 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         )
         store.touchOpened(documentId)
         persistProgress(initialPage)
+    }
+
+    fun cachedPageSize(page: Int): PageSizePt? = sizeCache[page]
+
+    /** Resolves a page's size off the main thread (the PDF session opens the page lazily). */
+    suspend fun pageSizeFor(page: Int): PageSizePt {
+        sizeCache[page]?.let { return it }
+        val sizes = sessionSizes ?: return _state.value.pageSize
+        val resolved = withContext(Dispatchers.IO) {
+            runCatching { sizes.getOrNull(page) }.getOrNull()
+        } ?: return _state.value.pageSize
+        sizeCache[page] = resolved
+        if (_state.value.currentPage == page) {
+            _state.value = _state.value.copy(pageSize = resolved)
+        }
+        return resolved
     }
 
     suspend fun renderPage(pageIndex: Int, widthPx: Int): Bitmap? {
@@ -181,8 +209,12 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     fun setPage(pageIndex: Int) {
         val current = _state.value
         if (pageIndex == current.currentPage || pageIndex !in 0 until current.pageCount) return
-        _state.value = current.copy(currentPage = pageIndex)
+        val cached = sizeCache[pageIndex]
+        _state.value = current.copy(currentPage = pageIndex, pageSize = cached ?: current.pageSize)
         persistProgress(pageIndex)
+        if (cached == null) {
+            viewModelScope.launch { pageSizeFor(pageIndex) }
+        }
     }
 
     private fun persistProgress(pageIndex: Int) {
@@ -230,42 +262,42 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     fun addStroke(pageIndex: Int, points: List<StrokePointRecord>) {
         if (points.size < 2) return
         val current = _state.value
-        val size = current.pageSizes.getOrNull(pageIndex) ?: return
         val now = System.currentTimeMillis()
         val maxZ = current.annotations.filter { it.pageIndex == pageIndex }.maxOfOrNull { it.zIndex } ?: 0
-        val record = AnnotationRecord(
-            id = UUID.randomUUID().toString(),
-            documentId = documentId,
-            pageIndex = pageIndex,
-            typeOrdinal = 0,
-            style = AnnotationStyleRecord(
-                colorArgb = current.penColorArgb,
-                alpha = 1f,
-                widthPt = current.penWidthPt,
-                brushOrdinal = 0,
-                textureOrdinal = 0,
-                smoothing = 0.35f,
-                pressureEnabled = true,
-                taper = true,
-                fontSizePt = 12f,
-                fillColorArgb = null,
-                seed = 0L,
-            ),
-            points = points,
-            rects = emptyList(),
-            text = "",
-            imageBytes = null,
-            imageMime = "image/png",
-            rotationDeg = 0f,
-            zIndex = maxZ + 1,
-            groupId = null,
-            locked = false,
-            pageWidthPt = size.width,
-            pageHeightPt = size.height,
-            createdAt = now,
-            updatedAt = now,
-        )
         viewModelScope.launch {
+            val size = pageSizeFor(pageIndex)
+            val record = AnnotationRecord(
+                id = UUID.randomUUID().toString(),
+                documentId = documentId,
+                pageIndex = pageIndex,
+                typeOrdinal = 0,
+                style = AnnotationStyleRecord(
+                    colorArgb = current.penColorArgb,
+                    alpha = 1f,
+                    widthPt = current.penWidthPt,
+                    brushOrdinal = 0,
+                    textureOrdinal = 0,
+                    smoothing = 0.35f,
+                    pressureEnabled = true,
+                    taper = true,
+                    fontSizePt = 12f,
+                    fillColorArgb = null,
+                    seed = 0L,
+                ),
+                points = points,
+                rects = emptyList(),
+                text = "",
+                imageBytes = null,
+                imageMime = "image/png",
+                rotationDeg = 0f,
+                zIndex = maxZ + 1,
+                groupId = null,
+                locked = false,
+                pageWidthPt = size.width,
+                pageHeightPt = size.height,
+                createdAt = now,
+                updatedAt = now,
+            )
             _state.value = _state.value.copy(saving = true)
             val saved = annotationStore.save(record)
             if (saved) {

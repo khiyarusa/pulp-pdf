@@ -76,4 +76,7 @@ interface PdfSession : Closeable {
 
 interface PdfEngine {
     suspend fun open(source: PdfSource, password: String? = null): PdfSession
+
+    /** Loads the native engine ahead of the first open so tapping a book is not paying for it. */
+    fun warmUp() {}
 }

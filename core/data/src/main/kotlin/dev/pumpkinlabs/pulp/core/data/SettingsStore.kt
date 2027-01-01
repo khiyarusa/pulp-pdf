@@ -93,10 +93,39 @@ class SettingsStore(context: Context) {
     suspend fun setPagedMode(paged: Boolean) = update { it[pagedModeKey] = paged }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
-        appContext.pulpSettingsDataStore.edit { prefs ->
+        val updated = appContext.pulpSettingsDataStore.edit { prefs ->
             transform(prefs)
             prefs[migratedKey] = true
         }
+        writeMirror(read(updated))
+    }
+
+    /**
+     * Synchronous snapshot of the last written settings (a tiny SharedPreferences mirror), used as
+     * the first-frame value so the shell paints the right language/theme without waiting for
+     * DataStore's first read or recomposing afterwards.
+     */
+    fun snapshot(): AppSettings {
+        val prefs = appContext.getSharedPreferences(MIRROR_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(MIRROR_READY, false)) return AppSettings()
+        return AppSettings(
+            language = AppLanguage.fromTag(prefs.getString(languageKey.name, null)),
+            dark = prefs.getBoolean(darkKey.name, false),
+            readerTheme = ReaderThemeName.fromKey(prefs.getString(readerThemeKey.name, null)),
+            pageFilter = PageFilterName.fromKey(prefs.getString(pageFilterKey.name, null)),
+            pagedMode = prefs.getBoolean(pagedModeKey.name, true),
+        )
+    }
+
+    private fun writeMirror(settings: AppSettings) {
+        appContext.getSharedPreferences(MIRROR_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean(MIRROR_READY, true)
+            .putString(languageKey.name, settings.language.tag)
+            .putBoolean(darkKey.name, settings.dark)
+            .putString(readerThemeKey.name, settings.readerTheme.key)
+            .putString(pageFilterKey.name, settings.pageFilter.key)
+            .putBoolean(pagedModeKey.name, settings.pagedMode)
+            .apply()
     }
 
     private fun read(prefs: Preferences): AppSettings {
@@ -120,6 +149,11 @@ class SettingsStore(context: Context) {
             pageFilter = PageFilterName.fromKey(filter),
             pagedMode = prefs[pagedModeKey] ?: true,
         )
+    }
+
+    private companion object {
+        const val MIRROR_NAME = "pulp_settings_mirror"
+        const val MIRROR_READY = "mirrored"
     }
 
     private fun legacyField(json: String?, name: String): String? {

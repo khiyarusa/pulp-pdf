@@ -50,6 +50,10 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
     // which runs on Dispatchers.IO, so app/library startup stays light on low-end devices.
     private val core: PdfiumCore by lazy { PdfiumCore(appContext.applicationContext) }
 
+    override fun warmUp() {
+        runCatching { core }
+    }
+
     override suspend fun open(source: PdfSource, password: String?): PdfSession = withContext(Dispatchers.IO) {
         var pfd: ParcelFileDescriptor? = null
         var document: PdfDocument? = null
@@ -148,11 +152,37 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
         private var closed = false
         private val rotationCache = IntArray(pageCount) { -1 }
 
-        override val pageSizesPt: List<PageSizePt> = runCatching {
-            document.getPageSizes(72).map { size ->
-                PageSizePt(size.width.toFloat().coerceAtLeast(1f), size.height.toFloat().coerceAtLeast(1f))
-            }
-        }.getOrElse { fallbackPageSizes() }
+        private val sizeCache = arrayOfNulls<PageSizePt>(pageCount)
+
+        /**
+         * Page sizes are resolved on demand: opening every page up front made a 100-page document
+         * pay 100 native page opens before the first page could be drawn.
+         */
+        override val pageSizesPt: List<PageSizePt> = object : AbstractList<PageSizePt>() {
+            override val size: Int get() = pageCount
+            override fun get(index: Int): PageSizePt = sizeAt(index)
+        }
+
+        private fun sizeAt(index: Int): PageSizePt {
+            if (index !in 0 until pageCount) return PageSizePt(595f, 842f)
+            sizeCache[index]?.let { return it }
+            val computed = runCatching {
+                synchronized(nativeLock) {
+                    if (closed) return@runCatching PageSizePt(595f, 842f)
+                    val page = document.openPage(index)
+                    if (page == null) {
+                        PageSizePt(595f, 842f)
+                    } else {
+                        page.use {
+                            val transform = pageTransform(it)
+                            PageSizePt(transform.displayWidth.coerceAtLeast(1f), transform.displayHeight.coerceAtLeast(1f))
+                        }
+                    }
+                }
+            }.getOrDefault(PageSizePt(595f, 842f))
+            sizeCache[index] = computed
+            return computed
+        }
 
         override val metadata: PdfMetadataInfo = runCatching {
             val meta = document.getDocumentMeta()
@@ -167,18 +197,6 @@ class PdfiumEngine(private val appContext: Context) : PdfEngine {
                 modificationDate = meta.modDate.orEmpty(),
             )
         }.getOrDefault(PdfMetadataInfo())
-
-        private fun fallbackPageSizes(): List<PageSizePt> = (0 until pageCount).map { index ->
-            runCatching {
-                val page = document.openPage(index)
-                if (page == null) PageSizePt(595f, 842f) else page.use {
-                    PageSizePt(
-                        it.getPageWidthPoint().toFloat().coerceAtLeast(1f),
-                        it.getPageHeightPoint().toFloat().coerceAtLeast(1f),
-                    )
-                }
-            }.getOrDefault(PageSizePt(595f, 842f))
-        }
 
         private fun pageTransform(page: PdfPage): PdfPageDisplayTransform {
             val rotation = runCatching { page.getPageRotation() }.getOrDefault(0).coerceIn(0, 3)
