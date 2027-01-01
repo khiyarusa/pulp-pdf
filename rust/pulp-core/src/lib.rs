@@ -126,7 +126,10 @@ pub fn extract_reflow(
     format_id: String,
     file_name: String,
 ) -> Result<ReflowDocument, PulpError> {
-    reflow::extract(&bytes, &format_id, &file_name)
+    match format_id.as_str() {
+        "docx" | "odt" => office::extract_office(&bytes, &format_id, &file_name),
+        _ => reflow::extract(&bytes, &format_id, &file_name),
+    }
 }
 
 /// Extracts a word-processing document (DOCX or ODT) into the reflow document model, including

@@ -86,6 +86,25 @@ fn bundled_workbooks_and_delimited_files_extract_rows() {
 }
 
 #[test]
+fn extract_reflow_dispatches_word_processing_formats() {
+    let docx = pulp_core::extract_reflow(
+        sample("Office Report.docx"),
+        "docx".to_string(),
+        "Office Report.docx".to_string(),
+    )
+    .expect("docx via extract_reflow");
+    assert_eq!(docx.title, "Office Report");
+    assert_eq!(docx.chapters.len(), 2);
+    let odt = pulp_core::extract_reflow(
+        sample("Office Notes.odt"),
+        "odt".to_string(),
+        "Office Notes.odt".to_string(),
+    )
+    .expect("odt via extract_reflow");
+    assert_eq!(odt.title, "Office Notes");
+}
+
+#[test]
 fn bundled_decks_extract_slides() {
     let pptx =
         extract_slides(&sample("Office Deck.pptx"), "pptx", "Office Deck.pptx").expect("pptx");
