@@ -366,10 +366,8 @@ fn parse_docx(bytes: &[u8], file_name: &str) -> Result<ReflowDocument, PulpError
                         kind = Some((ReflowBlockKind::ListItem, 0));
                     }
                 }
-                "w:numpr" => {
-                    if !matches!(kind, Some((ReflowBlockKind::Heading, _))) {
-                        kind = Some((ReflowBlockKind::ListItem, 0));
-                    }
+                "w:numpr" if !matches!(kind, Some((ReflowBlockKind::Heading, _))) => {
+                    kind = Some((ReflowBlockKind::ListItem, 0));
                 }
                 "w:t" => in_text = true,
                 "w:tab" | "w:br" | "w:cr" => para.push(' '),
@@ -882,21 +880,19 @@ fn parse_ods(bytes: &[u8], file_name: &str) -> Result<SheetDocument, PulpError> 
                             }
                         }
                     }
-                    "table:table" => {
-                        if in_sheet {
-                            let name = if sheet_name.trim().is_empty() {
-                                format!("Sheet{}", sheets.len() + 1)
-                            } else {
-                                sheet_name.trim().to_string()
-                            };
-                            sheets.push(SheetData {
-                                name,
-                                rows: trim_sheet(std::mem::take(&mut rows)),
-                            });
-                            in_sheet = false;
-                            if sheets.len() >= MAX_SHEETS {
-                                break;
-                            }
+                    "table:table" if in_sheet => {
+                        let name = if sheet_name.trim().is_empty() {
+                            format!("Sheet{}", sheets.len() + 1)
+                        } else {
+                            sheet_name.trim().to_string()
+                        };
+                        sheets.push(SheetData {
+                            name,
+                            rows: trim_sheet(std::mem::take(&mut rows)),
+                        });
+                        in_sheet = false;
+                        if sheets.len() >= MAX_SHEETS {
+                            break;
                         }
                     }
                     _ => {}
@@ -1091,10 +1087,8 @@ fn parse_slide_pptx(xml: &str) -> SlideData {
                 }
                 "a:p" => current.clear(),
                 "a:t" => in_text = true,
-                "a:br" => {
-                    if in_body {
-                        current.push(' ');
-                    }
+                "a:br" if in_body => {
+                    current.push(' ');
                 }
                 _ => {}
             }
@@ -1237,21 +1231,19 @@ fn parse_odp(bytes: &[u8], file_name: &str) -> Result<SlideDeck, PulpError> {
                             }
                         }
                     }
-                    "draw:page" => {
-                        if in_page {
-                            let final_title = if slide_title.trim().is_empty() {
-                                page_name.trim().to_string()
-                            } else {
-                                slide_title.trim().to_string()
-                            };
-                            slides.push(SlideData {
-                                title: final_title,
-                                blocks: std::mem::take(&mut blocks),
-                            });
-                            in_page = false;
-                            if slides.len() >= MAX_SLIDES {
-                                break;
-                            }
+                    "draw:page" if in_page => {
+                        let final_title = if slide_title.trim().is_empty() {
+                            page_name.trim().to_string()
+                        } else {
+                            slide_title.trim().to_string()
+                        };
+                        slides.push(SlideData {
+                            title: final_title,
+                            blocks: std::mem::take(&mut blocks),
+                        });
+                        in_page = false;
+                        if slides.len() >= MAX_SLIDES {
+                            break;
                         }
                     }
                     _ => {}
