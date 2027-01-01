@@ -12,12 +12,22 @@ import kotlinx.coroutines.flow.first
 class PulpApplication : Application() {
     override fun onCreate() {
         super.onCreate()
+        val t0 = android.os.SystemClock.uptimeMillis()
         val graph = PulpGraph.get(this)
+        val graphMs = android.os.SystemClock.uptimeMillis() - t0
+        android.util.Log.i(
+            "PulpStart",
+            "app_oncreate_start_ms=${t0 - android.os.Process.getStartUptimeMillis()} graph_ms=$graphMs",
+        )
         Thread({
             runCatching {
                 graph.database.openHelper.writableDatabase
                 kotlinx.coroutines.runBlocking { graph.store.observeActive().first() }
             }
+            android.util.Log.i(
+                "PulpStart",
+                "warmup_done_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()}",
+            )
         }, "pulp-library-warmup").apply {
             priority = Thread.NORM_PRIORITY - 1
             isDaemon = true

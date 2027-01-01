@@ -71,7 +71,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -310,7 +309,7 @@ fun ReaderScreen(
                         .pointerInput(state.tool) {
                             detectTapGestures(
                                 onTap = {
-                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive) {
+                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive && !EvidenceFlags.pinReaderChrome) {
                                         chromeVisible = !chromeVisible
                                     }
                                 },
@@ -581,10 +580,9 @@ private fun ReaderBar(
     val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
-            .shadow(16.dp, shape, ambientColor = Color.Black.copy(alpha = 0.28f), spotColor = Color.Black.copy(alpha = 0.32f))
             .clip(shape)
             .background(palette.chrome)
-            .border(1.dp, palette.chromeInk.copy(alpha = 0.08f), shape),
+            .border(1.dp, palette.chromeInk.copy(alpha = 0.12f), shape),
     ) {
         content()
     }

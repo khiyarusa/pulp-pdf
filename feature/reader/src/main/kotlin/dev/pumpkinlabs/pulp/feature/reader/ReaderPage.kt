@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -146,13 +147,14 @@ fun ReaderPage(
             var sheetModifier = Modifier
                 .size(sheetWidthDp, sheetHeightDp)
                 .shadow(
-                    elevation = if (palette.isDark) 4.dp else 14.dp,
+                    elevation = if (palette.isDark) 2.dp else 6.dp,
                     shape = shape,
                     ambientColor = palette.sheetShadow,
                     spotColor = palette.sheetShadow,
                 )
                 .clip(shape)
                 .background(palette.sheet)
+                .border(1.dp, palette.sheetShadow.copy(alpha = 0.35f), shape)
             if (sharedTransitionScope != null && animatedVisibilityScope != null && page == state.currentPage) {
                 sheetModifier = with(sharedTransitionScope) {
                     sheetModifier.sharedElement(

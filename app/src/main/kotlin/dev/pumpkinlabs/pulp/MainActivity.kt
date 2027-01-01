@@ -19,12 +19,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         DebugEvidence.applyLaunchExtras(this, intent)
         handleIntent(intent)
+        val t0 = android.os.SystemClock.uptimeMillis()
         setContent {
             PulpApp(
                 sharedUri = sharedUri,
                 onConsumeUri = { sharedUri.value = null },
             )
         }
+        android.util.Log.i(
+            "PulpStart",
+            "activity_set_content_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()} onCreate_block_ms=${android.os.SystemClock.uptimeMillis() - t0}",
+        )
     }
 
     override fun onNewIntent(intent: Intent) {

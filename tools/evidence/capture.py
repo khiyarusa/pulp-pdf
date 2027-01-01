@@ -626,20 +626,47 @@ def release_phase(release_apk: Path | None) -> dict:
         compile_out = shell(f"cmd package compile -m speed -f {REL_PKG}", timeout=240, check=False)
         print(f"release AOT compile: {compile_out.strip()[:120]}")
         time.sleep(1.0)
-        shell(f"am force-stop {REL_PKG}", check=False)
-        time.sleep(1.0)
-        adb("logcat", "-c", check=False)
-        started = shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
-        total = re.search(r"TotalTime:\s*(\d+)", started)
-        wait_time = re.search(r"WaitTime:\s*(\d+)", started)
-        result["release_cold_start_total_ms"] = int(total.group(1)) if total else None
-        result["release_cold_start_wait_ms"] = int(wait_time.group(1)) if wait_time else None
-        time.sleep(3.0)
-        start_log = adb("logcat", "-d", "-s", "PulpStart", timeout=60, check=False)
-        lib_ms = re.search(r"cold_start_to_library_ms=(\d+)", start_log)
-        frame_ms = re.search(r"first_frame_ms=(\d+)", start_log)
-        result["release_cold_start_to_library_ms"] = int(lib_ms.group(1)) if lib_ms else None
-        result["release_first_frame_ms"] = int(frame_ms.group(1)) if frame_ms else None
+        # Three cold starts; the emulator is noisy so the median is reported with every sample.
+        samples_total: list[int] = []
+        samples_wait: list[int] = []
+        samples_library: list[int] = []
+        samples_frame: list[int] = []
+        for attempt in range(3):
+            shell(f"am force-stop {REL_PKG}", check=False)
+            time.sleep(1.0)
+            adb("logcat", "-c", check=False)
+            started = shell(f"am start -W -n {REL_ACTIVITY}", timeout=90)
+            total = re.search(r"TotalTime:\s*(\d+)", started)
+            wait_time = re.search(r"WaitTime:\s*(\d+)", started)
+            if total:
+                samples_total.append(int(total.group(1)))
+            if wait_time:
+                samples_wait.append(int(wait_time.group(1)))
+            time.sleep(3.0)
+            start_log = adb("logcat", "-d", "-s", "PulpStart", timeout=60, check=False)
+            (OUT / f"release_pulpstart_log_{attempt + 1}.txt").write_text(start_log)
+            lib_ms = re.search(r"cold_start_to_library_ms=(\d+)", start_log)
+            frame_ms = re.search(r"first_frame_ms=(\d+)", start_log)
+            if lib_ms:
+                samples_library.append(int(lib_ms.group(1)))
+            if frame_ms:
+                samples_frame.append(int(frame_ms.group(1)))
+            if attempt < 2:
+                time.sleep(2.5)
+                wait_for_tag("library_root", timeout=30)
+        def _median(values: list[int]):
+            ordered = sorted(values)
+            return ordered[len(ordered) // 2] if ordered else None
+        result["release_cold_start_total_ms"] = _median(samples_total)
+        result["release_cold_start_wait_ms"] = _median(samples_wait)
+        result["release_cold_start_to_library_ms"] = _median(samples_library)
+        result["release_first_frame_ms"] = _median(samples_frame)
+        result["release_cold_start_samples"] = {
+            "total_ms": samples_total,
+            "wait_ms": samples_wait,
+            "to_library_ms": samples_library,
+            "first_frame_ms": samples_frame,
+        }
         time.sleep(3.0)
         wait_for_tag("library_root", timeout=30)
         screenshot("release_library.png")
@@ -649,6 +676,7 @@ def release_phase(release_apk: Path | None) -> dict:
         time.sleep(3.5)
         wait_for_tag("reader_root", timeout=30)
         timing = adb("logcat", "-d", "-s", "PulpOpen", timeout=60, check=False)
+        (OUT / "release_pulpopen_log.txt").write_text(timing)
         opens = [int(v) for v in re.findall(r"open_to_first_page_ms=(\d+)", timing)]
         result["release_open_100p_first_page_ms"] = opens[-1] if opens else None
         time.sleep(1.5)

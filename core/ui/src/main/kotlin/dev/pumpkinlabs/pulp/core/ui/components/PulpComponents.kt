@@ -41,10 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -52,7 +55,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.pumpkinlabs.pulp.core.ui.motion.LocalReduceMotion
 import dev.pumpkinlabs.pulp.core.ui.motion.PulpMotion
@@ -79,34 +84,69 @@ object CoverCache {
 @Composable
 fun AnimatedBlobBackground(modifier: Modifier = Modifier, colors: PulpColors = LocalPulpColors.current) {
     val reduce = LocalReduceMotion.current
-    // The first frame paints static blobs; the drifting gradients start one frame later so cold
-    // start is not paying for three infinite transitions before the library is on screen.
+    // The blobs are shaded once into a small opaque bitmap and afterwards only transformed.
+    // Re-shading full-screen radial gradients every frame starved software/weak GPUs during
+    // startup and scrolling; a single cached bitmap blit costs a fraction of that.
+    val art = remember(colors) { blobArt(colors) }
+    // The first frame paints the static art; drifting starts one frame later so cold start is not
+    // paying for an infinite transition before the library is on screen.
     var animate by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         withFrameNanos { }
         animate = true
     }
     if (reduce || !animate) {
-        Canvas(modifier.fillMaxSize()) {
-            drawCircle(Brush.radialGradient(listOf(colors.blobPumpkin, Color.Transparent), center = Offset(size.width * 0.15f, size.height * 0.12f), radius = size.width * 0.7f), radius = size.width * 0.7f, center = Offset(size.width * 0.15f, size.height * 0.12f))
-            drawCircle(Brush.radialGradient(listOf(colors.blobAmber, Color.Transparent), center = Offset(size.width * 0.9f, size.height * 0.35f), radius = size.width * 0.6f), radius = size.width * 0.6f, center = Offset(size.width * 0.9f, size.height * 0.35f))
-        }
+        Image(bitmap = art, contentDescription = null, modifier = modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         return
     }
-    val transition = rememberInfiniteTransition(label = "blobs")
-    val t1 by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(21000, easing = LinearEasing), RepeatMode.Reverse), label = "blob1")
-    val t2 by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(27000, easing = LinearEasing), RepeatMode.Reverse), label = "blob2")
-    val t3 by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Reverse), label = "blob3")
-    Canvas(modifier.fillMaxSize()) {
+    val drift by rememberInfiniteTransition(label = "blobs").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(24000, easing = LinearEasing), RepeatMode.Reverse),
+        label = "blobDrift",
+    )
+    Image(
+        bitmap = art,
+        contentDescription = null,
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val s = 1.08f + 0.05f * drift
+                scaleX = s
+                scaleY = s
+                translationX = size.width * 0.035f * (drift - 0.5f) * 2f
+                translationY = size.height * 0.02f * (drift - 0.5f) * 2f
+                rotationZ = 2.4f * (drift - 0.5f) * 2f
+            },
+        contentScale = ContentScale.Crop,
+    )
+}
+
+/** Shades the blob composition once at low resolution (smooth gradients scale up invisibly). */
+private fun blobArt(colors: PulpColors, width: Int = 270, height: Int = 600): ImageBitmap {
+    val bitmap = ImageBitmap(width, height, ImageBitmapConfig.Argb8888, hasAlpha = false)
+    val canvas = androidx.compose.ui.graphics.Canvas(bitmap)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(width.toFloat(), height.toFloat())) {
         val w = size.width
         val h = size.height
-        val c1 = Offset(w * (0.08f + 0.12f * t1), h * (0.08f + 0.05f * t2))
-        val c2 = Offset(w * (0.92f - 0.10f * t2), h * (0.28f + 0.08f * t3))
-        val c3 = Offset(w * (0.20f + 0.15f * t3), h * (0.78f - 0.06f * t1))
-        drawCircle(Brush.radialGradient(listOf(colors.blobPumpkin, Color.Transparent), center = c1, radius = w * 0.72f), radius = w * 0.72f, center = c1)
-        drawCircle(Brush.radialGradient(listOf(colors.blobAmber, Color.Transparent), center = c2, radius = w * 0.62f), radius = w * 0.62f, center = c2)
-        drawCircle(Brush.radialGradient(listOf(colors.blobBerry, Color.Transparent), center = c3, radius = w * 0.56f), radius = w * 0.56f, center = c3)
+        drawRect(colors.paper)
+        drawCircle(
+            Brush.radialGradient(listOf(colors.blobPumpkin, Color.Transparent), center = Offset(w * 0.10f, h * 0.10f), radius = w * 0.78f),
+            radius = w * 0.78f,
+            center = Offset(w * 0.10f, h * 0.10f),
+        )
+        drawCircle(
+            Brush.radialGradient(listOf(colors.blobAmber, Color.Transparent), center = Offset(w * 0.94f, h * 0.32f), radius = w * 0.68f),
+            radius = w * 0.68f,
+            center = Offset(w * 0.94f, h * 0.32f),
+        )
+        drawCircle(
+            Brush.radialGradient(listOf(colors.blobBerry, Color.Transparent), center = Offset(w * 0.22f, h * 0.80f), radius = w * 0.62f),
+            radius = w * 0.62f,
+            center = Offset(w * 0.22f, h * 0.80f),
+        )
     }
+    return bitmap
 }
 
 /** Clickable surface with spring press feedback, long-press support and proper semantics. */

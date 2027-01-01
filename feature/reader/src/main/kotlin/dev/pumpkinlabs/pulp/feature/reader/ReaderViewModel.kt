@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.feature.reader
 
 import android.app.Application
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -11,6 +12,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
+import dev.pumpkinlabs.pulp.core.data.AnnotationStore
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
 import dev.pumpkinlabs.pulp.core.data.OpenOutcome
 import dev.pumpkinlabs.pulp.core.data.PageFilterName
@@ -22,8 +24,11 @@ import dev.pumpkinlabs.pulp.core.rust.AnnotationStyleRecord
 import dev.pumpkinlabs.pulp.core.rust.PageRectRecord
 import dev.pumpkinlabs.pulp.core.rust.PulpCore
 import dev.pumpkinlabs.pulp.core.rust.StrokePointRecord
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -113,42 +118,62 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     }
 
     private suspend fun openDocument(password: String?) {
-        openStartedAt = System.currentTimeMillis()
+        openStartedAt = SystemClock.uptimeMillis()
         firstPageLogged = false
         _state.value = _state.value.copy(loading = true, error = null)
+        val docStart = SystemClock.uptimeMillis()
         val document = store.getDocument(documentId)
+        val docQueryMs = SystemClock.uptimeMillis() - docStart
         if (document == null) {
             _state.value = _state.value.copy(loading = false, error = ReaderError.NOT_FOUND)
             return
         }
-        when (val outcome = store.openSession(document, password)) {
-            is OpenOutcome.Opened -> attachSession(document, outcome.session)
-            is OpenOutcome.PasswordRequired -> {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    document = document,
-                    passwordRequired = true,
-                    passwordWrong = outcome.wrongAttempt,
-                )
+        coroutineScope {
+            // The annotation query overlaps the native PDF open instead of running after it.
+            val annotations = async(Dispatchers.IO) {
+                runCatching { annotationStore.loadForDocument(documentId) }.getOrNull()
             }
-            is OpenOutcome.Failed -> {
-                _state.value = _state.value.copy(
-                    loading = false,
-                    document = document,
-                    error = when (outcome.reason) {
-                        "too_large" -> ReaderError.TOO_LARGE
-                        "not_found" -> ReaderError.NOT_FOUND
-                        "corrupt" -> ReaderError.CORRUPT
-                        else -> ReaderError.OPEN_FAILED
-                    },
-                )
+            val openStart = SystemClock.uptimeMillis()
+            val outcome = store.openSession(document, password)
+            val sessionMs = SystemClock.uptimeMillis() - openStart
+            when (outcome) {
+                is OpenOutcome.Opened -> attachSession(document, outcome.session, annotations, docQueryMs, sessionMs)
+                is OpenOutcome.PasswordRequired -> {
+                    annotations.cancel()
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        document = document,
+                        passwordRequired = true,
+                        passwordWrong = outcome.wrongAttempt,
+                    )
+                }
+                is OpenOutcome.Failed -> {
+                    annotations.cancel()
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        document = document,
+                        error = when (outcome.reason) {
+                            "too_large" -> ReaderError.TOO_LARGE
+                            "not_found" -> ReaderError.NOT_FOUND
+                            "corrupt" -> ReaderError.CORRUPT
+                            else -> ReaderError.OPEN_FAILED
+                        },
+                    )
+                }
             }
         }
     }
 
-    private suspend fun attachSession(document: DocumentSummary, session: PdfSession) {
+    private suspend fun attachSession(
+        document: DocumentSummary,
+        session: PdfSession,
+        annotations: Deferred<AnnotationStore.LoadResult?>,
+        docQueryMs: Long,
+        sessionMs: Long,
+    ) {
         val pageCount = session.pageCount
         if (pageCount <= 0) {
+            annotations.cancel()
             runCatching { session.close() }
             _state.value = _state.value.copy(loading = false, document = document, error = ReaderError.CORRUPT)
             return
@@ -158,6 +183,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         }
         renderer?.close()
         // Sizes are resolved lazily by the session; only the page we are about to draw is touched.
+        val sizeStart = SystemClock.uptimeMillis()
         val sizes = withContext(Dispatchers.IO) { runCatching { session.pageSizesPt }.getOrNull() }
         sessionSizes = sizes
         sizeCache.clear()
@@ -165,25 +191,32 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         val initialSize = withContext(Dispatchers.IO) {
             runCatching { sizes?.getOrNull(initialPage) }.getOrNull()
         } ?: PageSizePt(595f, 842f)
+        val pageSizeMs = SystemClock.uptimeMillis() - sizeStart
         sizeCache[initialPage] = initialSize
         renderer = PageRenderer(session, sizes ?: List(pageCount) { PageSizePt(595f, 842f) })
-        val loaded = annotationStore.loadForDocument(documentId)
+        val awaitStart = SystemClock.uptimeMillis()
+        val loaded = runCatching { annotations.await() }.getOrNull()
+        val annotationsMs = SystemClock.uptimeMillis() - awaitStart
         undoStack.clear()
         redoStack.clear()
         _state.value = _state.value.copy(
             loading = false,
-            document = store.getDocument(documentId) ?: document,
+            document = document,
             pageCount = pageCount,
             pageSize = initialSize,
             currentPage = initialPage,
-            annotations = loaded.annotations,
-            corruptAnnotations = loaded.corruptCount,
+            annotations = loaded?.annotations ?: emptyList(),
+            corruptAnnotations = loaded?.corruptCount ?: 0,
             passwordRequired = false,
             passwordWrong = false,
             error = null,
             canUndo = false,
             canRedo = false,
             selectedId = null,
+        )
+        Log.i(
+            "PulpOpen",
+            "open_breakdown doc_query_ms=$docQueryMs session_ms=$sessionMs page_size_ms=$pageSizeMs annotations_wait_ms=$annotationsMs",
         )
         store.touchOpened(documentId)
         persistProgress(initialPage)
@@ -207,11 +240,16 @@ class ReaderViewModel(application: Application, private val documentId: String) 
 
     suspend fun renderPage(pageIndex: Int, widthPx: Int): Bitmap? {
         val started = openStartedAt
+        val renderStart = SystemClock.uptimeMillis()
         val bitmap = renderer?.render(pageIndex, widthPx)
         if (bitmap != null && !firstPageLogged && started > 0L) {
             firstPageLogged = true
-            val elapsed = System.currentTimeMillis() - started
-            Log.i("PulpOpen", "open_to_first_page_ms=$elapsed")
+            val now = SystemClock.uptimeMillis()
+            Log.i("PulpOpen", "open_to_first_page_ms=${now - started}")
+            Log.i(
+                "PulpOpen",
+                "open_breakdown render_start_ms=${renderStart - started} render_ms=${now - renderStart} width_px=$widthPx",
+            )
         }
         return bitmap
     }
@@ -551,8 +589,8 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     }
 
     private suspend fun applyEdit(edit: AnnotationEdit, forward: Boolean): Boolean {
-        val remove = if (forward) edit.after else edit.before
-        val add = if (forward) edit.before else edit.after
+        val remove = if (forward) edit.before else edit.after
+        val add = if (forward) edit.after else edit.before
         val addIds = add.map { it.id }.toSet()
         val removeIds = remove.map { it.id }.toSet() - addIds
         _state.value = _state.value.copy(saving = true)

@@ -54,6 +54,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val graph = PulpGraph.get(application)
     private val store = graph.store
 
+    private var booksLogged = false
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
@@ -64,6 +65,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             store.observeActive().collect { books ->
                 _state.value = recompute(_state.value.copy(loading = false, allBooks = books))
+                if (!booksLogged) {
+                    booksLogged = true
+                    android.util.Log.i(
+                        "PulpStart",
+                        "library_books_emitted_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()} count=${books.size}",
+                    )
+                }
             }
         }
         viewModelScope.launch {

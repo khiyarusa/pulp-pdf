@@ -52,6 +52,13 @@ fun PulpApp(
     onConsumeUri: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    remember(context) {
+        android.util.Log.i(
+            "PulpStart",
+            "compose_start_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()}",
+        )
+        context
+    }
     val graph = remember(context) { PulpGraph.get(context) }
     val initialSettings = remember { graph.settings.snapshot() }
     val settings by graph.settings.settings.collectAsStateWithLifecycle(initialValue = initialSettings)
