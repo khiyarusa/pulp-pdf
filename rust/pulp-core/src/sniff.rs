@@ -1016,11 +1016,29 @@ fn comic(id: &str, label: &str, ext: &str) -> FormatInfo {
     )
 }
 
+/// Formats the reflow engine in `reflow.rs` can open right now.
+fn is_openable_reflow(id: &str) -> bool {
+    matches!(id, "epub" | "fb2" | "mobi" | "html" | "markdown" | "rtf")
+}
+
 fn reflowable(id: &str, label: &str, ext: &str) -> FormatInfo {
     let edit = matches!(id, "markdown" | "tex" | "rst" | "adoc");
     let mut m = vec![MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT];
     if edit {
         m.push(MODE_EDIT);
+    }
+    if is_openable_reflow(id) {
+        return FormatInfo {
+            id: id.into(),
+            label: label.into(),
+            extension: ext.into(),
+            category: FormatCategory::Reflowable,
+            modes: modes(&m),
+            available_now: true,
+            rejection: None,
+            reason: None,
+            suggestion: None,
+        };
     }
     later(
         id,
@@ -1062,15 +1080,17 @@ fn slides(id: &str, label: &str, ext: &str) -> FormatInfo {
 }
 
 fn text_plain() -> FormatInfo {
-    later(
-        "text",
-        "Plain text",
-        "txt",
-        FormatCategory::Text,
-        &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
-        "Plain text files open in an upcoming update.".into(),
-        "Convert it to PDF to read it now.",
-    )
+    FormatInfo {
+        id: "text".into(),
+        label: "Plain text".into(),
+        extension: "txt".into(),
+        category: FormatCategory::Text,
+        modes: modes(&[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT]),
+        available_now: true,
+        rejection: None,
+        reason: None,
+        suggestion: None,
+    }
 }
 
 fn structured(id: &str, label: &str, ext: &str) -> FormatInfo {
@@ -1260,8 +1280,8 @@ mod tests {
         let info = sniff_bytes(&epub, "book.bin");
         assert_eq!(info.id, "epub");
         assert_eq!(info.category, FormatCategory::Reflowable);
-        assert!(!info.available_now);
-        assert_eq!(info.rejection.as_deref(), Some("later_update"));
+        assert!(info.available_now);
+        assert_eq!(info.rejection, None);
 
         let mut docx = b"PK\x03\x04".to_vec();
         docx.extend_from_slice(b"....word/document.xml....");
@@ -1522,16 +1542,22 @@ mod tests {
             "Dockerfile",
             "Makefile",
         ];
+        let openable_text = ["a.txt", "a.md", "a.markdown", "a.html", "a.xhtml", "a.rtf"];
         for name in text_cases {
             let info = sniff(b"plain text content\nsecond line\n", name, None);
             assert!(!info.id.is_empty(), "empty id for {name}");
-            assert!(!info.available_now, "{name} is not available in slice 1");
-            assert_eq!(
-                info.rejection.as_deref(),
-                Some("later_update"),
-                "unexpected rejection for {name}: {:?}",
-                info.rejection
-            );
+            if openable_text.contains(&name) {
+                assert!(info.available_now, "{name} should open in this build");
+                assert_eq!(info.rejection, None, "unexpected rejection for {name}");
+            } else {
+                assert!(!info.available_now, "{name} is not available yet");
+                assert_eq!(
+                    info.rejection.as_deref(),
+                    Some("later_update"),
+                    "unexpected rejection for {name}: {:?}",
+                    info.rejection
+                );
+            }
         }
         let binary_cases: [(&[u8], &str, &str); 20] = [
             (b"\x89PNG\r\n\x1A\n", "a.png", "png"),
@@ -1567,8 +1593,14 @@ mod tests {
             let info = sniff(&header, &name, mime.as_deref());
             proptest::prop_assert!(!info.id.is_empty());
             if info.available_now {
-                proptest::prop_assert_eq!(info.id.as_str(), "pdf");
-                proptest::prop_assert_eq!(info.category, FormatCategory::Paged);
+                proptest::prop_assert!(matches!(
+                    info.id.as_str(),
+                    "pdf" | "epub" | "fb2" | "mobi" | "html" | "markdown" | "rtf" | "text"
+                ));
+                proptest::prop_assert!(matches!(
+                    info.category,
+                    FormatCategory::Paged | FormatCategory::Reflowable | FormatCategory::Text
+                ));
             }
         }
     }

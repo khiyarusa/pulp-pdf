@@ -733,6 +733,8 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -759,6 +761,8 @@ internal interface UniffiLib : Library {
     fun uniffi_pulp_core_fn_func_encode_annotation(`annotation`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_erase_annotation(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`radiusPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_extract_reflow(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_normalize_search(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -894,6 +898,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_erase_annotation(
     ): Short
+    fun uniffi_pulp_core_checksum_func_extract_reflow(
+    ): Short
     fun uniffi_pulp_core_checksum_func_normalize_search(
     ): Short
     fun uniffi_pulp_core_checksum_func_search_contains(
@@ -937,6 +943,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_erase_annotation() != 18226.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_extract_reflow() != 9009.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_normalize_search() != 45880.toShort()) {
@@ -1575,6 +1584,212 @@ public object FfiConverterTypePageRectRecord: FfiConverterRustBuffer<PageRectRec
 
 
 /**
+ * One block of reflowable content.
+ */
+data class ReflowBlock (
+    /**
+     * Block kind.
+     */
+    var `kind`: ReflowBlockKind, 
+    /**
+     * Plain text of the block (empty for images and rules).
+     */
+    var `text`: kotlin.String, 
+    /**
+     * Heading level, list depth or 0.
+     */
+    var `level`: kotlin.Int, 
+    /**
+     * Image name for [`ReflowBlockKind::Image`] blocks.
+     */
+    var `imageName`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReflowBlock: FfiConverterRustBuffer<ReflowBlock> {
+    override fun read(buf: ByteBuffer): ReflowBlock {
+        return ReflowBlock(
+            FfiConverterTypeReflowBlockKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReflowBlock) = (
+            FfiConverterTypeReflowBlockKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`text`) +
+            FfiConverterInt.allocationSize(value.`level`) +
+            FfiConverterOptionalString.allocationSize(value.`imageName`)
+    )
+
+    override fun write(value: ReflowBlock, buf: ByteBuffer) {
+            FfiConverterTypeReflowBlockKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`text`, buf)
+            FfiConverterInt.write(value.`level`, buf)
+            FfiConverterOptionalString.write(value.`imageName`, buf)
+    }
+}
+
+
+
+/**
+ * A chapter (or spine document) of a reflowable book.
+ */
+data class ReflowChapter (
+    /**
+     * Chapter title shown in the contents panel.
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Blocks in reading order.
+     */
+    var `blocks`: List<ReflowBlock>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReflowChapter: FfiConverterRustBuffer<ReflowChapter> {
+    override fun read(buf: ByteBuffer): ReflowChapter {
+        return ReflowChapter(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeReflowBlock.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReflowChapter) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeReflowBlock.allocationSize(value.`blocks`)
+    )
+
+    override fun write(value: ReflowChapter, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterSequenceTypeReflowBlock.write(value.`blocks`, buf)
+    }
+}
+
+
+
+/**
+ * A fully extracted reflowable document.
+ */
+data class ReflowDocument (
+    /**
+     * Machine format id (`epub`, `fb2`, `mobi`, `html`, `rtf`, `markdown`, `txt`).
+     */
+    var `formatId`: kotlin.String, 
+    /**
+     * Book title (from metadata or the file name).
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Book author when known.
+     */
+    var `author`: kotlin.String, 
+    /**
+     * Chapters in reading order.
+     */
+    var `chapters`: List<ReflowChapter>, 
+    /**
+     * Embedded images referenced by image blocks.
+     */
+    var `images`: List<ReflowImage>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReflowDocument: FfiConverterRustBuffer<ReflowDocument> {
+    override fun read(buf: ByteBuffer): ReflowDocument {
+        return ReflowDocument(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeReflowChapter.read(buf),
+            FfiConverterSequenceTypeReflowImage.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReflowDocument) = (
+            FfiConverterString.allocationSize(value.`formatId`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`author`) +
+            FfiConverterSequenceTypeReflowChapter.allocationSize(value.`chapters`) +
+            FfiConverterSequenceTypeReflowImage.allocationSize(value.`images`)
+    )
+
+    override fun write(value: ReflowDocument, buf: ByteBuffer) {
+            FfiConverterString.write(value.`formatId`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`author`, buf)
+            FfiConverterSequenceTypeReflowChapter.write(value.`chapters`, buf)
+            FfiConverterSequenceTypeReflowImage.write(value.`images`, buf)
+    }
+}
+
+
+
+/**
+ * An embedded image extracted from the document.
+ */
+data class ReflowImage (
+    /**
+     * Name referenced by image blocks.
+     */
+    var `name`: kotlin.String, 
+    /**
+     * MIME type guessed from the name.
+     */
+    var `mime`: kotlin.String, 
+    /**
+     * Raw image bytes.
+     */
+    var `data`: kotlin.ByteArray
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReflowImage: FfiConverterRustBuffer<ReflowImage> {
+    override fun read(buf: ByteBuffer): ReflowImage {
+        return ReflowImage(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterByteArray.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ReflowImage) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterString.allocationSize(value.`mime`) +
+            FfiConverterByteArray.allocationSize(value.`data`)
+    )
+
+    override fun write(value: ReflowImage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterString.write(value.`mime`, buf)
+            FfiConverterByteArray.write(value.`data`, buf)
+    }
+}
+
+
+
+/**
  * One stroke point in page points (origin top-left of the displayed page).
  */
 data class StrokePointRecord (
@@ -1787,6 +2002,21 @@ sealed class PulpException(message: String): kotlin.Exception(message) {
      */
         class TooLarge(message: String) : PulpException(message)
         
+    /**
+     * The reflowable document is corrupt or truncated beyond recovery.
+     */
+        class ReflowCorrupt(message: String) : PulpException(message)
+        
+    /**
+     * The reflowable format or its compression/DRM variant is not supported.
+     */
+        class ReflowUnsupported(message: String) : PulpException(message)
+        
+    /**
+     * The reflowable input exceeds Pulp's size limit.
+     */
+        class ReflowTooLarge(message: String) : PulpException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PulpException> {
         override fun lift(error_buf: RustBuffer.ByValue): PulpException = FfiConverterTypePulpError.lift(error_buf)
@@ -1806,6 +2036,9 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             4 -> PulpException.ChecksumMismatch(FfiConverterString.read(buf))
             5 -> PulpException.Malformed(FfiConverterString.read(buf))
             6 -> PulpException.TooLarge(FfiConverterString.read(buf))
+            7 -> PulpException.ReflowCorrupt(FfiConverterString.read(buf))
+            8 -> PulpException.ReflowUnsupported(FfiConverterString.read(buf))
+            9 -> PulpException.ReflowTooLarge(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -1841,10 +2074,81 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
                 buf.putInt(6)
                 Unit
             }
+            is PulpException.ReflowCorrupt -> {
+                buf.putInt(7)
+                Unit
+            }
+            is PulpException.ReflowUnsupported -> {
+                buf.putInt(8)
+                Unit
+            }
+            is PulpException.ReflowTooLarge -> {
+                buf.putInt(9)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
 }
+
+
+
+/**
+ * Kind of a reflowable block.
+ */
+
+enum class ReflowBlockKind {
+    
+    /**
+     * Section heading; [`ReflowBlock::level`] is 1–6.
+     */
+    HEADING,
+    /**
+     * Body paragraph.
+     */
+    PARAGRAPH,
+    /**
+     * Quoted passage.
+     */
+    QUOTE,
+    /**
+     * Preformatted / code block.
+     */
+    CODE,
+    /**
+     * List item; [`ReflowBlock::level`] is the nesting depth.
+     */
+    LIST_ITEM,
+    /**
+     * Embedded image; [`ReflowBlock::image_name`] names an entry in [`ReflowDocument::images`].
+     */
+    IMAGE,
+    /**
+     * Horizontal rule / scene break.
+     */
+    RULE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeReflowBlockKind: FfiConverterRustBuffer<ReflowBlockKind> {
+    override fun read(buf: ByteBuffer) = try {
+        ReflowBlockKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ReflowBlockKind) = 4UL
+
+    override fun write(value: ReflowBlockKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
 
 
 
@@ -2032,6 +2336,90 @@ public object FfiConverterSequenceTypePageRectRecord: FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeReflowBlock: FfiConverterRustBuffer<List<ReflowBlock>> {
+    override fun read(buf: ByteBuffer): List<ReflowBlock> {
+        val len = buf.getInt()
+        return List<ReflowBlock>(len) {
+            FfiConverterTypeReflowBlock.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReflowBlock>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReflowBlock.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReflowBlock>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReflowBlock.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReflowChapter: FfiConverterRustBuffer<List<ReflowChapter>> {
+    override fun read(buf: ByteBuffer): List<ReflowChapter> {
+        val len = buf.getInt()
+        return List<ReflowChapter>(len) {
+            FfiConverterTypeReflowChapter.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReflowChapter>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReflowChapter.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReflowChapter>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReflowChapter.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeReflowImage: FfiConverterRustBuffer<List<ReflowImage>> {
+    override fun read(buf: ByteBuffer): List<ReflowImage> {
+        val len = buf.getInt()
+        return List<ReflowImage>(len) {
+            FfiConverterTypeReflowImage.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ReflowImage>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeReflowImage.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ReflowImage>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeReflowImage.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<List<StrokePointRecord>> {
     override fun read(buf: ByteBuffer): List<StrokePointRecord> {
         val len = buf.getInt()
@@ -2122,6 +2510,20 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_erase_annotation(
         FfiConverterTypeAnnotationRecord.lower(`annotation`),FfiConverterFloat.lower(`x`),FfiConverterFloat.lower(`y`),FfiConverterFloat.lower(`radiusPt`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Extracts a reflowable document (EPUB, FB2, MOBI, HTML, RTF, Markdown, plain text) into chapters
+         * and blocks. `file_name` is only used as a fallback title.
+         */
+    @Throws(PulpException::class) fun `extractReflow`(`bytes`: kotlin.ByteArray, `formatId`: kotlin.String, `fileName`: kotlin.String): ReflowDocument {
+            return FfiConverterTypeReflowDocument.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_reflow(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
 }
     )
     }

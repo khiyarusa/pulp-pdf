@@ -12,6 +12,7 @@ repository = "https://github.com/khiyarusa/pulp-pdf"
 uniffi = "0.28.3"
 thiserror = "2.0.24"
 proptest = "1.12.0"
+zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
 [profile.release]
 opt-level = "z"

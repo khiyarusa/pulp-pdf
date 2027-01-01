@@ -21,6 +21,7 @@ cli = ["uniffi/cli"]
 [dependencies]
 uniffi = { workspace = true }
 thiserror = { workspace = true }
+zip = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }

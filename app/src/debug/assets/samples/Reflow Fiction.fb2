@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info><book-title>Reflow Fiction</book-title><author><first-name>Sara</first-name><last-name>Ahmadi</last-name></author><lang>en</lang></title-info></description>
+<body>
+<section><title><p>Chapter One</p></title>
+<p>The train left the station before sunrise, carrying three letters and one very tired librarian.</p>
+<p>She opened the first envelope and read the same sentence twice: every book is a door that opens inward.</p>
+<subtitle>An aside</subtitle>
+<p>Outside, the fields moved like pages turning in a steady wind.</p>
+</section>
+<section><title><p>Chapter Two</p></title>
+<p>By noon the city appeared, stacked in warm layers of brick and glass.</p>
+<p>She stepped down with the letters still unread, certain the answer was waiting in the next chapter.</p>
+</section>
+</body>
+</FictionBook>

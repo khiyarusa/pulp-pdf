@@ -1,0 +1,7 @@
+Reflow Plain Text
+
+This plain text file is split into paragraphs at blank lines and rendered by the reflow reader.
+
+Long paragraphs wrap to the screen width, and the type size, theme and typeface can be changed at any time.
+
+متن سادهٔ فارسی هم در همین خواننده با چیدمان درست نمایش داده می‌شود.

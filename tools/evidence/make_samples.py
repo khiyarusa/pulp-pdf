@@ -456,6 +456,151 @@ def write_png_gradient(path: Path, width: int = 360, height: int = 520) -> None:
     path.write_bytes(png)
 
 
+def png_bytes(width: int = 320, height: int = 200) -> bytes:
+    """Small warm illustration used inside the reflowable samples."""
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        t = y / (height - 1)
+        for x in range(width):
+            if y < 34:
+                r, g, b = 224, 102, 27
+            elif 54 <= y < 128 and 36 <= x < width - 36:
+                r, g, b = 255, 251, 243
+            else:
+                r = int(250 - 24 * t)
+                g = int(241 - 30 * t)
+                b = int(226 - 42 * t)
+            raw += bytes((r, g, b))
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return len(data).to_bytes(4, "big") + tag + data + (zlib.crc32(tag + data) & 0xFFFFFFFF).to_bytes(4, "big")
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0)))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+    png += chunk(b"IEND", b"")
+    return png
+
+
+def make_reflow_epub() -> bytes:
+    import io
+    import zipfile
+
+    figure = png_bytes()
+    ch1 = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Reflow Book</title></head><body>
+<h1>Reading Without Fixed Pages</h1>
+<p>This EPUB is extracted entirely by the Rust core and laid out by the reflow reader: paragraphs, headings, quotes and images all flow to fit the screen.</p>
+<h2>Why reflow matters</h2>
+<p>On a phone, a fixed page is either too small or cut off. Reflow keeps the text at a comfortable size while the same chapter structure, bookmarks and progress survive between sessions.</p>
+<blockquote>Typography is the craft of endowing human language with a durable visual form.</blockquote>
+<img src="images/figure.png" alt="Warm figure"/>
+<p>The figure above travels with the document and is decoded off the main thread so scrolling never stutters.</p>
+</body></html>"""
+    ch2 = """<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>فصل دوم</title></head><body>
+<h1>فصل دوم: خواندن فارسی</h1>
+<p>متن فارسی در خوانندهٔ ری‌فلو از راست به چپ چیده می‌شود و اندازهٔ قلم، فاصلهٔ خطوط و تم مطالعه از همان تنظیمات خوانندهٔ پی‌دی‌اف پیروی می‌کند.</p>
+<p>هر بخش می‌تواند تصویر، نقل‌قول و سرفصل داشته باشد؛ همه در هستهٔ Rust استخراج می‌شوند و در کوتاه‌ترین زمان آمادهٔ نمایش‌اند.</p>
+<ul><li>فهرست فصل‌ها با یک لمس</li><li>نشانک و ادامهٔ خواندن از همان فصل</li><li>سه قلم و چهار تم مطالعه</li></ul>
+</body></html>"""
+    opf = """<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Reflow Book</dc:title><dc:creator>Pulp Samples</dc:creator><dc:language>en</dc:language></metadata>
+<manifest>
+<item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>
+<item id="c2" href="text/ch2.xhtml" media-type="application/xhtml+xml"/>
+<item id="img" href="images/figure.png" media-type="image/png"/>
+</manifest>
+<spine><itemref idref="c1"/><itemref idref="c2"/></spine>
+</package>"""
+    container = """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/text/ch1.xhtml", ch1, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/text/ch2.xhtml", ch2, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr("OEBPS/images/figure.png", figure, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
+
+
+def make_reflow_fb2() -> bytes:
+    return """<?xml version="1.0" encoding="utf-8"?>
+<FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+<description><title-info><book-title>Reflow Fiction</book-title><author><first-name>Sara</first-name><last-name>Ahmadi</last-name></author><lang>en</lang></title-info></description>
+<body>
+<section><title><p>Chapter One</p></title>
+<p>The train left the station before sunrise, carrying three letters and one very tired librarian.</p>
+<p>She opened the first envelope and read the same sentence twice: every book is a door that opens inward.</p>
+<subtitle>An aside</subtitle>
+<p>Outside, the fields moved like pages turning in a steady wind.</p>
+</section>
+<section><title><p>Chapter Two</p></title>
+<p>By noon the city appeared, stacked in warm layers of brick and glass.</p>
+<p>She stepped down with the letters still unread, certain the answer was waiting in the next chapter.</p>
+</section>
+</body>
+</FictionBook>""".encode("utf-8")
+
+
+def make_reflow_samples() -> dict[str, bytes]:
+    md = """# Reflow Markdown Notes
+
+A Markdown file opens in Pulp's reflow reader with its headings, lists, quotes and code intact.
+
+## How it works
+
+- Headings become chapter markers
+- Paragraphs reflow to any screen width
+- Lists keep their nesting
+
+> Good tools disappear while you read.
+
+```
+cargo test -p pulp-core
+```
+
+### Persian note
+
+متن فارسی در همان صفحه با چیدمان راست‌به‌چپ نمایش داده می‌شود.
+"""
+    html = """<!doctype html>
+<html><head><meta charset="utf-8"><title>Reflow Guide</title></head><body>
+<h1>Reflow Guide</h1>
+<p>This HTML document is parsed by the Rust core: tags are stripped, entities decoded and structure preserved as headings, paragraphs, lists and quotes.</p>
+<h2>What survives import</h2>
+<ul><li>Headings and paragraphs</li><li>Quotes and lists</li><li>Inline images</li></ul>
+<img src="figure.png" alt="Guide figure"/>
+<blockquote>Reading is a conversation between text and layout.</blockquote>
+<h2>Persian</h2>
+<p>این سند اچ‌تی‌ام‌ال هم بدون مرورگر و کاملاً آفلاین باز می‌شود.</p>
+</body></html>"""
+    rtf = (
+        r"{\rtf1\ansi\deff0{\fonttbl{\f0 Georgia;}}"
+        r"\pard\fs30 Reflow Letter\par"
+        r"\fs24 First paragraph with \b bold\b0  and \i italic\i0  words, plus an accent: caf\'e9.\par"
+        r"Second paragraph with Persian text: \u1601?\u1585?\u1587?\u1740?.\par"
+        r"\u8220?A quoted line sits in its own paragraph.\u8221?\par}"
+    )
+    txt = (
+        "Reflow Plain Text\n\n"
+        "This plain text file is split into paragraphs at blank lines and rendered by the reflow reader.\n\n"
+        "Long paragraphs wrap to the screen width, and the type size, theme and typeface can be changed at any time.\n\n"
+        "متن سادهٔ فارسی هم در همین خواننده با چیدمان درست نمایش داده می‌شود.\n"
+    )
+    return {
+        "Reflow Book.epub": make_reflow_epub(),
+        "Reflow Fiction.fb2": make_reflow_fb2(),
+        "Reflow Guide.html": html.encode("utf-8"),
+        "Reflow Notes.md": md.encode("utf-8"),
+        "Reflow Letter.rtf": rtf.encode("latin-1"),
+        "Reflow Plain.txt": txt.encode("utf-8"),
+    }
+
+
 def main() -> int:
     DEBUG_SAMPLES.mkdir(parents=True, exist_ok=True)
     TESTING_SAMPLES.mkdir(parents=True, exist_ok=True)
@@ -465,8 +610,11 @@ def main() -> int:
         "Algorithms Notes.pdf": make_algorithms(),
         "Persian Typography.pdf": make_persian_typography(),
     }
+    reflow = make_reflow_samples()
+    samples.update(reflow)
     for name, data in samples.items():
-        for folder in (DEBUG_SAMPLES, TESTING_SAMPLES):
+        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow else (DEBUG_SAMPLES,)
+        for folder in folders:
             (folder / name).write_bytes(data)
         print(f"wrote {name}: {len(data)} bytes")
     legacy = make_legacy_book()

@@ -6,6 +6,7 @@ import dev.pumpkinlabs.pulp.core.rust.coreVersion as ffiCoreVersion
 import dev.pumpkinlabs.pulp.core.rust.decodeAnnotation as ffiDecodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.encodeAnnotation as ffiEncodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.eraseAnnotation as ffiEraseAnnotation
+import dev.pumpkinlabs.pulp.core.rust.extractReflow as ffiExtractReflow
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
 import dev.pumpkinlabs.pulp.core.rust.searchContains as ffiSearchContains
 import dev.pumpkinlabs.pulp.core.rust.simplifyStroke as ffiSimplifyStroke
@@ -35,6 +36,14 @@ object PulpCore {
                 suggestion = "Convert it to PDF first.",
             )
         }
+
+    /**
+     * Extracts a reflowable document (EPUB, FB2, MOBI, HTML, RTF, Markdown, plain text) into
+     * chapters and blocks in Rust. Failures are returned as a failed [Result] so the reader can
+     * show a friendly error instead of crashing.
+     */
+    fun extractReflow(bytes: ByteArray, formatId: String, fileName: String): Result<ReflowDocument> =
+        runCatching { ffiExtractReflow(bytes, formatId, fileName) }
 
     fun encodeAnnotation(annotation: AnnotationRecord): ByteArray = ffiEncodeAnnotation(annotation)
 

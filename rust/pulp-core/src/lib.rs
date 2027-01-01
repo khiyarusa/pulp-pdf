@@ -18,11 +18,13 @@
 pub mod annotation;
 pub mod error;
 pub mod geometry;
+pub mod reflow;
 pub mod search;
 pub mod sniff;
 
 pub use annotation::{AnnotationRecord, AnnotationStyleRecord, PageRectRecord, StrokePointRecord};
 pub use error::PulpError;
+pub use reflow::{ReflowBlock, ReflowBlockKind, ReflowChapter, ReflowDocument, ReflowImage};
 pub use sniff::{FormatCategory, FormatInfo};
 
 uniffi::setup_scaffolding!();
@@ -112,6 +114,17 @@ pub fn normalize_search(text: String) -> String {
 #[uniffi::export]
 pub fn search_contains(haystack: String, needle: String) -> bool {
     search::search_contains(&haystack, &needle)
+}
+
+/// Extracts a reflowable document (EPUB, FB2, MOBI, HTML, RTF, Markdown, plain text) into chapters
+/// and blocks. `file_name` is only used as a fallback title.
+#[uniffi::export]
+pub fn extract_reflow(
+    bytes: Vec<u8>,
+    format_id: String,
+    file_name: String,
+) -> Result<ReflowDocument, PulpError> {
+    reflow::extract(&bytes, &format_id, &file_name)
 }
 
 #[cfg(test)]
