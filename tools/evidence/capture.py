@@ -211,6 +211,24 @@ def tap_text(text: str, timeout: float = 10.0, settle: float = 0.0) -> None:
     raise EvidenceError(f"text '{text}' not found within {timeout}s")
 
 
+def tap_desc(text: str, timeout: float = 10.0, settle: float = 0.0) -> None:
+    """Taps the first node whose content description matches; ignores plain text nodes."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump_ui()
+        for node in root.iter("node"):
+            desc = (node.attrib.get("content-desc") or "").strip()
+            if desc == text or desc.startswith(text):
+                x, y = bounds_center(node)
+                shell(f"input tap {x} {y}")
+                print(f"tap desc: {text} at ({x},{y})")
+                if settle > 0:
+                    time.sleep(settle)
+                return
+        time.sleep(0.5)
+    raise EvidenceError(f"content description '{text}' not found within {timeout}s")
+
+
 def swipe(x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300, settle: float = 0.0) -> None:
     shell(f"input swipe {x1} {y1} {x2} {y2} {duration_ms}")
     if settle > 0:
@@ -554,6 +572,82 @@ def stage3_tools_phase() -> None:
     tap_top("reader_back", settle=1.5)
 
 
+def _search_library(query: str) -> None:
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.6)
+    tap_tag("search_field", settle=0.5)
+    type_text(query.replace(" ", "%s"))
+    time.sleep(0.8)
+    shell("input keyevent 4")
+    time.sleep(0.8)
+
+
+def stage4_reflow_phase() -> None:
+    print("=== stage 4 reflow formats phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    _search_library("Reflow")
+    screenshot("library_reflow_fa.png")
+    proc = start_recording()
+    time.sleep(0.8)
+    _search_library("Reflow Book")
+    tap_desc("Reflow Book", settle=2.2)
+    wait_for_tag("reflow_root", timeout=20)
+    time.sleep(1.0)
+    frame("reflow_epub")
+    screenshot("reflow_epub_fa.png")
+    w, h = screen_size()
+    swipe(int(w * 0.5), int(h * 0.74), int(w * 0.5), int(h * 0.28), 420, settle=1.0)
+    frame("reflow_scroll")
+    screenshot("reflow_epub_image_fa.png")
+    swipe(int(w * 0.5), int(h * 0.74), int(w * 0.5), int(h * 0.28), 420, settle=1.0)
+    tap_tag("reflow_toc_button", settle=1.0)
+    wait_for_tag("reflow_toc_panel", timeout=8)
+    screenshot("reflow_toc_fa.png")
+    tap_tag("reflow_toc_item_1", settle=1.8)
+    frame("reflow_chapter_two")
+    screenshot("reflow_chapter_persian_fa.png")
+    tap_tag("reflow_type_button", settle=1.0)
+    wait_for_tag("reflow_type_panel", timeout=8)
+    screenshot("reflow_type_panel_fa.png")
+    tap_tag("reflow_theme_NIGHT", settle=1.0)
+    tap_tag("reflow_font_SANS", settle=0.7)
+    tap_tag("reflow_font_larger", settle=0.7)
+    tap_tag("reflow_font_larger", settle=0.7)
+    screenshot("reflow_night_font_fa.png")
+    tap_tag("reflow_type_close", settle=0.9)
+    frame("reflow_night")
+    screenshot("reflow_night_reading_fa.png")
+    tap_tag("reflow_type_button", settle=0.9)
+    tap_tag("reflow_theme_PAPER", settle=0.9)
+    tap_tag("reflow_font_SERIF", settle=0.6)
+    tap_tag("reflow_font_reset", settle=0.7)
+    tap_tag("reflow_type_close", settle=0.9)
+    tap_tag("reflow_bookmark", settle=0.8)
+    screenshot("reflow_bookmarked_fa.png")
+    tap_tag("reflow_prev_chapter", settle=1.4)
+    frame("reflow_prev")
+    tap_tag("reflow_back", settle=1.5)
+    stop_recording(proc, "stage4_reflow.gif")
+    for query, shot in (
+        ("Reflow Fiction", "reflow_fb2_fa.png"),
+        ("Reflow Notes", "reflow_markdown_fa.png"),
+        ("Reflow Letter", "reflow_rtf_fa.png"),
+        ("Reflow Plain", "reflow_plain_fa.png"),
+    ):
+        _search_library(query)
+        tap_desc(query, settle=2.0)
+        wait_for_tag("reflow_root", timeout=20)
+        time.sleep(0.8)
+        screenshot(shot)
+        tap_tag("reflow_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+    log = dump_logcat("logcat_reflow.txt")
+    assert_no_crash(log)
+    if "PulpReflow" not in log:
+        raise EvidenceError("reflow_open timing log missing from logcat_reflow.txt")
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -571,6 +665,14 @@ def english_phase() -> None:
     screenshot("reader_pen_en.png")
     tap_tag("pen_done", settle=0.7)
     tap_top("reader_back", settle=1.4)
+    _search_library("Reflow Book")
+    tap_desc("Reflow Book", settle=2.0)
+    wait_for_tag("reflow_root", timeout=15)
+    time.sleep(0.8)
+    screenshot("reflow_en.png")
+    tap_tag("reflow_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
     dump_logcat("logcat_english.txt")
 
 
@@ -850,7 +952,12 @@ def verify_outputs() -> None:
         "reader_outline_fa.png", "reader_thumbnails_fa.png", "reader_bookmarks_fa.png",
         "reader_page_jump_fa.png", "reader_menu_fa.png", "reader_dim_fa.png",
         "reader_rotated_fa.png", "reader_selection_moved_fa.png",
-        "slice1_tour.gif", "stage3_tools.gif",
+        "library_reflow_fa.png", "reflow_epub_fa.png", "reflow_epub_image_fa.png",
+        "reflow_toc_fa.png", "reflow_chapter_persian_fa.png", "reflow_type_panel_fa.png",
+        "reflow_night_font_fa.png", "reflow_night_reading_fa.png", "reflow_bookmarked_fa.png",
+        "reflow_fb2_fa.png", "reflow_markdown_fa.png", "reflow_rtf_fa.png", "reflow_plain_fa.png",
+        "reflow_en.png",
+        "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
     missing = []
@@ -898,6 +1005,7 @@ def main() -> int:
     migration_phase()
     fresh_tour()
     stage3_tools_phase()
+    stage4_reflow_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

@@ -40,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.data.AppSettings
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
+import dev.pumpkinlabs.pulp.core.data.ReflowFormats
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.stringsFor
 import dev.pumpkinlabs.pulp.core.ui.motion.LocalReduceMotion
@@ -48,6 +49,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.PulpTheme
 import dev.pumpkinlabs.pulp.feature.library.LibraryScreen
 import dev.pumpkinlabs.pulp.feature.library.LibraryViewModel
 import dev.pumpkinlabs.pulp.feature.reader.ReaderScreen
+import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -87,6 +89,7 @@ fun PulpApp(
     }
 
     var readerDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var readerReflow by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -112,8 +115,12 @@ fun PulpApp(
                     if (docId == null) {
                         LibraryScreen(
                             onOpenBook = { book ->
-                                ReaderViewModel.markOpenRequested()
-                                graph.prefetcher.prefetch(book)
+                                val reflow = ReflowFormats.isReflow(book.mimeType)
+                                if (!reflow) {
+                                    ReaderViewModel.markOpenRequested()
+                                    graph.prefetcher.prefetch(book)
+                                }
+                                readerReflow = reflow
                                 readerDocumentId = book.id
                             },
                             viewModel = libraryViewModel,
@@ -129,12 +136,19 @@ fun PulpApp(
                             onDispose { readerOwner.viewModelStore.clear() }
                         }
                         CompositionLocalProvider(LocalViewModelStoreOwner provides readerOwner) {
-                            ReaderScreen(
-                                documentId = docId,
-                                onBack = { readerDocumentId = null },
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = this@AnimatedContent,
-                            )
+                            if (readerReflow) {
+                                ReflowScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                            } else {
+                                ReaderScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                )
+                            }
                         }
                     }
                 }

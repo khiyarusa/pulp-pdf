@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -41,6 +42,17 @@ enum class ReaderThemeName(val key: String) {
     }
 }
 
+/** Body typeface for reflowable documents (EPUB, FB2, TXT, Markdown, ...). */
+enum class ReflowFontName(val key: String) {
+    SERIF("SERIF"),
+    SANS("SANS"),
+    MONO("MONO");
+
+    companion object {
+        fun fromKey(key: String?): ReflowFontName = entries.firstOrNull { it.key == key } ?: SERIF
+    }
+}
+
 /** Comfort filter applied to rendered PDF pages. */
 enum class PageFilterName(val key: String) {
     NORMAL("NONE"),
@@ -61,6 +73,8 @@ data class AppSettings(
     val readerTheme: ReaderThemeName = ReaderThemeName.PAPER,
     val pageFilter: PageFilterName = PageFilterName.NORMAL,
     val pagedMode: Boolean = true,
+    val reflowFontScale: Float = 1f,
+    val reflowFont: ReflowFontName = ReflowFontName.SERIF,
 )
 
 private val Context.pulpSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "pulp_settings")
@@ -78,6 +92,8 @@ class SettingsStore(context: Context) {
     private val readerThemeKey = stringPreferencesKey("v2_reader_theme")
     private val pageFilterKey = stringPreferencesKey("v2_page_filter")
     private val pagedModeKey = booleanPreferencesKey("v2_paged_mode")
+    private val reflowFontScaleKey = floatPreferencesKey("v2_reflow_font_scale")
+    private val reflowFontKey = stringPreferencesKey("v2_reflow_font")
     private val migratedKey = booleanPreferencesKey("v2_migrated_from_06")
 
     val settings: Flow<AppSettings> = appContext.pulpSettingsDataStore.data
@@ -91,6 +107,8 @@ class SettingsStore(context: Context) {
     suspend fun setReaderTheme(theme: ReaderThemeName) = update { it[readerThemeKey] = theme.key }
     suspend fun setPageFilter(filter: PageFilterName) = update { it[pageFilterKey] = filter.key }
     suspend fun setPagedMode(paged: Boolean) = update { it[pagedModeKey] = paged }
+    suspend fun setReflowFontScale(scale: Float) = update { it[reflowFontScaleKey] = scale.coerceIn(0.75f, 2f) }
+    suspend fun setReflowFont(font: ReflowFontName) = update { it[reflowFontKey] = font.key }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         val updated = appContext.pulpSettingsDataStore.edit { prefs ->
@@ -114,6 +132,8 @@ class SettingsStore(context: Context) {
             readerTheme = ReaderThemeName.fromKey(prefs.getString(readerThemeKey.name, null)),
             pageFilter = PageFilterName.fromKey(prefs.getString(pageFilterKey.name, null)),
             pagedMode = prefs.getBoolean(pagedModeKey.name, true),
+            reflowFontScale = prefs.getFloat(reflowFontScaleKey.name, 1f),
+            reflowFont = ReflowFontName.fromKey(prefs.getString(reflowFontKey.name, null)),
         )
     }
 
@@ -125,6 +145,8 @@ class SettingsStore(context: Context) {
             .putString(readerThemeKey.name, settings.readerTheme.key)
             .putString(pageFilterKey.name, settings.pageFilter.key)
             .putBoolean(pagedModeKey.name, settings.pagedMode)
+            .putFloat(reflowFontScaleKey.name, settings.reflowFontScale)
+            .putString(reflowFontKey.name, settings.reflowFont.key)
             .apply()
     }
 
@@ -148,6 +170,8 @@ class SettingsStore(context: Context) {
             readerTheme = ReaderThemeName.fromKey(theme),
             pageFilter = PageFilterName.fromKey(filter),
             pagedMode = prefs[pagedModeKey] ?: true,
+            reflowFontScale = (prefs[reflowFontScaleKey] ?: 1f).coerceIn(0.75f, 2f),
+            reflowFont = ReflowFontName.fromKey(prefs[reflowFontKey]),
         )
     }
 

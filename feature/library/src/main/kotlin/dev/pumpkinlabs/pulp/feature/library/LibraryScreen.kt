@@ -880,7 +880,7 @@ private fun BookCard(
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                 ) {
                     Text(
-                        text = strings.formatBadgePdf,
+                        text = strings.formatBadgeFor(book.mimeType),
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                         color = Color.White,
                         fontWeight = FontWeight.Bold,
@@ -946,7 +946,9 @@ private fun BookCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            text = book.author.ifBlank { strings.pagesCount(book.pageCount) },
+            text = book.author.ifBlank {
+                if (dev.pumpkinlabs.pulp.core.data.ReflowFormats.isPdf(book.mimeType)) strings.pagesCount(book.pageCount) else strings.chaptersCount(book.pageCount)
+            },
             style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             color = colors.inkMuted,
             maxLines = 1,
@@ -1036,7 +1038,9 @@ private fun SwipeableBookRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(book.title, style = androidx.compose.material3.MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    text = book.author.ifBlank { strings.pagesCount(book.pageCount) },
+                    text = book.author.ifBlank {
+                        if (dev.pumpkinlabs.pulp.core.data.ReflowFormats.isPdf(book.mimeType)) strings.pagesCount(book.pageCount) else strings.chaptersCount(book.pageCount)
+                    },
                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                     color = colors.inkMuted,
                     maxLines = 1,

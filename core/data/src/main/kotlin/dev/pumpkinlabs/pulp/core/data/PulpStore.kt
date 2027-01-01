@@ -131,11 +131,11 @@ class PulpStore(
             null
         } ?: ByteArray(0)
         val info = PulpCore.sniff(header, name, mime)
-        if (!info.availableNow || info.id != "pdf") {
+        if (!info.availableNow) {
             return@withContext ImportOutcome.Rejected(info)
         }
         val id = UUID.randomUUID().toString()
-        val target = File(documentsDir, "$id.pdf")
+        val target = File(documentsDir, "$id.${ReflowFormats.extensionFor(info.id, info.extension)}")
         try {
             FileUtils.atomicWriteStream(target, fsync = true) { out ->
                 val input = openInput(uri, isContent) ?: throw IOException("The file could not be read")
@@ -145,25 +145,37 @@ class PulpStore(
             runCatching { target.delete() }
             return@withContext ImportOutcome.Failed("storage", e.message)
         }
-        finishImport(id, target, name, uri.toString())
+        finishImport(id, target, name, uri.toString(), info)
     }
 
-    /** Imports a PDF from memory (used by the debug-only sample seeding). */
+    /** Imports a document from memory (used by the debug-only sample seeding). */
     suspend fun importFromBytes(name: String, bytes: ByteArray): ImportOutcome = withContext(Dispatchers.IO) {
-        val info = PulpCore.sniff(bytes.copyOf(minOf(bytes.size, 4096)), name, "application/pdf")
-        if (!info.availableNow || info.id != "pdf") return@withContext ImportOutcome.Rejected(info)
+        val info = PulpCore.sniff(bytes.copyOf(minOf(bytes.size, 4096)), name, null)
+        if (!info.availableNow) return@withContext ImportOutcome.Rejected(info)
         val id = UUID.randomUUID().toString()
-        val target = File(documentsDir, "$id.pdf")
+        val target = File(documentsDir, "$id.${ReflowFormats.extensionFor(info.id, info.extension)}")
         try {
             FileUtils.atomicWrite(target, bytes, fsync = true)
         } catch (e: Exception) {
             runCatching { target.delete() }
             return@withContext ImportOutcome.Failed("storage", e.message)
         }
-        finishImport(id, target, name, "pulp://samples/$name")
+        finishImport(id, target, name, "pulp://samples/$name", info)
     }
 
-    private suspend fun finishImport(id: String, file: File, displayName: String, uriString: String): ImportOutcome {
+    /** Reads the stored bytes of a managed document (used by the reflow extractor). */
+    suspend fun readBytes(document: DocumentSummary): ByteArray? = withContext(Dispatchers.IO) {
+        val path = document.localPath ?: return@withContext null
+        runCatching { File(path).readBytes() }.getOrNull()
+    }
+
+    private suspend fun finishImport(
+        id: String,
+        file: File,
+        displayName: String,
+        uriString: String,
+        info: FormatInfo,
+    ): ImportOutcome {
         val sizeBytes = file.length()
         val sha256 = FileUtils.sha256File(file)
         if (sha256 != null) {
@@ -179,34 +191,51 @@ class PulpStore(
         var author = ""
         var subject = ""
         var encrypted = false
-        var session: PdfSession? = null
-        try {
+        if (info.id == "pdf") {
+            var session: PdfSession? = null
             try {
-                val opened = engine.open(PdfSource.LocalFile(file), null)
-                session = opened
-                pageCount = opened.pageCount
-                val meta = opened.metadata
-                if (meta.title.isNotBlank() && meta.title.length <= 180) title = meta.title.trim()
-                author = meta.author.take(200)
-                subject = meta.subject.take(500)
-                coverName = renderCover(id, opened)
-            } catch (e: PdfOpenException) {
-                when (e.kind) {
-                    OpenErrorKind.PASSWORD_REQUIRED -> {
-                        encrypted = true
-                    }
-                    OpenErrorKind.TOO_LARGE -> {
-                        runCatching { file.delete() }
-                        return ImportOutcome.Failed("too_large", e.message)
-                    }
-                    else -> {
-                        runCatching { file.delete() }
-                        return ImportOutcome.Failed("corrupt", e.message)
+                try {
+                    val opened = engine.open(PdfSource.LocalFile(file), null)
+                    session = opened
+                    pageCount = opened.pageCount
+                    val meta = opened.metadata
+                    if (meta.title.isNotBlank() && meta.title.length <= 180) title = meta.title.trim()
+                    author = meta.author.take(200)
+                    subject = meta.subject.take(500)
+                    coverName = renderCover(id, opened)
+                } catch (e: PdfOpenException) {
+                    when (e.kind) {
+                        OpenErrorKind.PASSWORD_REQUIRED -> {
+                            encrypted = true
+                        }
+                        OpenErrorKind.TOO_LARGE -> {
+                            runCatching { file.delete() }
+                            return ImportOutcome.Failed("too_large", e.message)
+                        }
+                        else -> {
+                            runCatching { file.delete() }
+                            return ImportOutcome.Failed("corrupt", e.message)
+                        }
                     }
                 }
+            } finally {
+                runCatching { session?.close() }
             }
-        } finally {
-            runCatching { session?.close() }
+        } else {
+            val bytes = runCatching { file.readBytes() }.getOrNull()
+            val extracted = if (bytes == null) {
+                Result.failure(IOException("The file could not be read"))
+            } else {
+                PulpCore.extractReflow(bytes, info.id, displayName)
+            }
+            val doc = extracted.getOrElse { error ->
+                runCatching { file.delete() }
+                return ImportOutcome.Failed("corrupt", error.message)
+            }
+            if (doc.title.isNotBlank()) title = doc.title.trim().take(180)
+            author = doc.author.take(200)
+            pageCount = doc.chapters.size
+            coverName = renderReflowCover(id, doc)
         }
         val now = System.currentTimeMillis()
         val entity = DocumentEntity(
@@ -217,7 +246,7 @@ class PulpStore(
             uri = file.toURI().toString(),
             mode = DocumentMode.MANAGED.name,
             localPath = file.absolutePath,
-            mimeType = "application/pdf",
+            mimeType = ReflowFormats.mimeFor(info.id),
             sizeBytes = sizeBytes,
             pageCount = pageCount,
             addedAt = now,
@@ -230,6 +259,19 @@ class PulpStore(
         )
         database.documentDao().upsert(entity)
         return ImportOutcome.Imported(entity.toSummary())
+    }
+
+    /** Uses the first embedded image of a reflowable book as its library cover when decodable. */
+    private fun renderReflowCover(id: String, doc: dev.pumpkinlabs.pulp.core.rust.ReflowDocument): String? {
+        val image = doc.images.firstOrNull { ReflowFormats.coverExtensionFor(it.mime) != null } ?: return null
+        val ext = ReflowFormats.coverExtensionFor(image.mime) ?: return null
+        return try {
+            val name = "cover_$id.$ext"
+            FileUtils.atomicWrite(File(coversDir, name), image.data, fsync = true)
+            name
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun renderCover(id: String, session: PdfSession): String? {

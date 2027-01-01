@@ -167,6 +167,31 @@ interface PulpStrings {
     val noBookmarks: String
     val loadingOutline: String
     val outlineUntitled: String
+
+    // Reflowable documents: EPUB, FB2, MOBI, HTML, RTF, Markdown and plain text (stage 04)
+    val reflowTypefaceTitle: String
+    val reflowFontSerif: String
+    val reflowFontSans: String
+    val reflowFontMono: String
+    val reflowFontSmaller: String
+    val reflowFontLarger: String
+    val reflowFontReset: String
+    val reflowChapterWord: String
+    val reflowImageMissing: String
+    fun reflowChapterOf(current: Int, total: Int): String
+    fun chaptersCount(count: Int): String
+    fun formatBadgeFor(mimeType: String?): String
+}
+
+private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
+    "application/epub+zip" -> "EPUB"
+    "application/x-fictionbook+xml", "application/fb2+xml" -> "FB2"
+    "application/x-mobipocket-ebook" -> "MOBI"
+    "text/html", "application/xhtml+xml" -> "HTML"
+    "text/markdown", "text/x-markdown" -> "MD"
+    "application/rtf", "text/rtf" -> "RTF"
+    "text/plain" -> "TXT"
+    else -> "PDF"
 }
 
 private fun toPersianDigits(text: String): String = buildString(text.length) {
@@ -357,6 +382,20 @@ class FaStrings : PulpStrings {
     override val noBookmarks = "هنوز نشانکی نگذاشته‌اید"
     override val loadingOutline = "در حال خواندن فهرست…"
     override val outlineUntitled = "بی‌عنوان"
+
+    override val reflowTypefaceTitle = "قلم و اندازه"
+    override val reflowFontSerif = "سریف"
+    override val reflowFontSans = "سنس"
+    override val reflowFontMono = "مونو"
+    override val reflowFontSmaller = "کوچک‌تر"
+    override val reflowFontLarger = "بزرگ‌تر"
+    override val reflowFontReset = "اندازهٔ پیش‌فرض"
+    override val reflowChapterWord = "فصل"
+    override val reflowImageMissing = "تصویر در دسترس نیست"
+    override fun reflowChapterOf(current: Int, total: Int): String =
+        "${reflowChapterWord} ${num(current)} ${ofWord} ${num(total)}"
+    override fun chaptersCount(count: Int): String = "${num(count)} فصل"
+    override fun formatBadgeFor(mimeType: String?): String = formatBadge(mimeType)
 }
 
 class EnStrings : PulpStrings {
@@ -543,6 +582,19 @@ class EnStrings : PulpStrings {
     override val noBookmarks = "No bookmarks yet"
     override val loadingOutline = "Reading contents…"
     override val outlineUntitled = "Untitled"
+
+    override val reflowTypefaceTitle = "Typeface & size"
+    override val reflowFontSerif = "Serif"
+    override val reflowFontSans = "Sans"
+    override val reflowFontMono = "Mono"
+    override val reflowFontSmaller = "Smaller"
+    override val reflowFontLarger = "Larger"
+    override val reflowFontReset = "Default size"
+    override val reflowChapterWord = "Chapter"
+    override val reflowImageMissing = "Image unavailable"
+    override fun reflowChapterOf(current: Int, total: Int): String = "Chapter $current of $total"
+    override fun chaptersCount(count: Int): String = "$count ${if (count == 1) "chapter" else "chapters"}"
+    override fun formatBadgeFor(mimeType: String?): String = formatBadge(mimeType)
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }
