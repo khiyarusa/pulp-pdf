@@ -112,17 +112,19 @@ def screenshot(name: str, min_bytes: int = 8000) -> Path:
 
 
 def dump_ui() -> ET.Element:
-    for attempt in range(4):
-        res = shell("uiautomator dump /sdcard/pulp_ui.xml", check=False)
+    last = ""
+    for attempt in range(7):
+        res = shell("uiautomator dump --compressed /sdcard/pulp_ui.xml", check=False)
+        last = res
         if "dumped" in res.lower() or "xml" in res.lower():
             xml = adb("exec-out", "cat", "/sdcard/pulp_ui.xml", timeout=60, check=False)
             if xml.strip().startswith("<?xml"):
                 try:
                     return ET.fromstring(xml)
                 except ET.ParseError:
-                    pass
-        time.sleep(0.8)
-    raise EvidenceError("uiautomator dump failed")
+                    last = "invalid xml"
+        time.sleep(1.0 + attempt * 0.5)
+    raise EvidenceError(f"uiautomator dump failed: {last.strip()[:200]}")
 
 
 def find_node(root: ET.Element, tag: str) -> ET.Element | None:
@@ -157,15 +159,24 @@ def dismiss_system_dialog(root: ET.Element) -> bool:
 
 def wait_for_tag(tag: str, timeout: float = 15.0) -> ET.Element:
     deadline = time.time() + timeout
+    last_error = ""
     while time.time() < deadline:
-        root = dump_ui()
+        try:
+            root = dump_ui()
+        except EvidenceError as exc:
+            last_error = str(exc)
+            time.sleep(1.0)
+            continue
         node = find_node(root, tag)
         if node is not None:
             return node
         if dismiss_system_dialog(root):
             continue
         time.sleep(0.6)
-    root = dump_ui()
+    try:
+        root = dump_ui()
+    except EvidenceError as exc:
+        raise EvidenceError(f"tag '{tag}' not found within {timeout}s ({last_error or exc})")
     if dismiss_system_dialog(root):
         root = dump_ui()
         node = find_node(root, tag)
@@ -185,7 +196,10 @@ def tap_tag(tag: str, timeout: float = 15.0, settle: float = 0.0) -> None:
 
 
 def has_tag(tag: str) -> bool:
-    return find_node(dump_ui(), tag) is not None
+    try:
+        return find_node(dump_ui(), tag) is not None
+    except EvidenceError:
+        return False
 
 
 def tap_xy(x: int, y: int) -> None:
