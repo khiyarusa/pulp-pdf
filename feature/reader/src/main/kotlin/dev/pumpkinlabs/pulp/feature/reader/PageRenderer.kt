@@ -56,7 +56,7 @@ class PageRenderer(
     }
 
     private fun bucket(requestedWidthPx: Int): Int {
-        val clamped = requestedWidthPx.coerceIn(480, MAX_RENDER_WIDTH)
+        val clamped = requestedWidthPx.coerceIn(160, MAX_RENDER_WIDTH)
         return ((clamped + 63) / 64) * 64
     }
 

@@ -148,6 +148,25 @@ interface PulpStrings {
     val annotationDeleted: String
     val selectionHint: String
     fun zoomPercent(percent: Int): String
+
+    // Reader panels, page jump and reading comfort (stage 03)
+    val contentsAction: String
+    val outlineTitle: String
+    val thumbnailsTitle: String
+    val bookmarksTitle: String
+    val moreActions: String
+    val pageJumpTitle: String
+    val pageJumpHint: String
+    val goAction: String
+    val shareAction: String
+    val keepAwakeAction: String
+    val dimAction: String
+    val orientationLockAction: String
+    val rotateAction: String
+    val noOutline: String
+    val noBookmarks: String
+    val loadingOutline: String
+    val outlineUntitled: String
 }
 
 private fun toPersianDigits(text: String): String = buildString(text.length) {
@@ -321,6 +340,23 @@ class FaStrings : PulpStrings {
     override val annotationDeleted = "حاشیه پاک شد"
     override val selectionHint = "برای جابه‌جایی بکشید"
     override fun zoomPercent(percent: Int): String = "${num(percent)}٪"
+    override val contentsAction = "فهرست"
+    override val outlineTitle = "فهرست مطالب"
+    override val thumbnailsTitle = "صفحه‌ها"
+    override val bookmarksTitle = "نشانک‌ها"
+    override val moreActions = "بیشتر"
+    override val pageJumpTitle = "پرش به صفحه"
+    override val pageJumpHint = "شمارهٔ صفحه"
+    override val goAction = "برو"
+    override val shareAction = "اشتراک‌گذاری"
+    override val keepAwakeAction = "روشن ماندن صفحه"
+    override val dimAction = "کم‌نور کردن صفحه"
+    override val orientationLockAction = "قفل چرخش"
+    override val rotateAction = "چرخش صفحه"
+    override val noOutline = "این کتاب فهرست مطالب ندارد"
+    override val noBookmarks = "هنوز نشانکی نگذاشته‌اید"
+    override val loadingOutline = "در حال خواندن فهرست…"
+    override val outlineUntitled = "بی‌عنوان"
 }
 
 class EnStrings : PulpStrings {
@@ -490,6 +526,23 @@ class EnStrings : PulpStrings {
     override val annotationDeleted = "Annotation removed"
     override val selectionHint = "Drag to move"
     override fun zoomPercent(percent: Int): String = "$percent%"
+    override val contentsAction = "Contents"
+    override val outlineTitle = "Table of contents"
+    override val thumbnailsTitle = "Pages"
+    override val bookmarksTitle = "Bookmarks"
+    override val moreActions = "More"
+    override val pageJumpTitle = "Go to page"
+    override val pageJumpHint = "Page number"
+    override val goAction = "Go"
+    override val shareAction = "Share"
+    override val keepAwakeAction = "Keep screen on"
+    override val dimAction = "Dim screen"
+    override val orientationLockAction = "Lock rotation"
+    override val rotateAction = "Rotate page"
+    override val noOutline = "This book has no table of contents"
+    override val noBookmarks = "No bookmarks yet"
+    override val loadingOutline = "Reading contents…"
+    override val outlineUntitled = "Untitled"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

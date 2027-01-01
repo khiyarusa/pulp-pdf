@@ -2,6 +2,11 @@
 
 package dev.pumpkinlabs.pulp.feature.reader
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -22,6 +27,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -36,6 +42,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -46,6 +53,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -55,14 +65,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -77,27 +91,35 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.common.EvidenceFlags
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
+import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
 import dev.pumpkinlabs.pulp.core.data.PageFilterName
 import dev.pumpkinlabs.pulp.core.data.ReaderThemeName
 import dev.pumpkinlabs.pulp.core.ui.components.PageFilters
@@ -114,6 +136,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.math.roundToInt
 
 private val PEN_COLORS = listOf(
@@ -137,15 +160,35 @@ fun ReaderScreen(
     val palette = remember(state.readingTheme) { readingPalette(state.readingTheme) }
     val background by animateColorAsState(palette.background, animationSpec = tween(320), label = "readerBackground")
 
+    val context = LocalContext.current
+    val view = LocalView.current
+    val activity = remember(context) { context.findActivity() }
+
     var paletteOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
     var toast by remember { mutableStateOf<String?>(null) }
     var pendingNote by remember { mutableStateOf<PendingNote?>(null) }
     val bookmarkPulse = remember { Animatable(1f) }
 
+    DisposableEffect(state.keepAwake) {
+        view.keepScreenOn = state.keepAwake
+        onDispose { view.keepScreenOn = false }
+    }
+    DisposableEffect(state.orientationLocked) {
+        activity?.requestedOrientation =
+            if (state.orientationLocked) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        onDispose {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+    }
+
     BackHandler {
         when {
             pendingNote != null -> pendingNote = null
+            menuOpen -> menuOpen = false
+            state.pageJumpOpen -> viewModel.closePageJump()
+            state.panel != ReaderPanel.NONE -> viewModel.closePanel()
             paletteOpen -> paletteOpen = false
             state.selectedId != null -> viewModel.select(null)
             state.annotationActive -> viewModel.setTool(AnnotationTool.SELECT)
@@ -153,8 +196,8 @@ fun ReaderScreen(
         }
     }
 
-    LaunchedEffect(chromeVisible, state.annotationActive, paletteOpen, state.currentPage) {
-        if (chromeVisible && !state.annotationActive && !paletteOpen && !EvidenceFlags.pinReaderChrome) {
+    LaunchedEffect(chromeVisible, state.annotationActive, paletteOpen, state.panel, state.currentPage) {
+        if (chromeVisible && !state.annotationActive && !paletteOpen && state.panel == ReaderPanel.NONE && !EvidenceFlags.pinReaderChrome) {
             delay(4200)
             chromeVisible = false
         }
@@ -203,7 +246,7 @@ fun ReaderScreen(
                 val listState = rememberLazyListState(initialFirstVisibleItemIndex = initial)
                 val currentPage = if (state.pagedMode) pagerState.currentPage else listState.firstVisibleItemIndex
                 val viewport = remember { mutableStateOf(Size.Zero) }
-                var zoom by remember { mutableStateOf(ZoomState()) }
+                var zoom by remember { mutableStateOf(viewModel.savedZoom()) }
                 var sliderValue by remember { mutableFloatStateOf(currentPage.toFloat()) }
 
                 LaunchedEffect(state.pagedMode) {
@@ -219,10 +262,20 @@ fun ReaderScreen(
                 LaunchedEffect(currentPage) {
                     sliderValue = currentPage.toFloat()
                 }
+                // Panel jumps, page input and bookmarks move the view model's page; follow it here.
+                LaunchedEffect(state.currentPage, state.pagedMode) {
+                    val target = state.currentPage.coerceIn(0, pageCount - 1)
+                    if (state.pagedMode) {
+                        if (pagerState.currentPage != target) pagerState.scrollToPage(target)
+                    } else if (listState.firstVisibleItemIndex != target) {
+                        listState.scrollToItem(target)
+                    }
+                }
 
                 fun animateZoomTo(target: ZoomState) {
                     if (reduce) {
                         zoom = target
+                        viewModel.rememberZoom(target)
                         return
                     }
                     scope.launch {
@@ -234,6 +287,7 @@ fun ReaderScreen(
                                 offset = start.offset + (target.offset - start.offset) * value,
                             )
                         }
+                        viewModel.rememberZoom(zoom)
                     }
                 }
 
@@ -293,7 +347,10 @@ fun ReaderScreen(
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val pressed = event.changes.count { it.pressed }
-                                    if (pressed == 0) break
+                                    if (pressed == 0) {
+                                        viewModel.rememberZoom(zoom)
+                                        break
+                                    }
                                     if (state.tool == AnnotationTool.SELECT && (pressed >= 2 || zoom.zoom > 1.01f)) {
                                         val zoomChange = event.calculateZoom()
                                         val pan = event.calculatePan()
@@ -389,6 +446,11 @@ fun ReaderScreen(
                         }
                     }
 
+                    // In-reader dimming overlay (independent of system brightness), under the chrome.
+                    if (state.dimLevel > 0f) {
+                        Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = state.dimLevel)))
+                    }
+
                     // Zoom controls (right edge in LTR, left edge in RTL via CenterEnd)
                     AnimatedVisibility(
                         visible = (chromeVisible || state.annotationActive || paletteOpen) && state.tool == AnnotationTool.SELECT,
@@ -418,6 +480,8 @@ fun ReaderScreen(
                             strings = strings,
                             palette = palette,
                             paletteOpen = paletteOpen,
+                            menuOpen = menuOpen,
+                            onMenu = { menuOpen = it },
                             bookmarkPulse = bookmarkPulse.value,
                             onBack = onBack,
                             onBookmark = {
@@ -438,6 +502,21 @@ fun ReaderScreen(
                                 paletteOpen = !paletteOpen
                             },
                             onMode = { viewModel.setPagedMode(!state.pagedMode) },
+                            onOutline = { viewModel.openPanel(ReaderPanel.OUTLINE) },
+                            onThumbs = { viewModel.openPanel(ReaderPanel.THUMBS) },
+                            onBookmarks = { viewModel.openPanel(ReaderPanel.BOOKMARKS) },
+                            onJump = { viewModel.openPageJump() },
+                            onShare = {
+                                scope.launch {
+                                    val file = viewModel.shareCopy()
+                                    if (file != null) shareDocument(context, file, strings.shareAction)
+                                    else toast = strings.errorOpenFailed
+                                }
+                            },
+                            onKeepAwake = { viewModel.toggleKeepAwake() },
+                            onDim = { viewModel.toggleDim() },
+                            onOrientation = { viewModel.toggleOrientationLock() },
+                            onRotate = { viewModel.rotatePage() },
                         )
                     }
 
@@ -508,6 +587,8 @@ fun ReaderScreen(
                                             toast = strings.annotationDeleted
                                         },
                                         onDeselect = { viewModel.select(null) },
+                                        onColor = { viewModel.restyleAnnotation(selected.id, colorArgb = it) },
+                                        onWidth = { viewModel.restyleAnnotation(selected.id, widthPt = it) },
                                     )
                                 }
                                 ReaderBottomBar(
@@ -520,6 +601,8 @@ fun ReaderScreen(
                                     onSliderDone = { goToPage(sliderValue.roundToInt()) },
                                     onPrev = { goToPage(currentPage - 1) },
                                     onNext = { goToPage(currentPage + 1) },
+                                    onContents = { viewModel.openPanel(ReaderPanel.OUTLINE) },
+                                    onJump = { viewModel.openPageJump() },
                                 )
                             }
                         }
@@ -547,6 +630,26 @@ fun ReaderScreen(
                                 style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
                             )
                         }
+                    }
+
+                    if (state.panel != ReaderPanel.NONE) {
+                        ReaderPanelOverlay(
+                            state = state,
+                            strings = strings,
+                            palette = palette,
+                            viewModel = viewModel,
+                            onDismiss = { viewModel.closePanel() },
+                        )
+                    }
+                    if (state.pageJumpOpen) {
+                        PageJumpDialog(
+                            pageCount = pageCount,
+                            currentPage = state.currentPage,
+                            strings = strings,
+                            palette = palette,
+                            onGo = { viewModel.jumpToPage(it) },
+                            onDismiss = { viewModel.closePageJump() },
+                        )
                     }
                 }
 
@@ -637,14 +740,26 @@ private fun ReaderTopBar(
     strings: PulpStrings,
     palette: ReadingPalette,
     paletteOpen: Boolean,
+    menuOpen: Boolean,
+    onMenu: (Boolean) -> Unit,
     bookmarkPulse: Float,
     onBack: () -> Unit,
     onBookmark: () -> Unit,
     onPen: () -> Unit,
     onPalette: () -> Unit,
     onMode: () -> Unit,
+    onOutline: () -> Unit,
+    onThumbs: () -> Unit,
+    onBookmarks: () -> Unit,
+    onJump: () -> Unit,
+    onShare: () -> Unit,
+    onKeepAwake: () -> Unit,
+    onDim: () -> Unit,
+    onOrientation: () -> Unit,
+    onRotate: () -> Unit,
 ) {
     val bookmarked = state.bookmarks.contains(state.currentPage)
+    val accent = LocalPulpColors.current.pumpkin
     ReaderBar(
         palette = palette,
         modifier = Modifier
@@ -653,12 +768,12 @@ private fun ReaderTopBar(
             .fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReaderIconButton(PulpIcon.BACK, strings.backAction, "reader_back", palette, onBack)
-            Spacer(Modifier.width(4.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            ReaderIconButton(PulpIcon.BACK, strings.backAction, "reader_back", palette, onBack, size = 36.dp)
+            Spacer(Modifier.width(2.dp))
+            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(
                     text = state.document?.title ?: "",
                     style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
@@ -681,6 +796,7 @@ private fun ReaderTopBar(
                     onClick = onBookmark,
                     active = bookmarked,
                     filled = bookmarked,
+                    size = 36.dp,
                 )
             }
             ReaderIconButton(
@@ -690,6 +806,7 @@ private fun ReaderTopBar(
                 palette = palette,
                 onClick = onPen,
                 active = state.annotationActive,
+                size = 36.dp,
             )
             ReaderIconButton(
                 icon = PulpIcon.PALETTE,
@@ -698,6 +815,7 @@ private fun ReaderTopBar(
                 palette = palette,
                 onClick = onPalette,
                 active = paletteOpen,
+                size = 36.dp,
             )
             ReaderIconButton(
                 icon = if (state.pagedMode) PulpIcon.SCROLL else PulpIcon.PAGED,
@@ -705,7 +823,81 @@ private fun ReaderTopBar(
                 testTag = "mode_button",
                 palette = palette,
                 onClick = onMode,
+                size = 36.dp,
             )
+            Box {
+                ReaderIconButton(
+                    icon = PulpIcon.MORE,
+                    contentDescription = strings.moreActions,
+                    testTag = "more_button",
+                    palette = palette,
+                    onClick = { onMenu(!menuOpen) },
+                    active = menuOpen,
+                    size = 36.dp,
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { onMenu(false) }) {
+                    DropdownMenuItem(
+                        text = { Text(strings.outlineTitle) },
+                        onClick = { onMenu(false); onOutline() },
+                        modifier = Modifier.testTag("menu_outline"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.thumbnailsTitle) },
+                        onClick = { onMenu(false); onThumbs() },
+                        modifier = Modifier.testTag("menu_thumbs"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.bookmarksTitle) },
+                        onClick = { onMenu(false); onBookmarks() },
+                        modifier = Modifier.testTag("menu_bookmarks"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.pageJumpTitle) },
+                        onClick = { onMenu(false); onJump() },
+                        modifier = Modifier.testTag("menu_jump"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.shareAction) },
+                        onClick = { onMenu(false); onShare() },
+                        modifier = Modifier.testTag("menu_share"),
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.keepAwakeAction) },
+                        onClick = { onMenu(false); onKeepAwake() },
+                        modifier = Modifier.testTag("menu_keep_awake"),
+                        trailingIcon = if (state.keepAwake) {
+                            { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
+                        } else {
+                            null
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.dimAction) },
+                        onClick = { onMenu(false); onDim() },
+                        modifier = Modifier.testTag("menu_dim"),
+                        trailingIcon = if (state.dimLevel > 0f) {
+                            { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
+                        } else {
+                            null
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.orientationLockAction) },
+                        onClick = { onMenu(false); onOrientation() },
+                        modifier = Modifier.testTag("menu_orientation"),
+                        trailingIcon = if (state.orientationLocked) {
+                            { PulpIconView(PulpIcon.CHECK, null, tint = accent, size = 16.dp, strokeWidth = 2.4f) }
+                        } else {
+                            null
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.rotateAction) },
+                        onClick = { onMenu(false); onRotate() },
+                        modifier = Modifier.testTag("menu_rotate"),
+                    )
+                }
+            }
         }
     }
 }
@@ -721,12 +913,22 @@ private fun ReaderBottomBar(
     onSliderDone: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
+    onContents: () -> Unit,
+    onJump: () -> Unit,
 ) {
     ReaderBar(palette = palette, modifier = Modifier.fillMaxWidth().testTag("reader_bottom_bar")) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            ReaderIconButton(
+                icon = PulpIcon.LIST,
+                contentDescription = strings.contentsAction,
+                testTag = "contents_button",
+                palette = palette,
+                onClick = onContents,
+                size = 36.dp,
+            )
             ReaderIconButton(
                 icon = PulpIcon.CHEVRON_START,
                 contentDescription = strings.prevPage,
@@ -734,6 +936,7 @@ private fun ReaderBottomBar(
                 palette = palette,
                 onClick = onPrev,
                 enabled = currentPage > 0,
+                size = 36.dp,
             )
             Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Slider(
@@ -748,11 +951,18 @@ private fun ReaderBottomBar(
                     ),
                     modifier = Modifier.testTag("page_slider"),
                 )
-                Text(
-                    text = "${strings.pageIndicatorPrefix} ${strings.num(currentPage + 1)} ${strings.ofWord} ${strings.num(pageCount)}",
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    color = palette.inkMuted,
-                )
+                SpringPressBox(
+                    onClick = onJump,
+                    contentDescription = strings.pageJumpTitle,
+                    testTag = "page_jump",
+                ) {
+                    Text(
+                        text = "${strings.pageIndicatorPrefix} ${strings.num(currentPage + 1)} ${strings.ofWord} ${strings.num(pageCount)}",
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
             }
             ReaderIconButton(
                 icon = PulpIcon.CHEVRON_END,
@@ -761,6 +971,7 @@ private fun ReaderBottomBar(
                 palette = palette,
                 onClick = onNext,
                 enabled = currentPage < pageCount - 1,
+                size = 36.dp,
             )
         }
     }
@@ -982,26 +1193,68 @@ private fun SelectionBar(
     onEditNote: (() -> Unit)?,
     onDelete: () -> Unit,
     onDeselect: () -> Unit,
+    onColor: (Long) -> Unit,
+    onWidth: (Float) -> Unit,
 ) {
     ReaderBar(palette = palette, modifier = Modifier.fillMaxWidth().testTag("selection_bar")) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = strings.selectionHint,
-                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
-                color = palette.inkMuted,
-                modifier = Modifier.weight(1f),
-            )
+            Row(
+                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                PEN_COLORS.forEachIndexed { index, argb ->
+                    val active = selected.style.colorArgb == argb
+                    SpringPressBox(
+                        onClick = { onColor(argb) },
+                        contentDescription = "${strings.inkColorsLabel} ${strings.num(index + 1)}",
+                        testTag = "selection_color_$index",
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color(argb.toInt()))
+                                .border(
+                                    width = if (active) 2.5.dp else 1.dp,
+                                    color = if (active) palette.accent else palette.chromeInk.copy(alpha = 0.25f),
+                                    shape = CircleShape,
+                                ),
+                        )
+                    }
+                }
+                PEN_WIDTHS.forEachIndexed { index, width ->
+                    val active = kotlin.math.abs(selected.style.widthPt - width) < 0.6f
+                    SpringPressBox(
+                        onClick = { onWidth(width) },
+                        contentDescription = "${strings.strokeWidthLabel} ${strings.num(index + 1)}",
+                        testTag = "selection_width_$index",
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(if (active) palette.accent.copy(alpha = 0.2f) else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Canvas(modifier = Modifier.size(16.dp)) {
+                                drawCircle(palette.chromeInk, radius = (2.4f + index * 2.4f) * density / 2f)
+                            }
+                        }
+                    }
+                }
+            }
             if (onEditNote != null) {
                 SpringPressBox(onClick = onEditNote, contentDescription = strings.toolText, testTag = "selection_edit") {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(palette.chromeInk.copy(alpha = 0.08f))
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                     ) {
                         Text(strings.toolText, color = palette.chromeInk, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
                     }
@@ -1012,15 +1265,15 @@ private fun SelectionBar(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color(0xFFC2456A))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     PulpIconView(icon = PulpIcon.TRASH, contentDescription = null, tint = Color.White, size = 15.dp)
                     Text(strings.deleteAction, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
-            ReaderIconButton(PulpIcon.CLOSE, strings.closeAction, "selection_close", palette, onDeselect)
+            ReaderIconButton(PulpIcon.CLOSE, strings.closeAction, "selection_close", palette, onDeselect, size = 36.dp)
         }
     }
 }
@@ -1400,4 +1653,348 @@ private fun PasswordState(
             }
         }
     }
+}
+
+@Composable
+private fun ReaderPanelOverlay(
+    state: ReaderUiState,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    viewModel: ReaderViewModel,
+    onDismiss: () -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.34f))
+                .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(palette.chrome)
+                .border(1.dp, palette.chromeInk.copy(alpha = 0.12f), RoundedCornerShape(26.dp))
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("reader_panel"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    ReaderChip(strings.outlineTitle, state.panel == ReaderPanel.OUTLINE, { viewModel.openPanel(ReaderPanel.OUTLINE) }, "panel_outline", palette)
+                    ReaderChip(strings.thumbnailsTitle, state.panel == ReaderPanel.THUMBS, { viewModel.openPanel(ReaderPanel.THUMBS) }, "panel_thumbs", palette)
+                    ReaderChip(strings.bookmarksTitle, state.panel == ReaderPanel.BOOKMARKS, { viewModel.openPanel(ReaderPanel.BOOKMARKS) }, "panel_bookmarks", palette)
+                }
+                ReaderIconButton(PulpIcon.CLOSE, strings.closeAction, "panel_close", palette, onDismiss, size = 36.dp)
+            }
+            when (state.panel) {
+                ReaderPanel.OUTLINE -> {
+                    when {
+                        state.outlineLoading -> PanelMessage(strings.loadingOutline, palette)
+                        state.outline.isEmpty() -> PanelMessage(strings.noOutline, palette)
+                        else -> {
+                            val rows = remember(state.outline) { flattenOutline(state.outline) }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth().height(360.dp).testTag("outline_list"),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                items(rows.size) { index ->
+                                    val (node, depth) = rows[index]
+                                    val title = node.title.ifBlank { strings.outlineUntitled }
+                                    SpringPressBox(
+                                        onClick = { viewModel.jumpToPage(node.pageIndex) },
+                                        contentDescription = "$title — ${strings.pageLabel} ${strings.num(node.pageIndex + 1)}",
+                                        testTag = "outline_item_$index",
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = (4 + depth * 16).dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = title,
+                                                style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                                color = palette.chromeInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = strings.num(node.pageIndex + 1),
+                                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                                color = palette.inkMuted,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ReaderPanel.THUMBS -> {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(3),
+                        modifier = Modifier.fillMaxWidth().height(380.dp).testTag("thumbnail_grid"),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(state.pageCount) { page ->
+                            ThumbnailItem(
+                                page = page,
+                                selected = page == state.currentPage,
+                                strings = strings,
+                                palette = palette,
+                                viewModel = viewModel,
+                                onClick = { viewModel.jumpToPage(page) },
+                            )
+                        }
+                    }
+                }
+                ReaderPanel.BOOKMARKS -> {
+                    val pages = state.bookmarks.sorted()
+                    if (pages.isEmpty()) {
+                        PanelMessage(strings.noBookmarks, palette)
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().height(280.dp).testTag("bookmark_list"),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            items(pages.size) { index ->
+                                val page = pages[index]
+                                SpringPressBox(
+                                    onClick = { viewModel.jumpToPage(page) },
+                                    contentDescription = "${strings.bookmarksTitle} — ${strings.pageLabel} ${strings.num(page + 1)}",
+                                    testTag = "bookmark_item_$index",
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        PulpIconView(PulpIcon.BOOKMARK, null, tint = palette.accent, size = 18.dp, filled = true)
+                                        Text(
+                                            text = "${strings.pageLabel} ${strings.num(page + 1)}",
+                                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                            color = palette.chromeInk,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                ReaderPanel.NONE -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun PanelMessage(text: String, palette: ReadingPalette) {
+    Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text = text,
+            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+            color = palette.inkMuted,
+        )
+    }
+}
+
+private fun flattenOutline(nodes: List<OutlineNode>, depth: Int = 0, out: MutableList<Pair<OutlineNode, Int>> = ArrayList()): List<Pair<OutlineNode, Int>> {
+    for (node in nodes) {
+        if (out.size >= 600) break
+        out.add(node to depth)
+        if (node.children.isNotEmpty() && depth < 8) flattenOutline(node.children, depth + 1, out)
+    }
+    return out
+}
+
+@Composable
+private fun ThumbnailItem(
+    page: Int,
+    selected: Boolean,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    viewModel: ReaderViewModel,
+    onClick: () -> Unit,
+) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = viewModel.cachedPage(page, THUMB_WIDTH_PX)?.asImageBitmap(), key1 = page) {
+        value = viewModel.renderThumbnail(page, THUMB_WIDTH_PX)?.asImageBitmap()
+    }
+    val aspect = remember(page) { (viewModel.cachedPageSize(page) ?: viewModel.state.value.pageSize).let { it.width / it.height } }.coerceAtLeast(0.4f)
+    SpringPressBox(
+        onClick = onClick,
+        contentDescription = "${strings.pageLabel} ${strings.num(page + 1)}",
+        testTag = "thumb_$page",
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(aspect)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.sheet)
+                    .border(
+                        width = if (selected) 2.5.dp else 1.dp,
+                        color = if (selected) palette.accent else palette.chromeInk.copy(alpha = 0.14f),
+                        shape = RoundedCornerShape(8.dp),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                val image = bitmap
+                if (image != null) {
+                    Image(
+                        bitmap = image,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+            }
+            Text(
+                text = strings.num(page + 1),
+                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                color = if (selected) palette.accent else palette.inkMuted,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageJumpDialog(
+    pageCount: Int,
+    currentPage: Int,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    onGo: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val parsed = text.trim().let { raw ->
+        val latin = raw.map { ch -> if (ch in '۰'..'۹') '0' + (ch - '۰') else ch }.joinToString("")
+        latin.toIntOrNull()
+    }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.42f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 28.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.chrome)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(18.dp)
+                .testTag("page_jump_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "${strings.pageJumpTitle} (${strings.num(currentPage + 1)} / ${strings.num(pageCount)})",
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                color = palette.chromeInk,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.chromeInk.copy(alpha = 0.06f))
+                    .border(1.dp, palette.chromeInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+            ) {
+                if (text.isEmpty()) {
+                    Text(
+                        text = strings.pageJumpHint,
+                        color = palette.inkMuted.copy(alpha = 0.8f),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 6) text = it.filter { ch -> ch.isDigit() || ch in '۰'..'۹' } },
+                    singleLine = true,
+                    textStyle = TextStyle(color = palette.chromeInk, fontSize = 16.sp),
+                    cursorBrush = SolidColor(palette.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { parsed?.let(onGo) }),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp).focusRequester(focusRequester).testTag("page_jump_field"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                SpringPressBox(
+                    onClick = onDismiss,
+                    contentDescription = strings.cancelAction,
+                    testTag = "page_jump_cancel",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(palette.chromeInk.copy(alpha = 0.08f)).padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.cancelAction, color = palette.chromeInk, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                    }
+                }
+                SpringPressBox(
+                    onClick = { parsed?.let(onGo) },
+                    contentDescription = strings.goAction,
+                    testTag = "page_jump_go",
+                    enabled = parsed != null && parsed in 1..pageCount,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (parsed != null && parsed in 1..pageCount) palette.accent else palette.accent.copy(alpha = 0.4f))
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.goAction, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private const val THUMB_WIDTH_PX = 192
+
+private fun shareDocument(context: Context, file: File, title: String) {
+    runCatching {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(intent, title))
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }

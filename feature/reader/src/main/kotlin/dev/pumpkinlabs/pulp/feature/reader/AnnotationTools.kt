@@ -119,14 +119,51 @@ internal fun DrawScope.drawInkStroke(
     val ys = FloatArray(count) { points[it].y * sy }
     val pressures = FloatArray(count) { points[it].pressure.coerceIn(0.05f, 1f) }
     val taperSpan = min(6f, (count - 1) / 2f).coerceAtLeast(1f)
+    // Faster strokes thin out slightly, like a real nib; timestamps come from the pointer events.
+    val speeds = FloatArray(count) { 1f }
+    if (pressureEnabled && count > 1) {
+        for (i in 0 until count) {
+            val a = points[(i - 1).coerceAtLeast(0)]
+            val b = points[(i + 1).coerceAtMost(count - 1)]
+            val dx = (b.x - a.x) * sx
+            val dy = (b.y - a.y) * sy
+            val dt = (b.timestampMs - a.timestampMs).coerceAtLeast(1L).toFloat()
+            val speed = kotlin.math.hypot(dx, dy) / dt
+            speeds[i] = 1f - 0.28f * ((speed - 0.35f) / 2.2f).coerceIn(0f, 1f)
+        }
+    }
 
     fun widthAt(index: Int): Float {
-        var w = widthPx * if (pressureEnabled) 0.55f + 0.45f * pressures[index] else 1f
+        var w = widthPx * if (pressureEnabled) (0.55f + 0.45f * pressures[index]) * speeds[index] else 1f
         if (taper) {
             val edge = min(index, count - 1 - index).toFloat()
             w *= (0.28f + 0.72f * (edge / taperSpan).coerceIn(0f, 1f))
         }
         return w.coerceAtLeast(0.8f)
+    }
+
+    if (!pressureEnabled && !taper && !textured) {
+        // Uniform strokes (highlighter, marker) are drawn as one smooth path: overlapping
+        // translucent segments would double up their alpha at every joint.
+        val path = Path().apply {
+            moveTo(xs[0], ys[0])
+            if (count == 2) {
+                lineTo(xs[1], ys[1])
+            } else {
+                for (i in 1 until count - 1) {
+                    val midX = (xs[i] + xs[i + 1]) * 0.5f
+                    val midY = (ys[i] + ys[i + 1]) * 0.5f
+                    quadraticTo(xs[i], ys[i], midX, midY)
+                }
+                quadraticTo(xs[count - 1], ys[count - 1], xs[count - 1], ys[count - 1])
+            }
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = widthPx.coerceAtLeast(0.8f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        return
     }
 
     fun drawPass(alpha: Float, offsetPx: Float, widthScale: Float) {

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -47,6 +48,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -119,8 +121,14 @@ fun ReaderPage(
     var dragOffset by remember(page) { mutableStateOf(Offset.Zero) }
     val tool = state.tool
 
+    val rotation = state.rotationSteps and 3
+    val rotated = rotation % 2 == 1
     BoxWithConstraints(modifier = if (continuous) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        val aspect = (pageSize.width / pageSize.height).coerceAtLeast(0.05f)
+        // The sheet takes the displayed (possibly rotated) aspect; the unrotated page content is laid
+        // out inside it and turned with a graphics layer, so gestures and annotation coordinates stay
+        // in the page's own coordinate space.
+        val pageAspect = (pageSize.width / pageSize.height).coerceAtLeast(0.05f)
+        val aspect = if (rotated) 1f / pageAspect else pageAspect
         val horizontalPadding: Dp = if (continuous) 12.dp else 10.dp
         val availableWidthPx = with(density) { (maxWidth - horizontalPadding * 2f).coerceAtLeast(1.dp).toPx() }
         val availableHeightPx = if (continuous) Float.MAX_VALUE else with(density) { (maxHeight - 20.dp).coerceAtLeast(1.dp).toPx() }
@@ -128,12 +136,16 @@ fun ReaderPage(
         val sheetHeightPx = sheetWidthPx / aspect
         val sheetWidthDp = with(density) { sheetWidthPx.toDp() }
         val sheetHeightDp = with(density) { sheetHeightPx.toDp() }
-        val scaleX = sheetWidthPx / pageSize.width
-        val scaleY = sheetHeightPx / pageSize.height
+        val contentWidthPx = if (rotated) sheetHeightPx else sheetWidthPx
+        val contentHeightPx = if (rotated) sheetWidthPx else sheetHeightPx
+        val contentWidthDp = with(density) { contentWidthPx.toDp() }
+        val contentHeightDp = with(density) { contentHeightPx.toDp() }
+        val scaleX = contentWidthPx / pageSize.width
+        val scaleY = contentHeightPx / pageSize.height
 
         fun toPagePoint(position: Offset, pressure: Float): StrokePointRecord = StrokePointRecord(
-            x = (position.x / sheetWidthPx * pageSize.width).coerceIn(0f, pageSize.width),
-            y = (position.y / sheetHeightPx * pageSize.height).coerceIn(0f, pageSize.height),
+            x = (position.x / contentWidthPx * pageSize.width).coerceIn(0f, pageSize.width),
+            y = (position.y / contentHeightPx * pageSize.height).coerceIn(0f, pageSize.height),
             pressure = pressure.coerceIn(0.05f, 1f),
             tilt = 0f,
             timestampMs = System.currentTimeMillis(),
@@ -168,8 +180,8 @@ fun ReaderPage(
             val gestureModifier = when (tool) {
                 AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER -> Modifier
                     .testTag("draw_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize, tool) {
-                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                    .pointerInput(page, contentWidthPx, contentHeightPx, pageSize, tool) {
+                        if (contentWidthPx <= 0f || contentHeightPx <= 0f) return@pointerInput
                         detectDragGestures(
                             onDragStart = { start ->
                                 livePoints.clear()
@@ -188,8 +200,8 @@ fun ReaderPage(
                     }
                 AnnotationTool.ERASER -> Modifier
                     .testTag("erase_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
-                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                    .pointerInput(page, contentWidthPx, contentHeightPx, pageSize) {
+                        if (contentWidthPx <= 0f || contentHeightPx <= 0f) return@pointerInput
                         val path = ArrayList<StrokePointRecord>()
                         detectDragGestures(
                             onDragStart = { start ->
@@ -223,8 +235,8 @@ fun ReaderPage(
                     }
                 AnnotationTool.SHAPES -> Modifier
                     .testTag("shape_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
-                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                    .pointerInput(page, contentWidthPx, contentHeightPx, pageSize) {
+                        if (contentWidthPx <= 0f || contentHeightPx <= 0f) return@pointerInput
                         var start = Offset.Zero
                         detectDragGestures(
                             onDragStart = { pos ->
@@ -251,8 +263,8 @@ fun ReaderPage(
                     }
                 AnnotationTool.TEXT -> Modifier
                     .testTag("note_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
-                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                    .pointerInput(page, contentWidthPx, contentHeightPx, pageSize) {
+                        if (contentWidthPx <= 0f || contentHeightPx <= 0f) return@pointerInput
                         detectTapGestures { pos ->
                             val point = toPagePoint(pos, 1f)
                             onRequestNote(page, point.x, point.y, null, "")
@@ -260,8 +272,8 @@ fun ReaderPage(
                     }
                 AnnotationTool.SELECT -> Modifier
                     .testTag("select_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize, pageAnnotations, state.selectedId) {
-                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                    .pointerInput(page, contentWidthPx, contentHeightPx, pageSize, pageAnnotations, state.selectedId) {
+                        if (contentWidthPx <= 0f || contentHeightPx <= 0f) return@pointerInput
                         val touchSlop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -297,8 +309,13 @@ fun ReaderPage(
                         }
                     }
             }
-            sheetModifier = sheetModifier.then(gestureModifier)
-            Box(modifier = sheetModifier) {
+            Box(modifier = sheetModifier, contentAlignment = Alignment.Center) {
+              Box(
+                  modifier = Modifier
+                      .requiredSize(contentWidthDp, contentHeightDp)
+                      .graphicsLayer { rotationZ = rotation * 90f }
+                      .then(gestureModifier),
+              ) {
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap!!,
@@ -384,12 +401,13 @@ fun ReaderPage(
                         )
                     }
                 }
-                if (state.bookmarks.contains(page)) {
-                    BookmarkRibbon(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 12.dp),
-                        color = palette.accent,
-                    )
-                }
+              }
+              if (state.bookmarks.contains(page)) {
+                  BookmarkRibbon(
+                      modifier = Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 12.dp),
+                      color = palette.accent,
+                  )
+              }
             }
         }
     }
@@ -502,17 +520,19 @@ private fun DrawScope.drawTextNote(
     drawRoundRect(accent.copy(alpha = 0.85f), Offset(left, top), Size(width, height), corner, style = Stroke(width = 2f))
     drawRoundRect(accent, Offset(left, top), Size(5f * sx / 1.7f, height), CornerRadius(2f))
     val measurer = textMeasurer ?: return
-    val fontSize = (annotation.style.fontSizePt * sx).coerceIn(9f, 48f)
+    // fontSizePt is in page points; sx converts to pixels, then pixels back to sp for the measurer.
+    val fontSizePx = (annotation.style.fontSizePt * sx).coerceIn(9f, 48f)
+    val fontSize = (fontSizePx / density).sp
     val layout = measurer.measure(
         text = annotation.text,
         style = TextStyle(
             color = palette?.ink ?: Color(0xFF241A10),
-            fontSize = fontSize.sp,
+            fontSize = fontSize,
             fontWeight = FontWeight.Medium,
-            lineHeight = (fontSize * 1.45f).sp,
+            lineHeight = fontSize * 1.45f,
         ),
         overflow = TextOverflow.Ellipsis,
-        maxLines = max(1, (height / (fontSize * 1.45f)).toInt()),
+        maxLines = max(1, (height / (fontSizePx * 1.45f)).toInt()),
         constraints = androidx.compose.ui.unit.Constraints(
             maxWidth = (width - 14f).coerceAtLeast(8f).roundToInt(),
             maxHeight = (height - 8f).coerceAtLeast(8f).roundToInt(),

@@ -192,6 +192,25 @@ def tap_xy(x: int, y: int) -> None:
     shell(f"input tap {x} {y}")
 
 
+def tap_text(text: str, timeout: float = 10.0, settle: float = 0.0) -> None:
+    """Taps the first node whose text or content description matches (popups have no resource ids)."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = dump_ui()
+        for node in root.iter("node"):
+            label = (node.attrib.get("text") or "").strip()
+            desc = (node.attrib.get("content-desc") or "").strip()
+            if label == text or desc == text or (text in label) or (text in desc):
+                x, y = bounds_center(node)
+                shell(f"input tap {x} {y}")
+                print(f"tap text: {text} at ({x},{y})")
+                if settle > 0:
+                    time.sleep(settle)
+                return
+        time.sleep(0.5)
+    raise EvidenceError(f"text '{text}' not found within {timeout}s")
+
+
 def swipe(x1: int, y1: int, x2: int, y2: int, duration_ms: int = 300, settle: float = 0.0) -> None:
     shell(f"input swipe {x1} {y1} {x2} {y2} {duration_ms}")
     if settle > 0:
@@ -488,11 +507,48 @@ def stage3_tools_phase() -> None:
     if selected:
         frame("selection")
         screenshot("reader_selection_fa.png")
+        tap_tag("selection_color_4", settle=0.6)
         swipe(int(w * 0.48), int(h * 0.38), int(w * 0.48), int(h * 0.30), 450, settle=0.8)
+        screenshot("reader_selection_moved_fa.png")
         tap_tag("selection_close", settle=0.6)
     else:
         screenshot("reader_selection_fa.png")
         print("WARNING: selection tap missed every candidate point")
+    # contents / thumbnails / bookmarks panels and page jump
+    tap_tag("contents_button", settle=1.4)
+    wait_for_tag("reader_panel", timeout=8)
+    screenshot("reader_outline_fa.png")
+    tap_tag("panel_thumbs", settle=1.8)
+    screenshot("reader_thumbnails_fa.png")
+    tap_tag("panel_bookmarks", settle=1.0)
+    screenshot("reader_bookmarks_fa.png")
+    tap_tag("panel_close", settle=0.8)
+    tap_tag("page_jump", settle=0.9)
+    wait_for_tag("page_jump_dialog", timeout=8)
+    type_text("4")
+    time.sleep(0.6)
+    screenshot("reader_page_jump_fa.png")
+    tap_tag("page_jump_go", settle=1.5)
+    frame("page_jump")
+    # overflow menu: keep awake, dim overlay, rotation lock
+    tap_top("more_button", settle=0.9)
+    screenshot("reader_menu_fa.png")
+    tap_text("روشن ماندن صفحه", settle=0.8)
+    tap_top("more_button", settle=0.8)
+    tap_text("کم‌نور کردن صفحه", settle=0.9)
+    screenshot("reader_dim_fa.png")
+    tap_top("more_button", settle=0.8)
+    tap_text("کم‌نور کردن صفحه", settle=0.7)
+    tap_top("more_button", settle=0.8)
+    tap_text("قفل چرخش", settle=0.8)
+    tap_top("more_button", settle=0.8)
+    tap_text("قفل چرخش", settle=0.7)
+    tap_top("more_button", settle=0.8)
+    tap_text("چرخش صفحه", settle=1.2)
+    screenshot("reader_rotated_fa.png")
+    for _ in range(3):
+        tap_top("more_button", settle=0.7)
+        tap_text("چرخش صفحه", settle=0.8)
     stop_recording(proc, "stage3_tools.gif")
     dump_logcat("logcat_tools.txt")
     tap_top("reader_back", settle=1.5)
@@ -789,6 +845,9 @@ def verify_outputs() -> None:
         "reader_zoom_fa.png", "reader_fit_width_fa.png", "reader_continuous_fa.png",
         "reader_pen_styles_fa.png", "reader_highlighter_fa.png", "reader_shapes_fa.png",
         "reader_note_fa.png", "reader_eraser_fa.png", "reader_selection_fa.png",
+        "reader_outline_fa.png", "reader_thumbnails_fa.png", "reader_bookmarks_fa.png",
+        "reader_page_jump_fa.png", "reader_menu_fa.png", "reader_dim_fa.png",
+        "reader_rotated_fa.png", "reader_selection_moved_fa.png",
         "slice1_tour.gif", "stage3_tools.gif",
     ]
     documents = ["metrics.json", "a11y.json"]

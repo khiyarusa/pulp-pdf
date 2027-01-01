@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
+import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.data.AnnotationStore
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
@@ -41,6 +43,9 @@ import kotlin.math.min
 import kotlin.random.Random
 
 enum class ReaderError { NOT_FOUND, CORRUPT, TOO_LARGE, OPEN_FAILED, STORAGE }
+
+/** Overlay panels available inside the reader (contents, thumbnails, bookmarks). */
+enum class ReaderPanel { NONE, OUTLINE, THUMBS, BOOKMARKS }
 
 data class ReaderUiState(
     val loading: Boolean = true,
@@ -67,6 +72,15 @@ data class ReaderUiState(
     val passwordWrong: Boolean = false,
     val language: AppLanguage = AppLanguage.FA,
     val saving: Boolean = false,
+    val panel: ReaderPanel = ReaderPanel.NONE,
+    val outline: List<OutlineNode> = emptyList(),
+    val outlineLoading: Boolean = false,
+    val outlineLoaded: Boolean = false,
+    val pageJumpOpen: Boolean = false,
+    val keepAwake: Boolean = false,
+    val dimLevel: Float = 0f,
+    val orientationLocked: Boolean = false,
+    val rotationSteps: Int = 0,
 ) {
     /** Any tool other than SELECT captures gestures on the page (pages do not swipe). */
     val annotationActive: Boolean get() = tool != AnnotationTool.SELECT
@@ -97,6 +111,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     private var progressJob: Job? = null
     private val undoStack = ArrayDeque<AnnotationEdit>()
     private val redoStack = ArrayDeque<AnnotationEdit>()
+    private var session: PdfSession? = null
 
     init {
         viewModelScope.launch {
@@ -166,25 +181,26 @@ class ReaderViewModel(application: Application, private val documentId: String) 
 
     private suspend fun attachSession(
         document: DocumentSummary,
-        session: PdfSession,
+        pdfSession: PdfSession,
         annotations: Deferred<AnnotationStore.LoadResult?>,
         docQueryMs: Long,
         sessionMs: Long,
     ) {
-        val pageCount = session.pageCount
+        val pageCount = pdfSession.pageCount
         if (pageCount <= 0) {
             annotations.cancel()
-            runCatching { session.close() }
+            runCatching { pdfSession.close() }
             _state.value = _state.value.copy(loading = false, document = document, error = ReaderError.CORRUPT)
             return
         }
         if (document.isEncrypted) {
-            runCatching { store.updateAfterUnlock(document.id, session) }
+            runCatching { store.updateAfterUnlock(document.id, pdfSession) }
         }
         renderer?.close()
+        session = pdfSession
         // Sizes are resolved lazily by the session; only the page we are about to draw is touched.
         val sizeStart = SystemClock.uptimeMillis()
-        val sizes = withContext(Dispatchers.IO) { runCatching { session.pageSizesPt }.getOrNull() }
+        val sizes = withContext(Dispatchers.IO) { runCatching { pdfSession.pageSizesPt }.getOrNull() }
         sessionSizes = sizes
         sizeCache.clear()
         val initialPage = document.lastPage.coerceIn(0, pageCount - 1)
@@ -193,7 +209,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         } ?: PageSizePt(595f, 842f)
         val pageSizeMs = SystemClock.uptimeMillis() - sizeStart
         sizeCache[initialPage] = initialSize
-        renderer = PageRenderer(session, sizes ?: List(pageCount) { PageSizePt(595f, 842f) })
+        renderer = PageRenderer(pdfSession, sizes ?: List(pageCount) { PageSizePt(595f, 842f) })
         val awaitStart = SystemClock.uptimeMillis()
         val loaded = runCatching { annotations.await() }.getOrNull()
         val annotationsMs = SystemClock.uptimeMillis() - awaitStart
@@ -213,6 +229,12 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             canUndo = false,
             canRedo = false,
             selectedId = null,
+            outline = emptyList(),
+            outlineLoaded = false,
+            outlineLoading = false,
+            panel = ReaderPanel.NONE,
+            pageJumpOpen = false,
+            rotationSteps = 0,
         )
         Log.i(
             "PulpOpen",
@@ -255,6 +277,96 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     }
 
     fun cachedPage(pageIndex: Int, widthPx: Int): Bitmap? = renderer?.cached(pageIndex, widthPx)
+
+    /** Renders a small page preview for the thumbnail panel (cached by width bucket). */
+    suspend fun renderThumbnail(pageIndex: Int, widthPx: Int): Bitmap? = renderer?.render(pageIndex, widthPx)
+
+    /** Zoom transform remembered for this document across reader visits (process memory). */
+    fun savedZoom(): ZoomState = zoomMemory[documentId] ?: ZoomState()
+
+    fun rememberZoom(zoom: ZoomState) {
+        zoomMemory[documentId] = zoom
+    }
+
+    fun openPanel(panel: ReaderPanel) {
+        _state.value = _state.value.copy(panel = panel, pageJumpOpen = false)
+        if (panel == ReaderPanel.OUTLINE && !_state.value.outlineLoaded && !_state.value.outlineLoading) {
+            loadOutline()
+        }
+    }
+
+    fun closePanel() {
+        _state.value = _state.value.copy(panel = ReaderPanel.NONE)
+    }
+
+    private fun loadOutline() {
+        _state.value = _state.value.copy(outlineLoading = true)
+        viewModelScope.launch {
+            val active = session
+            val nodes = withContext(Dispatchers.IO) {
+                if (active == null) emptyList() else runCatching { active.outline() }.getOrDefault(emptyList())
+            }
+            _state.value = _state.value.copy(outline = nodes, outlineLoading = false, outlineLoaded = true)
+        }
+    }
+
+    fun openPageJump() {
+        _state.value = _state.value.copy(pageJumpOpen = true, panel = ReaderPanel.NONE)
+    }
+
+    fun closePageJump() {
+        _state.value = _state.value.copy(pageJumpOpen = false)
+    }
+
+    /** Jumps to a page from the contents, thumbnails, bookmarks or page-jump input. */
+    fun jumpToPage(page: Int) {
+        val count = _state.value.pageCount
+        if (count <= 0) return
+        val target = page.coerceIn(0, count - 1)
+        _state.value = _state.value.copy(panel = ReaderPanel.NONE, pageJumpOpen = false)
+        setPage(target)
+    }
+
+    fun toggleKeepAwake() {
+        _state.value = _state.value.copy(keepAwake = !_state.value.keepAwake)
+    }
+
+    /** Toggles the in-reader dimming overlay (independent of system brightness). */
+    fun toggleDim() {
+        _state.value = _state.value.copy(dimLevel = if (_state.value.dimLevel > 0f) 0f else 0.32f)
+    }
+
+    fun toggleOrientationLock() {
+        _state.value = _state.value.copy(orientationLocked = !_state.value.orientationLocked)
+    }
+
+    /** Rotates the displayed page by 90 degrees (0 → 90 → 180 → 270 → 0). */
+    fun rotatePage() {
+        _state.value = _state.value.copy(rotationSteps = (_state.value.rotationSteps + 1) % 4)
+    }
+
+    /** Copies the document into the share cache and returns it (original stays untouched). */
+    suspend fun shareCopy(): File? = withContext(Dispatchers.IO) {
+        val document = _state.value.document ?: return@withContext null
+        val source = store.resolveSource(document)
+        val dir = File(graph.appContext.cacheDir, "share").apply { mkdirs() }
+        val safeName = (document.title.ifBlank { "document" }).replace(Regex("[\\/:*?\"<>|\\p{Cntrl}]"), "_").take(60)
+        val target = File(dir, "$safeName.pdf")
+        runCatching {
+            when (source) {
+                is dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource.LocalFile -> source.file.inputStream().use { input ->
+                    target.outputStream().use { out -> input.copyTo(out) }
+                }
+                is dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource.ContentUri -> {
+                    val input = graph.appContext.contentResolver.openInputStream(android.net.Uri.parse(source.uri))
+                        ?: return@runCatching
+                    input.use { stream -> target.outputStream().use { out -> stream.copyTo(out) } }
+                }
+                is dev.pumpkinlabs.pulp.core.pdf.engine.PdfSource.Bytes -> target.writeBytes(source.bytes)
+            }
+        }.getOrNull()
+        target.takeIf { it.exists() && it.length() > 0 }
+    }
 
     fun unlock(password: String) {
         viewModelScope.launch { openDocument(password) }
@@ -649,6 +761,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
 
     companion object {
         private const val MAX_HISTORY = 80
+        private val zoomMemory = ConcurrentHashMap<String, ZoomState>()
 
         fun factory(documentId: String) = viewModelFactory {
             initializer {
