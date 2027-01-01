@@ -377,6 +377,12 @@ def dump_logcat(name: str, lines: int = 800) -> str:
     return text
 
 
+def timing_lines(tag: str, name: str) -> str:
+    text = adb("logcat", "-d", "-s", tag, timeout=60, check=False)
+    (OUT / name).write_text(text)
+    return text
+
+
 def assert_no_crash(log_text: str) -> None:
     for line in log_text.splitlines():
         if "FATAL EXCEPTION" in line or "AndroidRuntime: Process: " + PKG in line:
@@ -670,8 +676,9 @@ def stage4_reflow_phase() -> None:
     _reset_continue_to_pdf()
     log = dump_logcat("logcat_reflow.txt")
     assert_no_crash(log)
-    if "PulpReflow" not in log:
-        raise EvidenceError("reflow_open timing log missing from logcat_reflow.txt")
+    timing = timing_lines("PulpReflow", "reflow_timing.txt")
+    if "reflow_open" not in timing:
+        raise EvidenceError(f"reflow_open timing missing: {timing.strip()[-200:]}")
 
 
 def stage5_office_phase() -> None:
@@ -741,8 +748,9 @@ def stage5_office_phase() -> None:
     _reset_continue_to_pdf()
     log = dump_logcat("logcat_office.txt")
     assert_no_crash(log)
-    if "PulpOffice" not in log:
-        raise EvidenceError("office timing logs missing from logcat_office.txt")
+    timing = timing_lines("PulpOffice", "office_timing.txt")
+    if "sheet_open" not in timing or "slides_open" not in timing:
+        raise EvidenceError(f"office timing missing: {timing.strip()[-200:]}")
 
 
 def english_phase() -> None:
