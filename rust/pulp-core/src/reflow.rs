@@ -242,24 +242,32 @@ fn basename(path: &str) -> String {
         .to_string()
 }
 
+/// Pairs bytes into UTF-16 code units (little- or big-endian), ignoring a trailing odd byte.
+fn utf16_units(bytes: &[u8], little_endian: bool) -> Vec<u16> {
+    let mut units = Vec::with_capacity(bytes.len() / 2);
+    let mut i = 0;
+    while i + 1 < bytes.len() {
+        let pair = [bytes[i], bytes[i + 1]];
+        units.push(if little_endian {
+            u16::from_le_bytes(pair)
+        } else {
+            u16::from_be_bytes(pair)
+        });
+        i += 2;
+    }
+    units
+}
+
 /// Decodes bytes into text, honouring UTF-8/UTF-16 BOMs and replacing invalid sequences.
 pub fn decode_text(bytes: &[u8]) -> String {
     if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(&bytes[3..]).into_owned();
     }
     if bytes.len() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE {
-        let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_le_bytes([c[0], c[1]]))
-            .collect();
-        return String::from_utf16_lossy(&units);
+        return String::from_utf16_lossy(&utf16_units(&bytes[2..], true));
     }
     if bytes.len() >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF {
-        let units: Vec<u16> = bytes[2..]
-            .chunks_exact(2)
-            .map(|c| u16::from_be_bytes([c[0], c[1]]))
-            .collect();
-        return String::from_utf16_lossy(&units);
+        return String::from_utf16_lossy(&utf16_units(&bytes[2..], false));
     }
     match std::str::from_utf8(bytes) {
         Ok(s) => s.to_string(),
@@ -1082,49 +1090,41 @@ fn parse_rtf(bytes: &[u8], file_name: &str) -> ReflowDocument {
                     | "fldinst" | "object" | "shp" | "shpinst" | "blipuid" => {
                         skip_group = true;
                     }
-                    "par" | "sect" | "page" => {
-                        if !skip_group {
-                            flush_hex(&mut paragraph, &mut pending_hex);
-                            flush_paragraph(&mut b, &mut paragraph);
-                        }
+                    "par" | "sect" | "page" if !skip_group => {
+                        flush_hex(&mut paragraph, &mut pending_hex);
+                        flush_paragraph(&mut b, &mut paragraph);
                     }
-                    "line" => {
-                        if !skip_group {
-                            flush_hex(&mut paragraph, &mut pending_hex);
-                            paragraph.push(' ');
-                        }
+                    "line" if !skip_group => {
+                        flush_hex(&mut paragraph, &mut pending_hex);
+                        paragraph.push(' ');
                     }
-                    "tab" => {
-                        if !skip_group {
-                            paragraph.push(' ');
-                        }
+                    "tab" if !skip_group => {
+                        paragraph.push(' ');
                     }
                     "uc" => {
                         skip_uc = number.max(0) as usize;
                     }
-                    "u" => {
-                        if !skip_group {
-                            flush_hex(&mut paragraph, &mut pending_hex);
-                            let code = if number < 0 { number + 65536 } else { number } as u32;
-                            if let Some(c) = char::from_u32(code) {
-                                paragraph.push(c);
-                            }
-                            for _ in 0..skip_uc {
-                                match chars.peek() {
-                                    Some(&'\\') => {
-                                        // Skip a fallback control symbol like \'hh
+                    "u" if !skip_group => {
+                        flush_hex(&mut paragraph, &mut pending_hex);
+                        let code = if number < 0 { number + 65536 } else { number } as u32;
+                        if let Some(c) = char::from_u32(code) {
+                            paragraph.push(c);
+                        }
+                        for _ in 0..skip_uc {
+                            match chars.peek() {
+                                Some(&'\\') => {
+                                    // Skip a fallback control symbol like \'hh
+                                    chars.next();
+                                    if chars.peek() == Some(&'\'') {
                                         chars.next();
-                                        if chars.peek() == Some(&'\'') {
-                                            chars.next();
-                                            chars.next();
-                                            chars.next();
-                                        }
-                                    }
-                                    Some(_) => {
+                                        chars.next();
                                         chars.next();
                                     }
-                                    None => break,
                                 }
+                                Some(_) => {
+                                    chars.next();
+                                }
+                                None => break,
                             }
                         }
                     }
@@ -1290,10 +1290,8 @@ fn parse_fb2(bytes: &[u8], file_name: &str) -> ReflowDocument {
                         }
                     }
                 }
-                "script" | "style" => {
-                    if !self_closing {
-                        skip_depth += 1;
-                    }
+                "script" | "style" if !self_closing => {
+                    skip_depth += 1;
                 }
                 _ => {}
             }
