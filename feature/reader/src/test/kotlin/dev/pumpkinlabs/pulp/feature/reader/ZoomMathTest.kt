@@ -65,4 +65,41 @@ class ZoomMathTest {
         assertEquals(start, ZoomMath.transform(start, 2f, Offset.Zero, Offset.Zero, Size.Zero))
         assertEquals(start, ZoomMath.doubleTap(start, Offset.Zero, Size.Zero))
     }
+
+    @Test
+    fun zoomAroundShouldAnchorContentAndClamp() {
+        val centroid = Offset(300f, 500f)
+        val start = ZoomState(1f, Offset.Zero)
+        val zoomed = ZoomMath.zoomAround(start, 3f, centroid, viewport)
+        assertEquals(3f, zoomed.zoom, 0.0001f)
+        val center = Offset(500f, 1000f)
+        val content = (centroid - center) / start.zoom
+        val screen = center + content * zoomed.zoom + zoomed.offset
+        assertEquals(centroid.x, screen.x, 0.01f)
+        assertEquals(centroid.y, screen.y, 0.01f)
+        assertEquals(ZoomMath.MAX_ZOOM, ZoomMath.zoomAround(start, 99f, centroid, viewport).zoom, 0.0001f)
+        assertEquals(ZoomState(), ZoomMath.zoomAround(zoomed, 0.2f, centroid, viewport))
+        assertEquals(zoomed, ZoomMath.zoomAround(zoomed, Float.NaN, centroid, viewport))
+    }
+
+    @Test
+    fun stepZoomShouldScaleAroundCenter() {
+        val stepped = ZoomMath.stepZoom(ZoomState(), 1.5f, viewport)
+        assertEquals(1.5f, stepped.zoom, 0.0001f)
+        assertEquals(0f, stepped.offset.x, 0.0001f)
+        assertEquals(0f, stepped.offset.y, 0.0001f)
+        val back = ZoomMath.stepZoom(stepped, 1f / 1.5f, viewport)
+        assertEquals(1f, back.zoom, 0.0001f)
+    }
+
+    @Test
+    fun fitWidthZoomShouldFillWidthForPortraitPages() {
+        val portrait = 595f / 842f
+        val zoom = ZoomMath.fitWidthZoom(Size(1080f, 2400f), portrait, 52f, 52f)
+        // The page is height-limited at 1x, so fit-width must zoom in past 1x but stay clamped.
+        assertEquals(true, zoom >= 1f && zoom <= ZoomMath.MAX_ZOOM)
+        val landscape = 842f / 595f
+        assertEquals(1f, ZoomMath.fitWidthZoom(Size(1080f, 2400f), landscape, 52f, 52f), 0.0001f)
+        assertEquals(1f, ZoomMath.fitWidthZoom(Size(0f, 0f), portrait, 52f, 52f), 0.0001f)
+    }
 }

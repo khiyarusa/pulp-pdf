@@ -40,4 +40,37 @@ object ZoomMath {
         if (current.zoom > 1.05f) return ZoomState(1f, Offset.Zero)
         return transform(ZoomState(1f, Offset.Zero), targetZoom, Offset.Zero, tap, viewport)
     }
+
+    /** Zooms to an absolute [targetZoom] keeping the content point under [centroid] fixed. */
+    fun zoomAround(
+        current: ZoomState,
+        targetZoom: Float,
+        centroid: Offset,
+        viewport: Size,
+        minZoom: Float = MIN_ZOOM,
+        maxZoom: Float = MAX_ZOOM,
+    ): ZoomState {
+        if (viewport.width <= 0f || viewport.height <= 0f) return current
+        if (!targetZoom.isFinite()) return current
+        val clamped = targetZoom.coerceIn(minZoom, maxZoom)
+        if (current.zoom <= 0.0001f) return ZoomState(clamped, Offset.Zero)
+        return transform(current, clamped / current.zoom, Offset.Zero, centroid, viewport, minZoom, maxZoom)
+    }
+
+    /** Multiplies the current zoom by [factor] around the viewport centre (zoom buttons). */
+    fun stepZoom(current: ZoomState, factor: Float, viewport: Size): ZoomState =
+        zoomAround(current, current.zoom * factor, Offset(viewport.width / 2f, viewport.height / 2f), viewport)
+
+    /**
+     * Zoom factor that makes a page of [pageAspect] (width / height) fill the available width,
+     * given the viewport and the horizontal/vertical padding used by the reader sheet.
+     */
+    fun fitWidthZoom(viewport: Size, pageAspect: Float, horizontalPaddingPx: Float, verticalPaddingPx: Float): Float {
+        if (viewport.width <= 0f || viewport.height <= 0f || pageAspect <= 0f) return 1f
+        val availableWidth = (viewport.width - horizontalPaddingPx).coerceAtLeast(1f)
+        val availableHeight = (viewport.height - verticalPaddingPx).coerceAtLeast(1f)
+        val sheetWidth = minOf(availableWidth, availableHeight * pageAspect)
+        if (sheetWidth <= 0f) return 1f
+        return (availableWidth / sheetWidth).coerceIn(MIN_ZOOM, MAX_ZOOM)
+    }
 }

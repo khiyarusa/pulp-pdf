@@ -117,6 +117,37 @@ interface PulpStrings {
     val recentSearchHint: String
     val madeBy: String
     val pageLabel: String
+
+    // Reader tools, shapes, notes and zoom (stage 03)
+    val toolPen: String
+    val toolHighlighter: String
+    val toolEraser: String
+    val toolShapes: String
+    val toolText: String
+    val toolSelect: String
+    val penStyleBallpoint: String
+    val penStyleFine: String
+    val penStylePencil: String
+    val penStyleBrush: String
+    val penStyleMarker: String
+    val shapeLine: String
+    val shapeArrow: String
+    val shapeRect: String
+    val shapeRoundedRect: String
+    val shapeEllipse: String
+    val shapeTriangle: String
+    val zoomIn: String
+    val zoomOut: String
+    val zoomReset: String
+    val zoomFitWidth: String
+    val zoomFitPage: String
+    val noteTitle: String
+    val noteHint: String
+    val saveAction: String
+    val cancelAction: String
+    val annotationDeleted: String
+    val selectionHint: String
+    fun zoomPercent(percent: Int): String
 }
 
 private fun toPersianDigits(text: String): String = buildString(text.length) {
@@ -261,6 +292,35 @@ class FaStrings : PulpStrings {
     override val recentSearchHint = "جستجو"
     override val madeBy = "ساختهٔ پامپکین لبز"
     override val pageLabel = "صفحه"
+    override val toolPen = "قلم"
+    override val toolHighlighter = "هایلایت"
+    override val toolEraser = "پاک‌کن"
+    override val toolShapes = "شکل"
+    override val toolText = "یادداشت"
+    override val toolSelect = "انتخاب"
+    override val penStyleBallpoint = "خودکار"
+    override val penStyleFine = "نوک‌باریک"
+    override val penStylePencil = "مداد"
+    override val penStyleBrush = "قلم‌مو"
+    override val penStyleMarker = "ماژیک"
+    override val shapeLine = "خط"
+    override val shapeArrow = "فلش"
+    override val shapeRect = "مستطیل"
+    override val shapeRoundedRect = "مستطیل گرد"
+    override val shapeEllipse = "بیضی"
+    override val shapeTriangle = "مثلث"
+    override val zoomIn = "بزرگ‌نمایی"
+    override val zoomOut = "کوچک‌نمایی"
+    override val zoomReset = "بازنشانی بزرگ‌نمایی"
+    override val zoomFitWidth = "پرکردن عرض"
+    override val zoomFitPage = "تمام صفحه"
+    override val noteTitle = "یادداشت صفحه"
+    override val noteHint = "متن یادداشت…"
+    override val saveAction = "ذخیره"
+    override val cancelAction = "انصراف"
+    override val annotationDeleted = "حاشیه پاک شد"
+    override val selectionHint = "برای جابه‌جایی بکشید"
+    override fun zoomPercent(percent: Int): String = "${num(percent)}٪"
 }
 
 class EnStrings : PulpStrings {
@@ -401,6 +461,35 @@ class EnStrings : PulpStrings {
     override val recentSearchHint = "Search"
     override val madeBy = "Made by Pumpkin Labs"
     override val pageLabel = "Page"
+    override val toolPen = "Pen"
+    override val toolHighlighter = "Highlighter"
+    override val toolEraser = "Eraser"
+    override val toolShapes = "Shapes"
+    override val toolText = "Note"
+    override val toolSelect = "Select"
+    override val penStyleBallpoint = "Ballpoint"
+    override val penStyleFine = "Fine pen"
+    override val penStylePencil = "Pencil"
+    override val penStyleBrush = "Brush"
+    override val penStyleMarker = "Marker"
+    override val shapeLine = "Line"
+    override val shapeArrow = "Arrow"
+    override val shapeRect = "Rectangle"
+    override val shapeRoundedRect = "Rounded rect"
+    override val shapeEllipse = "Ellipse"
+    override val shapeTriangle = "Triangle"
+    override val zoomIn = "Zoom in"
+    override val zoomOut = "Zoom out"
+    override val zoomReset = "Reset zoom"
+    override val zoomFitWidth = "Fit width"
+    override val zoomFitPage = "Fit page"
+    override val noteTitle = "Page note"
+    override val noteHint = "Note text…"
+    override val saveAction = "Save"
+    override val cancelAction = "Cancel"
+    override val annotationDeleted = "Annotation removed"
+    override val selectionHint = "Drag to move"
+    override fun zoomPercent(percent: Int): String = "$percent%"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

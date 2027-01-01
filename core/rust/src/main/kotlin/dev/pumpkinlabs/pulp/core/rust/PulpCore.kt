@@ -1,12 +1,16 @@
 package dev.pumpkinlabs.pulp.core.rust
 
 import dev.pumpkinlabs.pulp.core.rust.annotationBounds as ffiAnnotationBounds
+import dev.pumpkinlabs.pulp.core.rust.annotationHitTest as ffiAnnotationHitTest
 import dev.pumpkinlabs.pulp.core.rust.coreVersion as ffiCoreVersion
 import dev.pumpkinlabs.pulp.core.rust.decodeAnnotation as ffiDecodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.encodeAnnotation as ffiEncodeAnnotation
+import dev.pumpkinlabs.pulp.core.rust.eraseAnnotation as ffiEraseAnnotation
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
 import dev.pumpkinlabs.pulp.core.rust.searchContains as ffiSearchContains
+import dev.pumpkinlabs.pulp.core.rust.simplifyStroke as ffiSimplifyStroke
 import dev.pumpkinlabs.pulp.core.rust.sniffFormat as ffiSniffFormat
+import dev.pumpkinlabs.pulp.core.rust.translateAnnotation as ffiTranslateAnnotation
 
 /**
  * Thin Kotlin facade over the UniFFI-generated bindings of the Rust core (`libpulp_core.so`).
@@ -38,6 +42,22 @@ object PulpCore {
 
     fun annotationBounds(points: List<StrokePointRecord>, rects: List<PageRectRecord>): PageRectRecord =
         ffiAnnotationBounds(points, rects)
+
+    /** Hit-tests an annotation in page points; tolerant of FFI failure (never selects by mistake). */
+    fun hitTest(annotation: AnnotationRecord, x: Float, y: Float, tolerancePt: Float): Boolean =
+        runCatching { ffiAnnotationHitTest(annotation, x, y, tolerancePt) }.getOrDefault(false)
+
+    /** Returns a copy of the annotation shifted by (dx, dy) page points. */
+    fun translate(annotation: AnnotationRecord, dx: Float, dy: Float): AnnotationRecord =
+        ffiTranslateAnnotation(annotation, dx, dy)
+
+    /** Erases the annotation under (x, y) within `radiusPt`, returning the remaining pieces. */
+    fun erase(annotation: AnnotationRecord, x: Float, y: Float, radiusPt: Float): List<AnnotationRecord> =
+        runCatching { ffiEraseAnnotation(annotation, x, y, radiusPt) }.getOrDefault(listOf(annotation))
+
+    /** Ramer–Douglas–Peucker simplification of a stroke in page points. */
+    fun simplify(points: List<StrokePointRecord>, epsilonPt: Float): List<StrokePointRecord> =
+        runCatching { ffiSimplifyStroke(points, epsilonPt) }.getOrDefault(points)
 
     fun normalize(text: String): String = runCatching { ffiNormalizeSearch(text) }.getOrDefault(text.lowercase())
 

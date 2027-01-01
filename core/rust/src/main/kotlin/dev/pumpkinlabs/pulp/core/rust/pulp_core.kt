@@ -725,6 +725,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -742,17 +750,25 @@ internal interface UniffiLib : Library {
 
     fun uniffi_pulp_core_fn_func_annotation_bounds(`points`: RustBuffer.ByValue,`rects`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_annotation_hit_test(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`tolerancePt`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     fun uniffi_pulp_core_fn_func_core_version(uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_decode_annotation(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_encode_annotation(`annotation`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_erase_annotation(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`radiusPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_normalize_search(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_search_contains(`haystack`: RustBuffer.ByValue,`needle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
+    fun uniffi_pulp_core_fn_func_simplify_stroke(`points`: RustBuffer.ByValue,`epsilonPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_sniff_format(`header`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_translate_annotation(`annotation`: RustBuffer.ByValue,`dx`: Float,`dy`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun ffi_pulp_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -868,17 +884,25 @@ internal interface UniffiLib : Library {
     ): Unit
     fun uniffi_pulp_core_checksum_func_annotation_bounds(
     ): Short
+    fun uniffi_pulp_core_checksum_func_annotation_hit_test(
+    ): Short
     fun uniffi_pulp_core_checksum_func_core_version(
     ): Short
     fun uniffi_pulp_core_checksum_func_decode_annotation(
     ): Short
     fun uniffi_pulp_core_checksum_func_encode_annotation(
     ): Short
+    fun uniffi_pulp_core_checksum_func_erase_annotation(
+    ): Short
     fun uniffi_pulp_core_checksum_func_normalize_search(
     ): Short
     fun uniffi_pulp_core_checksum_func_search_contains(
     ): Short
+    fun uniffi_pulp_core_checksum_func_simplify_stroke(
+    ): Short
     fun uniffi_pulp_core_checksum_func_sniff_format(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_translate_annotation(
     ): Short
     fun ffi_pulp_core_uniffi_contract_version(
     ): Int
@@ -900,6 +924,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_annotation_bounds() != 8268.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_annotation_hit_test() != 24749.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_core_version() != 21266.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -909,13 +936,22 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_encode_annotation() != 42498.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_erase_annotation() != 18226.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_normalize_search() != 45880.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_search_contains() != 13748.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_simplify_stroke() != 47805.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_sniff_format() != 42701.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_translate_annotation() != 37843.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1940,6 +1976,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeAnnotationRecord: FfiConverterRustBuffer<List<AnnotationRecord>> {
+    override fun read(buf: ByteBuffer): List<AnnotationRecord> {
+        val len = buf.getInt()
+        return List<AnnotationRecord>(len) {
+            FfiConverterTypeAnnotationRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<AnnotationRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeAnnotationRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<AnnotationRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeAnnotationRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePageRectRecord: FfiConverterRustBuffer<List<PageRectRecord>> {
     override fun read(buf: ByteBuffer): List<PageRectRecord> {
         val len = buf.getInt()
@@ -2002,6 +2066,18 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     
 
         /**
+         * Returns true when (x, y) in page points hits the annotation (see [`geometry::hit_test`]).
+         */ fun `annotationHitTest`(`annotation`: AnnotationRecord, `x`: kotlin.Float, `y`: kotlin.Float, `tolerancePt`: kotlin.Float): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_annotation_hit_test(
+        FfiConverterTypeAnnotationRecord.lower(`annotation`),FfiConverterFloat.lower(`x`),FfiConverterFloat.lower(`y`),FfiConverterFloat.lower(`tolerancePt`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Returns the SemVer of the Rust core.
          */ fun `coreVersion`(): kotlin.String {
             return FfiConverterString.lift(
@@ -2040,6 +2116,18 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     
 
         /**
+         * Erases the annotation under (x, y) within `radius_pt`, returning the remaining pieces.
+         */ fun `eraseAnnotation`(`annotation`: AnnotationRecord, `x`: kotlin.Float, `y`: kotlin.Float, `radiusPt`: kotlin.Float): List<AnnotationRecord> {
+            return FfiConverterSequenceTypeAnnotationRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_erase_annotation(
+        FfiConverterTypeAnnotationRecord.lower(`annotation`),FfiConverterFloat.lower(`x`),FfiConverterFloat.lower(`y`),FfiConverterFloat.lower(`radiusPt`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Normalises text for search (Persian/Arabic letters, diacritics, digits, case, whitespace).
          */ fun `normalizeSearch`(`text`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
@@ -2064,6 +2152,18 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     
 
         /**
+         * Simplifies a stroke in page points with Ramer–Douglas–Peucker.
+         */ fun `simplifyStroke`(`points`: List<StrokePointRecord>, `epsilonPt`: kotlin.Float): List<StrokePointRecord> {
+            return FfiConverterSequenceTypeStrokePointRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_simplify_stroke(
+        FfiConverterSequenceTypeStrokePointRecord.lower(`points`),FfiConverterFloat.lower(`epsilonPt`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Sniffs a file format from its leading bytes and filename/MIME hints.
          *
          * See [`sniff::sniff`] for the contract. Exposed to Kotlin as
@@ -2073,6 +2173,18 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_sniff_format(
         FfiConverterByteArray.lower(`header`),FfiConverterString.lower(`name`),FfiConverterOptionalString.lower(`mime`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Returns a copy of the annotation shifted by (dx, dy) page points.
+         */ fun `translateAnnotation`(`annotation`: AnnotationRecord, `dx`: kotlin.Float, `dy`: kotlin.Float): AnnotationRecord {
+            return FfiConverterTypeAnnotationRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_translate_annotation(
+        FfiConverterTypeAnnotationRecord.lower(`annotation`),FfiConverterFloat.lower(`dx`),FfiConverterFloat.lower(`dy`),_status)
 }
     )
     }

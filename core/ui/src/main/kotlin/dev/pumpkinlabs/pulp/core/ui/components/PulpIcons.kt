@@ -23,6 +23,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.LocalPulpColors
 enum class PulpIcon {
     BACK, SEARCH, CLOSE, PLUS, HEART, BOOKMARK, PEN, PALETTE, SUN, MOON, CHECK, TRASH, SORT, GRID, LIST,
     UNDO, REDO, CHEVRON_START, CHEVRON_END, BOOK, LOCK, WARNING, MORE, PAGED, SCROLL, SPARKLE, RIBBON,
+    MINUS, ERASER, SHAPES, NOTE, HIGHLIGHTER, TEXT, CURSOR,
 }
 
 @Composable
@@ -79,6 +80,45 @@ private fun DrawScope.drawPulpIcon(icon: PulpIcon, tint: Color, filled: Boolean,
         PulpIcon.PLUS -> {
             drawLine(tint, Offset(12f * u, 5f * u), Offset(12f * u, 19f * u), strokeWidth = stroke, cap = StrokeCap.Round)
             drawLine(tint, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        PulpIcon.MINUS -> {
+            drawLine(tint, Offset(5f * u, 12f * u), Offset(19f * u, 12f * u), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        PulpIcon.ERASER -> {
+            val p = path {
+                moveTo(4f * u, 16.5f * u); lineTo(13.2f * u, 7.3f * u); lineTo(19.4f * u, 13.5f * u)
+                lineTo(12.2f * u, 20.7f * u); lineTo(8f * u, 20.7f * u); close()
+            }
+            drawPath(p, tint, style = style)
+            drawLine(tint, Offset(9.5f * u, 11f * u), Offset(15.7f * u, 17.2f * u), strokeWidth = stroke, cap = StrokeCap.Round)
+            drawLine(tint, Offset(3.5f * u, 20.7f * u), Offset(20.5f * u, 20.7f * u), strokeWidth = stroke, cap = StrokeCap.Round)
+        }
+        PulpIcon.SHAPES -> {
+            drawRoundRect(tint, Offset(4f * u, 4f * u), Size(10f * u, 10f * u), CornerRadius(2f * u), style = style)
+            drawCircle(tint, radius = 4.6f * u, center = Offset(15.4f * u, 15.4f * u), style = style)
+        }
+        PulpIcon.NOTE -> {
+            drawRoundRect(tint, Offset(4f * u, 5f * u), Size(16f * u, 14f * u), CornerRadius(3f * u), style = style)
+            line(8f, 10f, 16f, 10f); line(8f, 14f, 13f, 14f)
+        }
+        PulpIcon.HIGHLIGHTER -> {
+            val p = path {
+                moveTo(5f * u, 18.6f * u); lineTo(6.4f * u, 13.4f * u); lineTo(14.2f * u, 5.6f * u)
+                lineTo(18.4f * u, 9.8f * u); lineTo(10.6f * u, 17.6f * u); close()
+            }
+            drawPath(p, tint, style = style)
+            drawLine(tint, Offset(4f * u, 20.8f * u), Offset(20f * u, 20.8f * u), strokeWidth = stroke * 1.5f, cap = StrokeCap.Round)
+        }
+        PulpIcon.TEXT -> {
+            line(5f, 6f, 19f, 6f); line(12f, 6f, 12f, 19f); line(9f, 19f, 15f, 19f)
+        }
+        PulpIcon.CURSOR -> {
+            val p = path {
+                moveTo(6f * u, 4f * u); lineTo(6f * u, 18.4f * u); lineTo(10.1f * u, 14.4f * u)
+                lineTo(13f * u, 20.4f * u); lineTo(15.5f * u, 19.2f * u); lineTo(12.6f * u, 13.4f * u)
+                lineTo(18f * u, 12.9f * u); close()
+            }
+            drawPath(p, tint, style = style)
         }
         PulpIcon.HEART -> {
             val p = path {

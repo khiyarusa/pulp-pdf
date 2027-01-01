@@ -17,6 +17,7 @@
 
 pub mod annotation;
 pub mod error;
+pub mod geometry;
 pub mod search;
 pub mod sniff;
 
@@ -65,6 +66,40 @@ pub fn annotation_bounds(
     rects: Vec<PageRectRecord>,
 ) -> PageRectRecord {
     annotation::bounds(&points, &rects)
+}
+
+/// Returns true when (x, y) in page points hits the annotation (see [`geometry::hit_test`]).
+#[uniffi::export]
+pub fn annotation_hit_test(
+    annotation: AnnotationRecord,
+    x: f32,
+    y: f32,
+    tolerance_pt: f32,
+) -> bool {
+    geometry::hit_test(&annotation, x, y, tolerance_pt)
+}
+
+/// Returns a copy of the annotation shifted by (dx, dy) page points.
+#[uniffi::export]
+pub fn translate_annotation(annotation: AnnotationRecord, dx: f32, dy: f32) -> AnnotationRecord {
+    geometry::translate(&annotation, dx, dy)
+}
+
+/// Erases the annotation under (x, y) within `radius_pt`, returning the remaining pieces.
+#[uniffi::export]
+pub fn erase_annotation(
+    annotation: AnnotationRecord,
+    x: f32,
+    y: f32,
+    radius_pt: f32,
+) -> Vec<AnnotationRecord> {
+    geometry::erase(&annotation, x, y, radius_pt)
+}
+
+/// Simplifies a stroke in page points with Ramer–Douglas–Peucker.
+#[uniffi::export]
+pub fn simplify_stroke(points: Vec<StrokePointRecord>, epsilon_pt: f32) -> Vec<StrokePointRecord> {
+    geometry::simplify(&points, epsilon_pt)
 }
 
 /// Normalises text for search (Persian/Arabic letters, diacritics, digits, case, whitespace).

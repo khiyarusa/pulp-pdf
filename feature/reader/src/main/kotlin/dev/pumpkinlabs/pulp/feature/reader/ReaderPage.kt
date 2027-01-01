@@ -13,7 +13,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,13 +28,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -47,21 +54,30 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.rust.AnnotationRecord
+import dev.pumpkinlabs.pulp.core.rust.PulpCore
 import dev.pumpkinlabs.pulp.core.rust.StrokePointRecord
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
 import dev.pumpkinlabs.pulp.core.ui.motion.LocalReduceMotion
 import dev.pumpkinlabs.pulp.core.ui.theme.ReadingPalette
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
  * One page sheet in the reader: renders the PDF page bitmap (bounded cache), applies the
  * animated comfort filter, draws persisted annotations (including legacy PLPA v1 ink decoded by
- * the Rust core), and captures pen strokes when pen mode is on.
+ * the Rust core), and captures pen/highlighter/shape/eraser/selection gestures per active tool.
  */
 @Composable
 fun ReaderPage(
@@ -76,9 +92,11 @@ fun ReaderPage(
     continuous: Boolean,
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
+    onRequestNote: (page: Int, x: Float, y: Float, existingId: String?, initialText: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
     // The page's own size is resolved lazily off the main thread (cached after the first lookup).
     val pageSize by produceState(initialValue = initialPageSize, key1 = page) {
         value = viewModel.pageSizeFor(page)
@@ -96,6 +114,9 @@ fun ReaderPage(
         state.annotations.filter { it.pageIndex == page }.sortedBy { it.zIndex }
     }
     val livePoints = remember(page) { mutableStateListOf<StrokePointRecord>() }
+    var shapeDraft by remember(page) { mutableStateOf<Pair<Offset, Offset>?>(null) }
+    var dragOffset by remember(page) { mutableStateOf(Offset.Zero) }
+    val tool = state.tool
 
     BoxWithConstraints(modifier = if (continuous) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
         val aspect = (pageSize.width / pageSize.height).coerceAtLeast(0.05f)
@@ -106,6 +127,16 @@ fun ReaderPage(
         val sheetHeightPx = sheetWidthPx / aspect
         val sheetWidthDp = with(density) { sheetWidthPx.toDp() }
         val sheetHeightDp = with(density) { sheetHeightPx.toDp() }
+        val scaleX = sheetWidthPx / pageSize.width
+        val scaleY = sheetHeightPx / pageSize.height
+
+        fun toPagePoint(position: Offset, pressure: Float): StrokePointRecord = StrokePointRecord(
+            x = (position.x / sheetWidthPx * pageSize.width).coerceIn(0f, pageSize.width),
+            y = (position.y / sheetHeightPx * pageSize.height).coerceIn(0f, pageSize.height),
+            pressure = pressure.coerceIn(0.05f, 1f),
+            tilt = 0f,
+            timestampMs = System.currentTimeMillis(),
+        )
 
         Box(
             modifier = if (continuous) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
@@ -130,26 +161,21 @@ fun ReaderPage(
                     )
                 }
             }
-            if (state.penMode) {
-                sheetModifier = sheetModifier
+
+            // Gesture layer: one pointerInput per tool, keyed on everything it captures.
+            val gestureModifier = when (tool) {
+                AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER -> Modifier
                     .testTag("draw_surface_$page")
-                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
+                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize, tool) {
                         if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
-                        fun toPoint(position: Offset, pressure: Float): StrokePointRecord = StrokePointRecord(
-                            x = (position.x / sheetWidthPx * pageSize.width).coerceIn(0f, pageSize.width),
-                            y = (position.y / sheetHeightPx * pageSize.height).coerceIn(0f, pageSize.height),
-                            pressure = pressure.coerceIn(0.05f, 1f),
-                            tilt = 0f,
-                            timestampMs = System.currentTimeMillis(),
-                        )
                         detectDragGestures(
                             onDragStart = { start ->
                                 livePoints.clear()
-                                livePoints.add(toPoint(start, 0.55f))
+                                livePoints.add(toPagePoint(start, 0.55f))
                             },
                             onDrag = { change, _ ->
                                 change.consume()
-                                livePoints.add(toPoint(change.position, change.pressure))
+                                livePoints.add(toPagePoint(change.position, change.pressure))
                             },
                             onDragEnd = {
                                 if (livePoints.size >= 2) viewModel.addStroke(page, livePoints.toList())
@@ -158,7 +184,118 @@ fun ReaderPage(
                             onDragCancel = { livePoints.clear() },
                         )
                     }
+                AnnotationTool.ERASER -> Modifier
+                    .testTag("erase_surface_$page")
+                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
+                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                        val path = ArrayList<StrokePointRecord>()
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                path.clear()
+                                path.add(toPagePoint(start, 1f))
+                                livePoints.clear()
+                                livePoints.add(toPagePoint(start, 1f))
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val point = toPagePoint(change.position, 1f)
+                                val last = path.lastOrNull()
+                                if (last == null || kotlin.math.hypot(point.x - last.x, point.y - last.y) > 2f) {
+                                    path.add(point)
+                                }
+                                livePoints.clear()
+                                livePoints.add(point)
+                            },
+                            onDragEnd = {
+                                if (path.isNotEmpty()) {
+                                    viewModel.eraseAlong(page, path.toList(), state.penWidthPt * 1.6f + 5f)
+                                }
+                                path.clear()
+                                livePoints.clear()
+                            },
+                            onDragCancel = {
+                                path.clear()
+                                livePoints.clear()
+                            },
+                        )
+                    }
+                AnnotationTool.SHAPES -> Modifier
+                    .testTag("shape_surface_$page")
+                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
+                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                        var start = Offset.Zero
+                        detectDragGestures(
+                            onDragStart = { pos ->
+                                start = pos
+                                shapeDraft = pos to pos
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                shapeDraft = start to change.position
+                            },
+                            onDragEnd = {
+                                val draft = shapeDraft
+                                shapeDraft = null
+                                if (draft != null) {
+                                    val a = draft.first
+                                    val b = draft.second
+                                    if ((b - a).getDistance() > 6f) {
+                                        viewModel.addShape(page, toPagePoint(a, 1f), toPagePoint(b, 1f))
+                                    }
+                                }
+                            },
+                            onDragCancel = { shapeDraft = null },
+                        )
+                    }
+                AnnotationTool.TEXT -> Modifier
+                    .testTag("note_surface_$page")
+                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize) {
+                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                        detectTapGestures { pos ->
+                            val point = toPagePoint(pos, 1f)
+                            onRequestNote(page, point.x, point.y, null, "")
+                        }
+                    }
+                AnnotationTool.SELECT -> Modifier
+                    .testTag("select_surface_$page")
+                    .pointerInput(page, sheetWidthPx, sheetHeightPx, pageSize, pageAnnotations, state.selectedId) {
+                        if (sheetWidthPx <= 0f || sheetHeightPx <= 0f) return@pointerInput
+                        val touchSlop = viewConfiguration.touchSlop
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val startPoint = toPagePoint(down.position, 1f)
+                            val hit = pageAnnotations.asReversed().firstOrNull { annotation ->
+                                runCatching { PulpCore.hitTest(annotation, startPoint.x, startPoint.y, 7f) }.getOrDefault(false)
+                            }
+                            if (hit == null) {
+                                if (state.selectedId != null) viewModel.select(null)
+                                return@awaitEachGesture
+                            }
+                            viewModel.select(hit.id)
+                            var total = Offset.Zero
+                            var dragging = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val delta = change.position - change.previousPosition
+                                if (delta != Offset.Zero) {
+                                    total += delta
+                                    if (!dragging && total.getDistance() > touchSlop) dragging = true
+                                    if (dragging) {
+                                        change.consume()
+                                        dragOffset = total
+                                    }
+                                }
+                            }
+                            if (dragging) {
+                                viewModel.moveAnnotation(hit.id, total.x / scaleX, total.y / scaleY)
+                            }
+                            dragOffset = Offset.Zero
+                        }
+                    }
             }
+            sheetModifier = sheetModifier.then(gestureModifier)
             Box(modifier = sheetModifier) {
                 if (bitmap != null) {
                     Image(
@@ -176,15 +313,72 @@ fun ReaderPage(
                         .fillMaxSize()
                         .semantics { contentDescription = strings.pageContentDescription(page + 1, state.pageCount) },
                 ) {
-                    drawAnnotations(pageAnnotations, pageSize)
-                    if (state.penMode && livePoints.size >= 2) {
-                        drawStroke(
+                    val selectedId = state.selectedId
+                    for (annotation in pageAnnotations) {
+                        val moved = if (annotation.id == selectedId && dragOffset != Offset.Zero) dragOffset else Offset.Zero
+                        drawAnnotationRecord(
+                            annotation = annotation,
+                            sx = scaleX,
+                            sy = scaleY,
+                            offsetPx = moved,
+                            textMeasurer = textMeasurer,
+                            palette = palette,
+                        )
+                    }
+                    if (selectedId != null) {
+                        val selected = pageAnnotations.firstOrNull { it.id == selectedId }
+                        if (selected != null) {
+                            val bounds = annotationBoundsRect(selected)
+                            drawSelectionFrame(
+                                rect = bounds.translate(dragOffset.x / scaleX, dragOffset.y / scaleY),
+                                sx = scaleX,
+                                sy = scaleY,
+                                color = Color(state.penColorArgb.toInt()).copy(alpha = 0.95f),
+                            )
+                        }
+                    }
+                    // Live previews
+                    if (livePoints.size >= 2 && (tool == AnnotationTool.PEN || tool == AnnotationTool.HIGHLIGHTER)) {
+                        val highlighter = tool == AnnotationTool.HIGHLIGHTER
+                        val pen = state.penStyle
+                        val baseColor = Color(state.penColorArgb.toInt())
+                        val widthPx = state.penWidthPt * (if (highlighter) HighlighterProfile.WIDTH_FACTOR else pen.widthFactor) * scaleX
+                        drawInkStroke(
                             points = livePoints,
-                            sx = size.width / pageSize.width,
-                            sy = size.height / pageSize.height,
-                            color = Color(state.penColorArgb.toInt()).copy(alpha = 0.92f),
-                            widthPx = state.penWidthPt * (size.width / pageSize.width),
-                            pressureEnabled = true,
+                            sx = scaleX,
+                            sy = scaleY,
+                            color = if (highlighter) baseColor.copy(alpha = HighlighterProfile.ALPHA) else baseColor.copy(alpha = pen.alpha),
+                            widthPx = widthPx,
+                            pressureEnabled = if (highlighter) false else pen.pressure,
+                            taper = if (highlighter) false else pen.taper,
+                            textured = !highlighter && pen.texture != dev.pumpkinlabs.pulp.core.common.model.BrushTexture.SMOOTH,
+                        )
+                    }
+                    if (livePoints.isNotEmpty() && tool == AnnotationTool.ERASER) {
+                        val point = livePoints.last()
+                        val radiusPx = (state.penWidthPt * 1.6f + 5f) * scaleX
+                        drawCircle(
+                            color = palette.accent.copy(alpha = 0.25f),
+                            radius = radiusPx,
+                            center = Offset(point.x * scaleX, point.y * scaleY),
+                        )
+                        drawCircle(
+                            color = palette.accent.copy(alpha = 0.8f),
+                            radius = radiusPx,
+                            center = Offset(point.x * scaleX, point.y * scaleY),
+                            style = Stroke(width = 1.6f),
+                        )
+                    }
+                    val draft = shapeDraft
+                    if (draft != null && tool == AnnotationTool.SHAPES) {
+                        drawShapeDraft(
+                            kind = state.shapeKind.type,
+                            start = draft.first,
+                            end = draft.second,
+                            sx = scaleX,
+                            sy = scaleY,
+                            color = Color(state.penColorArgb.toInt()),
+                            widthPx = state.penWidthPt * scaleX,
                         )
                     }
                 }
@@ -234,80 +428,133 @@ private fun BookmarkRibbon(modifier: Modifier = Modifier, color: Color) {
     }
 }
 
-private fun DrawScope.drawAnnotations(annotations: List<AnnotationRecord>, pageSize: PageSizePt) {
-    val sx = size.width / pageSize.width
-    val sy = size.height / pageSize.height
-    for (annotation in annotations) {
+private fun DrawScope.drawAnnotationRecord(
+    annotation: AnnotationRecord,
+    sx: Float,
+    sy: Float,
+    offsetPx: Offset = Offset.Zero,
+    textMeasurer: TextMeasurer? = null,
+    palette: ReadingPalette? = null,
+) {
+    val type = annotation.typeOrdinal
+    if (type == AnnotationType.STICKY_NOTE.ordinal || type == AnnotationType.TEXT_BOX.ordinal) {
+        drawTextNote(annotation, sx, sy, offsetPx, textMeasurer, palette)
+        return
+    }
+    if (type == AnnotationType.INK.ordinal || type == AnnotationType.HIGHLIGHT_FREEFORM.ordinal || type == AnnotationType.SPRAY.ordinal || type == AnnotationType.SIGNATURE.ordinal) {
         val color = Color(annotation.style.colorArgb.toInt())
-        when (annotation.typeOrdinal) {
-            1 -> drawHighlightRects(annotation, color, sx, sy)
-            2 -> drawStroke(
-                points = annotation.points,
-                sx = sx,
-                sy = sy,
-                color = color.copy(alpha = (color.alpha * annotation.style.alpha * 0.42f).coerceIn(0.08f, 1f)),
-                widthPx = annotation.style.widthPt.coerceAtLeast(8f) * sx,
-                pressureEnabled = false,
-            )
-            else -> drawStroke(
-                points = annotation.points,
-                sx = sx,
-                sy = sy,
-                color = color.copy(alpha = (color.alpha * annotation.style.alpha).coerceIn(0.05f, 1f)),
-                widthPx = annotation.style.widthPt.coerceAtLeast(0.4f) * sx,
-                pressureEnabled = annotation.style.pressureEnabled,
-            )
+        val highlighter = type == AnnotationType.HIGHLIGHT_FREEFORM.ordinal
+        val widthPx = annotation.style.widthPt.coerceAtLeast(0.4f) * sx
+        val moved = if (offsetPx == Offset.Zero) annotation.points else annotation.points.map {
+            StrokePointRecord(it.x + offsetPx.x / sx, it.y + offsetPx.y / sy, it.pressure, it.tilt, it.timestampMs)
         }
-    }
-}
-
-private fun DrawScope.drawHighlightRects(annotation: AnnotationRecord, color: Color, sx: Float, sy: Float) {
-    val fill = color.copy(alpha = (color.alpha * annotation.style.alpha * 0.35f).coerceIn(0.08f, 1f))
-    for (rect in annotation.rects) {
-        val left = rect.left * sx
-        val top = rect.top * sy
-        val right = rect.right * sx
-        val bottom = rect.bottom * sy
-        drawRoundRect(
-            color = fill,
-            topLeft = Offset(left, top),
-            size = androidx.compose.ui.geometry.Size((right - left).coerceAtLeast(1f), (bottom - top).coerceAtLeast(1f)),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(3f * sx, 3f * sx),
+        drawInkStroke(
+            points = moved,
+            sx = sx,
+            sy = sy,
+            color = color.copy(alpha = (color.alpha * annotation.style.alpha).coerceIn(if (highlighter) 0.06f else 0.05f, 1f)),
+            widthPx = widthPx,
+            pressureEnabled = annotation.style.pressureEnabled && !highlighter,
+            taper = annotation.style.taper && !highlighter,
+            textured = annotation.style.textureOrdinal != 0 && !highlighter,
+            seed = annotation.style.seed,
         )
+        return
+    }
+    if (offsetPx == Offset.Zero) {
+        drawShapeRecord(annotation, sx, sy)
+    } else {
+        val moved = annotation.copy(
+            points = annotation.points.map { StrokePointRecord(it.x + offsetPx.x / sx, it.y + offsetPx.y / sy, it.pressure, it.tilt, it.timestampMs) },
+            rects = annotation.rects.map {
+                dev.pumpkinlabs.pulp.core.rust.PageRectRecord(
+                    it.left + offsetPx.x / sx,
+                    it.top + offsetPx.y / sy,
+                    it.right + offsetPx.x / sx,
+                    it.bottom + offsetPx.y / sy,
+                )
+            },
+        )
+        drawShapeRecord(moved, sx, sy)
     }
 }
 
-private fun DrawScope.drawStroke(
-    points: List<StrokePointRecord>,
+private fun DrawScope.drawTextNote(
+    annotation: AnnotationRecord,
+    sx: Float,
+    sy: Float,
+    offsetPx: Offset,
+    textMeasurer: TextMeasurer?,
+    palette: ReadingPalette?,
+) {
+    val rect = annotation.rects.firstOrNull() ?: return
+    val left = rect.left * sx + offsetPx.x
+    val top = rect.top * sy + offsetPx.y
+    val width = (rect.right - rect.left) * sx
+    val height = (rect.bottom - rect.top) * sy
+    if (width <= 0f || height <= 0f) return
+    val accent = Color(annotation.style.colorArgb.toInt())
+    val fill = annotation.style.fillColorArgb?.let { Color(it.toInt()) } ?: accent.copy(alpha = 0.18f)
+    val corner = CornerRadius(minOf(width, height) * 0.12f)
+    drawRoundRect(fill, Offset(left, top), Size(width, height), corner)
+    drawRoundRect(accent.copy(alpha = 0.85f), Offset(left, top), Size(width, height), corner, style = Stroke(width = 2f))
+    drawRoundRect(accent, Offset(left, top), Size(5f * sx / 1.7f, height), CornerRadius(2f))
+    val measurer = textMeasurer ?: return
+    val fontSize = (annotation.style.fontSizePt * sx).coerceIn(9f, 48f)
+    val layout = measurer.measure(
+        text = annotation.text,
+        style = TextStyle(
+            color = palette?.ink ?: Color(0xFF241A10),
+            fontSize = fontSize.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = (fontSize * 1.45f).sp,
+        ),
+        overflow = TextOverflow.Ellipsis,
+        maxLines = max(1, (height / (fontSize * 1.45f)).toInt()),
+        constraints = androidx.compose.ui.unit.Constraints(
+            maxWidth = (width - 14f).coerceAtLeast(8f).roundToInt(),
+            maxHeight = (height - 8f).coerceAtLeast(8f).roundToInt(),
+        ),
+    )
+    drawText(layout, topLeft = Offset(left + 9f, top + 5f))
+}
+
+private fun DrawScope.drawShapeDraft(
+    kind: AnnotationType,
+    start: Offset,
+    end: Offset,
     sx: Float,
     sy: Float,
     color: Color,
     widthPx: Float,
-    pressureEnabled: Boolean,
 ) {
-    if (points.isEmpty()) return
-    if (points.size == 1) {
-        val p = points[0]
-        drawCircle(color, radius = (widthPx * 0.5f).coerceAtLeast(1f), center = Offset(p.x * sx, p.y * sy))
-        return
+    val width = widthPx.coerceAtLeast(1.2f)
+    val stroke = Stroke(width = width, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val rect = AnnotationGeometry.normalizedRect(start, end)
+    val topLeft = Offset(rect.left, rect.top)
+    val size = Size(rect.width, rect.height)
+    when (kind) {
+        AnnotationType.LINE -> drawLine(color, start, end, strokeWidth = width, cap = StrokeCap.Round)
+        AnnotationType.ARROW -> {
+            drawLine(color, start, end, strokeWidth = width, cap = StrokeCap.Round)
+            val angle = kotlin.math.atan2(end.y - start.y, end.x - start.x)
+            val length = max(width * 4.2f, 14f).coerceAtMost((end - start).getDistance() * 0.6f)
+            val spread = 0.46f
+            drawLine(color, end, Offset(end.x - length * kotlin.math.cos(angle - spread), end.y - length * kotlin.math.sin(angle - spread)), strokeWidth = width, cap = StrokeCap.Round)
+            drawLine(color, end, Offset(end.x - length * kotlin.math.cos(angle + spread), end.y - length * kotlin.math.sin(angle + spread)), strokeWidth = width, cap = StrokeCap.Round)
+        }
+        AnnotationType.RECTANGLE -> drawRoundRect(color, topLeft, size, CornerRadius(0f), style = stroke)
+        AnnotationType.ROUNDED_RECTANGLE -> drawRoundRect(color, topLeft, size, CornerRadius(minOf(size.width, size.height) * 0.16f), style = stroke)
+        AnnotationType.ELLIPSE -> drawOval(color, topLeft, size, style = stroke)
+        AnnotationType.TRIANGLE -> {
+            val path = Path().apply {
+                moveTo(rect.center.x, rect.top)
+                lineTo(rect.right, rect.bottom)
+                lineTo(rect.left, rect.bottom)
+                close()
+            }
+            drawPath(path, color, style = stroke)
+        }
+        else -> Unit
     }
-    val avgPressure = if (pressureEnabled) points.map { it.pressure }.average().toFloat().coerceIn(0.35f, 1f) else 1f
-    val strokeWidth = (widthPx * (0.55f + 0.45f * avgPressure)).coerceAtLeast(1.1f)
-    val path = Path()
-    val first = points[0]
-    path.moveTo(first.x * sx, first.y * sy)
-    for (i in 1 until points.size) {
-        val prev = points[i - 1]
-        val cur = points[i]
-        val midX = ((prev.x + cur.x) / 2f) * sx
-        val midY = ((prev.y + cur.y) / 2f) * sy
-        path.quadraticTo(prev.x * sx, prev.y * sy, midX, midY)
-    }
-    val last = points.last()
-    path.lineTo(last.x * sx, last.y * sy)
-    drawPath(
-        path = path,
-        color = color,
-        style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
-    )
 }

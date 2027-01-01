@@ -47,6 +47,14 @@ class StringsTest {
     }
 
     @Test
+    fun zoomPercentShouldBeLocalised() {
+        assertEquals("۱۴۰٪", stringsFor(AppLanguage.FA).zoomPercent(140))
+        assertEquals("100%", stringsFor(AppLanguage.EN).zoomPercent(100))
+        assertEquals("قلم", stringsFor(AppLanguage.FA).toolPen)
+        assertEquals("Highlighter", stringsFor(AppLanguage.EN).toolHighlighter)
+    }
+
+    @Test
     fun preferenceEnumsShouldParseKeysAndFallBackSafely() {
         assertEquals(PageFilterName.NIGHT_SOFT, PageFilterName.fromKey("NIGHT"))
         assertEquals(PageFilterName.NORMAL, PageFilterName.fromKey("bogus"))

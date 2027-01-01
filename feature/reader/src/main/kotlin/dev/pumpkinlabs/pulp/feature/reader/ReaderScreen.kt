@@ -30,6 +30,7 @@ import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -70,9 +72,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -89,11 +92,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.common.EvidenceFlags
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.data.PageFilterName
 import dev.pumpkinlabs.pulp.core.data.ReaderThemeName
 import dev.pumpkinlabs.pulp.core.ui.components.PageFilters
@@ -118,6 +123,8 @@ private val PEN_COLORS = listOf(
 
 private val PEN_WIDTHS = listOf(1.5f, 3f, 5.5f)
 
+private const val ZOOM_STEP = 1.25f
+
 @Composable
 fun ReaderScreen(
     documentId: String,
@@ -134,18 +141,21 @@ fun ReaderScreen(
     var paletteOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
     var toast by remember { mutableStateOf<String?>(null) }
+    var pendingNote by remember { mutableStateOf<PendingNote?>(null) }
     val bookmarkPulse = remember { Animatable(1f) }
 
     BackHandler {
         when {
+            pendingNote != null -> pendingNote = null
             paletteOpen -> paletteOpen = false
-            state.penMode -> viewModel.setPenMode(false)
+            state.selectedId != null -> viewModel.select(null)
+            state.annotationActive -> viewModel.setTool(AnnotationTool.SELECT)
             else -> onBack()
         }
     }
 
-    LaunchedEffect(chromeVisible, state.penMode, paletteOpen, state.currentPage) {
-        if (chromeVisible && !state.penMode && !paletteOpen && !EvidenceFlags.pinReaderChrome) {
+    LaunchedEffect(chromeVisible, state.annotationActive, paletteOpen, state.currentPage) {
+        if (chromeVisible && !state.annotationActive && !paletteOpen && !EvidenceFlags.pinReaderChrome) {
             delay(4200)
             chromeVisible = false
         }
@@ -209,7 +219,41 @@ fun ReaderScreen(
                 }
                 LaunchedEffect(currentPage) {
                     sliderValue = currentPage.toFloat()
-                    zoom = ZoomState()
+                }
+
+                fun animateZoomTo(target: ZoomState) {
+                    if (reduce) {
+                        zoom = target
+                        return
+                    }
+                    scope.launch {
+                        val start = zoom
+                        val anim = Animatable(0f)
+                        anim.animateTo(1f, tween(220)) {
+                            zoom = ZoomState(
+                                zoom = start.zoom + (target.zoom - start.zoom) * value,
+                                offset = start.offset + (target.offset - start.offset) * value,
+                            )
+                        }
+                    }
+                }
+
+                fun zoomTo(targetZoom: Float, centroid: Offset) {
+                    animateZoomTo(ZoomMath.zoomAround(zoom, targetZoom, centroid, viewport.value))
+                }
+
+                fun zoomBy(factor: Float) {
+                    animateZoomTo(ZoomMath.stepZoom(zoom, factor, viewport.value))
+                }
+
+                fun toggleFitWidth() {
+                    if (zoom.zoom > 1.05f) {
+                        animateZoomTo(ZoomState())
+                    } else {
+                        val aspect = (state.pageSize.width / state.pageSize.height).coerceAtLeast(0.05f)
+                        val target = ZoomMath.fitWidthZoom(viewport.value, aspect, 52f, 52f)
+                        zoomTo(target, Offset(viewport.value.width / 2f, viewport.value.height / 2f))
+                    }
                 }
 
                 // Smooth comfort-filter transition (colour matrix interpolation).
@@ -243,95 +287,62 @@ fun ReaderScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged { viewport.value = Size(it.width.toFloat(), it.height.toFloat()) },
-                ) {
-                    if (state.pagedMode) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipToBounds()
-                                .pointerInput(pageCount) {
-                                    awaitEachGesture {
-                                        awaitFirstDown(requireUnconsumed = false)
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val pressed = event.changes.count { it.pressed }
-                                            if (pressed == 0) break
-                                            if (pressed >= 2 || zoom.zoom > 1.01f) {
-                                                val zoomChange = event.calculateZoom()
-                                                val pan = event.calculatePan()
-                                                val centroid = event.calculateCentroid(useCurrent = true)
-                                                if (zoomChange != 1f || pan != Offset.Zero) {
-                                                    zoom = ZoomMath.transform(zoom, zoomChange, pan, centroid, viewport.value)
-                                                }
-                                                event.changes.forEach { if (it.positionChanged()) it.consume() }
-                                            }
+                        .onSizeChanged { viewport.value = Size(it.width.toFloat(), it.height.toFloat()) }
+                        .pointerInput(pageCount, state.tool) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.count { it.pressed }
+                                    if (pressed == 0) break
+                                    if (state.tool == AnnotationTool.SELECT && (pressed >= 2 || zoom.zoom > 1.01f)) {
+                                        val zoomChange = event.calculateZoom()
+                                        val pan = event.calculatePan()
+                                        val centroid = event.calculateCentroid(useCurrent = true)
+                                        if (zoomChange != 1f || pan != Offset.Zero) {
+                                            zoom = ZoomMath.transform(zoom, zoomChange, pan, centroid, viewport.value)
                                         }
+                                        event.changes.forEach { if (it.positionChanged()) it.consume() }
                                     }
-                                }
-                                .pointerInput(state.penMode) {
-                                    detectTapGestures(
-                                        onTap = { if (!state.penMode) chromeVisible = !chromeVisible },
-                                        onDoubleTap = { tap ->
-                                            if (!state.penMode) {
-                                                val target = ZoomMath.doubleTap(zoom, tap, viewport.value)
-                                                if (reduce) {
-                                                    zoom = target
-                                                } else {
-                                                    scope.launch {
-                                                        val start = zoom
-                                                        val anim = Animatable(0f)
-                                                        anim.animateTo(1f, tween(220)) { zoom = ZoomState(start.zoom + (target.zoom - start.zoom) * value, start.offset + (target.offset - start.offset) * value) }
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    )
-                                },
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = zoom.zoom
-                                        scaleY = zoom.zoom
-                                        translationX = zoom.offset.x
-                                        translationY = zoom.offset.y
-                                    },
-                            ) {
-                                HorizontalPager(
-                                    state = pagerState,
-                                    modifier = Modifier.fillMaxSize(),
-                                    userScrollEnabled = !state.penMode && zoom.zoom <= 1.01f,
-                                    beyondViewportPageCount = 1,
-                                    pageSpacing = 0.dp,
-                                ) { page ->
-                                    ReaderPage(
-                                        page = page,
-                                        initialPageSize = if (page == currentPage) state.pageSize else (viewModel.cachedPageSize(page) ?: state.pageSize),
-                                        state = state,
-                                        viewModel = viewModel,
-                                        strings = strings,
-                                        palette = palette,
-                                        colorFilter = colorFilter,
-                                        renderWidthPx = renderWidth,
-                                        continuous = false,
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                    )
                                 }
                             }
                         }
-                    } else {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize().pointerInput(state.penMode) {
-                                detectTapGestures(onTap = { if (!state.penMode) chromeVisible = !chromeVisible })
+                        .pointerInput(state.tool) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive) {
+                                        chromeVisible = !chromeVisible
+                                    }
+                                },
+                                onDoubleTap = { tap ->
+                                    if (state.tool == AnnotationTool.SELECT) {
+                                        val target = ZoomMath.doubleTap(zoom, tap, viewport.value)
+                                        animateZoomTo(target)
+                                    }
+                                },
+                            )
+                        },
+                ) {
+                    val scrollEnabled = !state.annotationActive && zoom.zoom <= 1.01f
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .graphicsLayer {
+                                scaleX = zoom.zoom
+                                scaleY = zoom.zoom
+                                translationX = zoom.offset.x
+                                translationY = zoom.offset.y
                             },
-                            contentPadding = PaddingValues(top = 86.dp, bottom = 110.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            items(pageCount) { page ->
+                    ) {
+                        if (state.pagedMode) {
+                            HorizontalPager(
+                                state = pagerState,
+                                modifier = Modifier.fillMaxSize(),
+                                userScrollEnabled = scrollEnabled,
+                                beyondViewportPageCount = 1,
+                                pageSpacing = 0.dp,
+                            ) { page ->
                                 ReaderPage(
                                     page = page,
                                     initialPageSize = if (page == currentPage) state.pageSize else (viewModel.cachedPageSize(page) ?: state.pageSize),
@@ -340,18 +351,65 @@ fun ReaderScreen(
                                     strings = strings,
                                     palette = palette,
                                     colorFilter = colorFilter,
-                                    renderWidthPx = (viewport.value.width * 1.0f).coerceIn(720f, 1440f),
-                                    continuous = true,
+                                    renderWidthPx = renderWidth,
+                                    continuous = false,
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,
+                                    onRequestNote = { notePage, x, y, existingId, initialText ->
+                                        pendingNote = PendingNote(notePage, x, y, existingId, initialText)
+                                    },
                                 )
+                            }
+                        } else {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                userScrollEnabled = scrollEnabled,
+                                contentPadding = PaddingValues(top = 86.dp, bottom = 110.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(pageCount) { page ->
+                                    ReaderPage(
+                                        page = page,
+                                        initialPageSize = if (page == currentPage) state.pageSize else (viewModel.cachedPageSize(page) ?: state.pageSize),
+                                        state = state,
+                                        viewModel = viewModel,
+                                        strings = strings,
+                                        palette = palette,
+                                        colorFilter = colorFilter,
+                                        renderWidthPx = (viewport.value.width * 1.0f).coerceIn(720f, 1440f),
+                                        continuous = true,
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedVisibilityScope = animatedVisibilityScope,
+                                        onRequestNote = { notePage, x, y, existingId, initialText ->
+                                            pendingNote = PendingNote(notePage, x, y, existingId, initialText)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
 
+                    // Zoom controls (right edge in LTR, left edge in RTL via CenterEnd)
+                    AnimatedVisibility(
+                        visible = (chromeVisible || state.annotationActive || paletteOpen) && state.tool == AnnotationTool.SELECT,
+                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+                        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { 0 },
+                        exit = fadeOut(tween(140)),
+                    ) {
+                        ZoomControls(
+                            zoomPercent = (zoom.zoom * 100f).roundToInt(),
+                            palette = palette,
+                            strings = strings,
+                            onZoomIn = { zoomBy(ZOOM_STEP) },
+                            onZoomOut = { zoomBy(1f / ZOOM_STEP) },
+                            onResetOrFit = { toggleFitWidth() },
+                        )
+                    }
+
                     // Floating top chrome
                     AnimatedVisibility(
-                        visible = chromeVisible || state.penMode || paletteOpen,
+                        visible = chromeVisible || state.annotationActive || paletteOpen,
                         modifier = Modifier.align(Alignment.TopCenter),
                         enter = slideInVertically(tween(320)) { -it } + fadeIn(tween(200)),
                         exit = slideOutVertically(tween(260)) { -it } + fadeOut(tween(180)),
@@ -374,19 +432,19 @@ fun ReaderScreen(
                             },
                             onPen = {
                                 paletteOpen = false
-                                viewModel.setPenMode(!state.penMode)
+                                viewModel.setTool(if (state.annotationActive) AnnotationTool.SELECT else AnnotationTool.PEN)
                             },
                             onPalette = {
-                                viewModel.setPenMode(false)
+                                viewModel.setTool(AnnotationTool.SELECT)
                                 paletteOpen = !paletteOpen
                             },
                             onMode = { viewModel.setPagedMode(!state.pagedMode) },
                         )
                     }
 
-                    // Floating bottom chrome / pen dock / palette
+                    // Floating bottom chrome / tool dock / palette / selection bar
                     AnimatedVisibility(
-                        visible = chromeVisible || state.penMode || paletteOpen,
+                        visible = chromeVisible || state.annotationActive || paletteOpen || state.selectedId != null,
                         modifier = Modifier.align(Alignment.BottomCenter),
                         enter = slideInVertically(tween(320)) { it } + fadeIn(tween(200)),
                         exit = slideOutVertically(tween(260)) { it } + fadeOut(tween(180)),
@@ -411,18 +469,48 @@ fun ReaderScreen(
                                     onFilter = viewModel::setFilter,
                                 )
                             }
-                            if (state.penMode) {
-                                PenDock(
+                            if (state.annotationActive) {
+                                ToolDock(
                                     state = state,
                                     strings = strings,
                                     palette = palette,
+                                    onTool = viewModel::setTool,
+                                    onPenStyle = viewModel::setPenStyle,
+                                    onShape = viewModel::setShapeKind,
                                     onColor = viewModel::setPenColor,
                                     onWidth = viewModel::setPenWidth,
                                     onUndo = viewModel::undo,
                                     onRedo = viewModel::redo,
-                                    onDone = { viewModel.setPenMode(false) },
+                                    onDone = { viewModel.setTool(AnnotationTool.SELECT) },
                                 )
                             } else {
+                                val selected = state.selectedAnnotation
+                                if (selected != null) {
+                                    SelectionBar(
+                                        selected = selected,
+                                        strings = strings,
+                                        palette = palette,
+                                        onEditNote = if (selected.typeOrdinal == AnnotationType.STICKY_NOTE.ordinal || selected.typeOrdinal == AnnotationType.TEXT_BOX.ordinal) {
+                                            {
+                                                val rect = selected.rects.firstOrNull()
+                                                pendingNote = PendingNote(
+                                                    page = selected.pageIndex,
+                                                    x = rect?.left ?: 0f,
+                                                    y = rect?.top ?: 0f,
+                                                    existingId = selected.id,
+                                                    initialText = selected.text,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                        onDelete = {
+                                            viewModel.deleteAnnotation(selected.id)
+                                            toast = strings.annotationDeleted
+                                        },
+                                        onDeselect = { viewModel.select(null) },
+                                    )
+                                }
                                 ReaderBottomBar(
                                     currentPage = currentPage,
                                     pageCount = pageCount,
@@ -462,6 +550,23 @@ fun ReaderScreen(
                         }
                     }
                 }
+
+                pendingNote?.let { note ->
+                    NoteDialog(
+                        note = note,
+                        strings = strings,
+                        palette = palette,
+                        onSave = { text ->
+                            if (note.existingId != null) {
+                                viewModel.updateNoteText(note.existingId, text)
+                            } else {
+                                viewModel.addNote(note.page, note.x, note.y, text)
+                            }
+                            pendingNote = null
+                        },
+                        onDismiss = { pendingNote = null },
+                    )
+                }
             }
         }
     }
@@ -495,6 +600,7 @@ private fun ReaderIconButton(
     enabled: Boolean = true,
     active: Boolean = false,
     filled: Boolean = false,
+    size: Dp = 40.dp,
     modifier: Modifier = Modifier,
 ) {
     SpringPressBox(
@@ -506,7 +612,7 @@ private fun ReaderIconButton(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
+                .size(size)
                 .clip(CircleShape)
                 .background(if (active) palette.accent.copy(alpha = 0.2f) else Color.Transparent),
             contentAlignment = Alignment.Center,
@@ -519,7 +625,7 @@ private fun ReaderIconButton(
                     active -> palette.accent
                     else -> palette.chromeInk
                 },
-                size = 21.dp,
+                size = if (size >= 40.dp) 21.dp else 18.dp,
                 filled = filled,
                 strokeWidth = 2f,
             )
@@ -585,7 +691,7 @@ private fun ReaderTopBar(
                 testTag = "pen_button",
                 palette = palette,
                 onClick = onPen,
-                active = state.penMode,
+                active = state.annotationActive,
             )
             ReaderIconButton(
                 icon = PulpIcon.PALETTE,
@@ -658,6 +764,367 @@ private fun ReaderBottomBar(
                 onClick = onNext,
                 enabled = currentPage < pageCount - 1,
             )
+        }
+    }
+}
+
+@Composable
+private fun ZoomControls(
+    zoomPercent: Int,
+    palette: ReadingPalette,
+    strings: PulpStrings,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onResetOrFit: () -> Unit,
+) {
+    ReaderBar(palette = palette, modifier = Modifier.testTag("zoom_controls")) {
+        Column(
+            modifier = Modifier.padding(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ReaderIconButton(PulpIcon.PLUS, strings.zoomIn, "zoom_in", palette, onZoomIn)
+            SpringPressBox(
+                onClick = onResetOrFit,
+                contentDescription = if (zoomPercent > 105) strings.zoomReset else strings.zoomFitWidth,
+                testTag = "zoom_reset",
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = strings.zoomPercent(zoomPercent),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            ReaderIconButton(PulpIcon.MINUS, strings.zoomOut, "zoom_out", palette, onZoomOut)
+        }
+    }
+}
+
+@Composable
+private fun ReaderChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    palette: ReadingPalette,
+    contentDescription: String? = null,
+) {
+    SpringPressBox(
+        onClick = onClick,
+        contentDescription = contentDescription ?: text,
+        testTag = testTag,
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (selected) palette.accent else palette.chromeInk.copy(alpha = 0.07f))
+                .border(
+                    1.dp,
+                    if (selected) Color.Transparent else palette.chromeInk.copy(alpha = 0.12f),
+                    RoundedCornerShape(999.dp),
+                )
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+        ) {
+            Text(
+                text = text,
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                color = if (selected) Color.White else palette.chromeInk,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolDock(
+    state: ReaderUiState,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    onTool: (AnnotationTool) -> Unit,
+    onPenStyle: (PenStyle) -> Unit,
+    onShape: (ShapeKind) -> Unit,
+    onColor: (Long) -> Unit,
+    onWidth: (Float) -> Unit,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val tool = state.tool
+    ReaderBar(palette = palette, modifier = Modifier.fillMaxWidth().testTag("pen_dock")) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    ReaderIconButton(PulpIcon.PEN, strings.toolPen, "tool_pen", palette, { onTool(AnnotationTool.PEN) }, active = tool == AnnotationTool.PEN, size = 36.dp)
+                    ReaderIconButton(PulpIcon.HIGHLIGHTER, strings.toolHighlighter, "tool_highlighter", palette, { onTool(AnnotationTool.HIGHLIGHTER) }, active = tool == AnnotationTool.HIGHLIGHTER, size = 36.dp)
+                    ReaderIconButton(PulpIcon.ERASER, strings.toolEraser, "tool_eraser", palette, { onTool(AnnotationTool.ERASER) }, active = tool == AnnotationTool.ERASER, size = 36.dp)
+                    ReaderIconButton(PulpIcon.SHAPES, strings.toolShapes, "tool_shapes", palette, { onTool(AnnotationTool.SHAPES) }, active = tool == AnnotationTool.SHAPES, size = 36.dp)
+                    ReaderIconButton(PulpIcon.TEXT, strings.toolText, "tool_text", palette, { onTool(AnnotationTool.TEXT) }, active = tool == AnnotationTool.TEXT, size = 36.dp)
+                    ReaderIconButton(PulpIcon.CURSOR, strings.toolSelect, "tool_select", palette, { onTool(AnnotationTool.SELECT) }, active = tool == AnnotationTool.SELECT, size = 36.dp)
+                }
+                ReaderIconButton(PulpIcon.CHECK, strings.penDone, "pen_done", palette, onDone, active = true, size = 36.dp)
+            }
+            if (tool == AnnotationTool.PEN) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    PenStyle.entries.forEach { style ->
+                        val label = when (style) {
+                            PenStyle.BALLPOINT -> strings.penStyleBallpoint
+                            PenStyle.FINE_PEN -> strings.penStyleFine
+                            PenStyle.PENCIL -> strings.penStylePencil
+                            PenStyle.BRUSH -> strings.penStyleBrush
+                            PenStyle.MARKER -> strings.penStyleMarker
+                        }
+                        ReaderChip(label, state.penStyle == style, { onPenStyle(style) }, "pen_style_${style.name}", palette)
+                    }
+                }
+            }
+            if (tool == AnnotationTool.SHAPES) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    ShapeKind.entries.forEach { kind ->
+                        val label = when (kind) {
+                            ShapeKind.LINE -> strings.shapeLine
+                            ShapeKind.ARROW -> strings.shapeArrow
+                            ShapeKind.RECTANGLE -> strings.shapeRect
+                            ShapeKind.ROUNDED_RECTANGLE -> strings.shapeRoundedRect
+                            ShapeKind.ELLIPSE -> strings.shapeEllipse
+                            ShapeKind.TRIANGLE -> strings.shapeTriangle
+                        }
+                        ReaderChip(label, state.shapeKind == kind, { onShape(kind) }, "shape_${kind.name}", palette)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    PEN_COLORS.forEachIndexed { index, argb ->
+                        val selected = state.penColorArgb == argb
+                        val scale by animateFloatAsState(if (selected) 1.16f else 1f, PulpMotion.pop, label = "penColor")
+                        SpringPressBox(
+                            onClick = { onColor(argb) },
+                            contentDescription = "${strings.inkColorsLabel} ${strings.num(index + 1)}",
+                            testTag = "pen_color_$index",
+                            modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(argb.toInt()))
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) palette.accent else palette.chromeInk.copy(alpha = 0.25f),
+                                        shape = CircleShape,
+                                    ),
+                            )
+                        }
+                    }
+                    PEN_WIDTHS.forEachIndexed { index, width ->
+                        val selected = kotlin.math.abs(state.penWidthPt - width) < 0.01f
+                        SpringPressBox(
+                            onClick = { onWidth(width) },
+                            contentDescription = "${strings.strokeWidthLabel} ${strings.num(index + 1)}",
+                            testTag = "pen_width_$index",
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(if (selected) palette.accent.copy(alpha = 0.2f) else Color.Transparent),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(modifier = Modifier.size(18.dp)) {
+                                    drawCircle(palette.chromeInk, radius = (2.6f + index * 2.6f) * density / 2f)
+                                }
+                            }
+                        }
+                    }
+                }
+                ReaderIconButton(PulpIcon.UNDO, strings.undoActionShort, "pen_undo", palette, onUndo, enabled = state.canUndo, size = 36.dp)
+                ReaderIconButton(PulpIcon.REDO, strings.redoActionShort, "pen_redo", palette, onRedo, enabled = state.canRedo, size = 36.dp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionBar(
+    selected: dev.pumpkinlabs.pulp.core.rust.AnnotationRecord,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    onEditNote: (() -> Unit)?,
+    onDelete: () -> Unit,
+    onDeselect: () -> Unit,
+) {
+    ReaderBar(palette = palette, modifier = Modifier.fillMaxWidth().testTag("selection_bar")) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = strings.selectionHint,
+                style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                color = palette.inkMuted,
+                modifier = Modifier.weight(1f),
+            )
+            if (onEditNote != null) {
+                SpringPressBox(onClick = onEditNote, contentDescription = strings.toolText, testTag = "selection_edit") {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.chromeInk.copy(alpha = 0.08f))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Text(strings.toolText, color = palette.chromeInk, style = androidx.compose.material3.MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            SpringPressBox(onClick = onDelete, contentDescription = strings.deleteAction, testTag = "selection_delete") {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFC2456A))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    PulpIconView(icon = PulpIcon.TRASH, contentDescription = null, tint = Color.White, size = 15.dp)
+                    Text(strings.deleteAction, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+            ReaderIconButton(PulpIcon.CLOSE, strings.closeAction, "selection_close", palette, onDeselect)
+        }
+    }
+}
+
+@Composable
+private fun NoteDialog(
+    note: PendingNote,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember(note) { mutableStateOf(note.initialText) }
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(note) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.42f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.chrome)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(18.dp)
+                .testTag("note_dialog"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = strings.noteTitle,
+                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                color = palette.chromeInk,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.chromeInk.copy(alpha = 0.06f))
+                    .border(1.dp, palette.chromeInk.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                if (text.isEmpty()) {
+                    Text(
+                        text = strings.noteHint,
+                        color = palette.inkMuted.copy(alpha = 0.8f),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                BasicTextField(
+                    value = text,
+                    onValueChange = { if (it.length <= 2000) text = it },
+                    textStyle = TextStyle(color = palette.chromeInk, fontSize = 15.sp),
+                    cursorBrush = SolidColor(palette.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) onSave(text) }),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).focusRequester(focusRequester).testTag("note_field"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                SpringPressBox(
+                    onClick = onDismiss,
+                    contentDescription = strings.cancelAction,
+                    testTag = "note_cancel",
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.chromeInk.copy(alpha = 0.08f))
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.cancelAction, color = palette.chromeInk, style = androidx.compose.material3.MaterialTheme.typography.labelLarge)
+                    }
+                }
+                SpringPressBox(
+                    onClick = { if (text.isNotBlank()) onSave(text) },
+                    contentDescription = strings.saveAction,
+                    testTag = "note_save",
+                    enabled = text.isNotBlank(),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (text.isNotBlank()) palette.accent else palette.accent.copy(alpha = 0.4f))
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(strings.saveAction, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
     }
 }
@@ -813,92 +1280,6 @@ private fun FilterSwatch(
                 }
             }
             Text(label, style = androidx.compose.material3.MaterialTheme.typography.labelSmall, color = if (selected) palette.accent else palette.inkMuted, maxLines = 1)
-        }
-    }
-}
-
-@Composable
-private fun PenDock(
-    state: ReaderUiState,
-    strings: PulpStrings,
-    palette: ReadingPalette,
-    onColor: (Long) -> Unit,
-    onWidth: (Float) -> Unit,
-    onUndo: () -> Unit,
-    onRedo: () -> Unit,
-    onDone: () -> Unit,
-) {
-    ReaderBar(palette = palette, modifier = Modifier.fillMaxWidth().testTag("pen_dock")) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PEN_COLORS.forEachIndexed { index, argb ->
-                    val selected = state.penColorArgb == argb
-                    val scale by animateFloatAsState(if (selected) 1.18f else 1f, PulpMotion.pop, label = "penColor")
-                    SpringPressBox(
-                        onClick = { onColor(argb) },
-                        contentDescription = "${strings.inkColorsLabel} ${strings.num(index + 1)}",
-                        testTag = "pen_color_$index",
-                        modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale },
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Color(argb.toInt()))
-                                .border(
-                                    width = if (selected) 2.5.dp else 1.dp,
-                                    color = if (selected) palette.accent else palette.chromeInk.copy(alpha = 0.25f),
-                                    shape = CircleShape,
-                                ),
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                SpringPressBox(onClick = onDone, contentDescription = strings.penDone, testTag = "pen_done") {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.accent)
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        PulpIconView(icon = PulpIcon.CHECK, contentDescription = null, tint = Color.White, size = 15.dp, strokeWidth = 2.4f)
-                        Text(strings.penDone, color = Color.White, style = androidx.compose.material3.MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                PEN_WIDTHS.forEachIndexed { index, width ->
-                    val selected = kotlin.math.abs(state.penWidthPt - width) < 0.01f
-                    SpringPressBox(
-                        onClick = { onWidth(width) },
-                        contentDescription = "${strings.strokeWidthLabel} ${strings.num(index + 1)}",
-                        testTag = "pen_width_$index",
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(if (selected) palette.accent.copy(alpha = 0.2f) else Color.Transparent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Canvas(modifier = Modifier.size(20.dp)) {
-                                drawCircle(palette.chromeInk, radius = (3f + index * 3f) * density / 2f)
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                if (state.saving) {
-                    Text(strings.annotationsSaved, color = palette.inkMuted, style = androidx.compose.material3.MaterialTheme.typography.labelSmall)
-                }
-                ReaderIconButton(PulpIcon.UNDO, strings.undoActionShort, "pen_undo", palette, onUndo, enabled = state.canUndo)
-                ReaderIconButton(PulpIcon.REDO, strings.redoActionShort, "pen_redo", palette, onRedo, enabled = state.canRedo)
-            }
         }
     }
 }

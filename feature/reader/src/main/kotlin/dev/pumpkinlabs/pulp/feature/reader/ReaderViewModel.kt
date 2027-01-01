@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
@@ -18,6 +19,8 @@ import dev.pumpkinlabs.pulp.core.data.ReaderThemeName
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfSession
 import dev.pumpkinlabs.pulp.core.rust.AnnotationRecord
 import dev.pumpkinlabs.pulp.core.rust.AnnotationStyleRecord
+import dev.pumpkinlabs.pulp.core.rust.PageRectRecord
+import dev.pumpkinlabs.pulp.core.rust.PulpCore
 import dev.pumpkinlabs.pulp.core.rust.StrokePointRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +31,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
 
 enum class ReaderError { NOT_FOUND, CORRUPT, TOO_LARGE, OPEN_FAILED, STORAGE }
 
@@ -43,7 +49,10 @@ data class ReaderUiState(
     val readingTheme: ReaderThemeName = ReaderThemeName.PAPER,
     val pageFilter: PageFilterName = PageFilterName.NORMAL,
     val pagedMode: Boolean = true,
-    val penMode: Boolean = false,
+    val tool: AnnotationTool = AnnotationTool.SELECT,
+    val penStyle: PenStyle = PenStyle.BALLPOINT,
+    val shapeKind: ShapeKind = ShapeKind.RECTANGLE,
+    val selectedId: String? = null,
     val penColorArgb: Long = 0xFFE0661B,
     val penWidthPt: Float = 3f,
     val canUndo: Boolean = false,
@@ -53,7 +62,17 @@ data class ReaderUiState(
     val passwordWrong: Boolean = false,
     val language: AppLanguage = AppLanguage.FA,
     val saving: Boolean = false,
-)
+) {
+    /** Any tool other than SELECT captures gestures on the page (pages do not swipe). */
+    val annotationActive: Boolean get() = tool != AnnotationTool.SELECT
+    val selectedAnnotation: AnnotationRecord? get() = annotations.firstOrNull { it.id == selectedId }
+}
+
+/**
+ * One undoable edit: the full set of affected records before and after the change. Add, delete,
+ * move/restyle and erase all reduce to this pair, so undo/redo is a single code path.
+ */
+private data class AnnotationEdit(val before: List<AnnotationRecord>, val after: List<AnnotationRecord>)
 
 class ReaderViewModel(application: Application, private val documentId: String) : ViewModel() {
     private val graph = PulpGraph.get(application)
@@ -71,8 +90,8 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     @Volatile
     private var firstPageLogged = false
     private var progressJob: Job? = null
-    private val undoStack = ArrayDeque<AnnotationRecord>()
-    private val redoStack = ArrayDeque<AnnotationRecord>()
+    private val undoStack = ArrayDeque<AnnotationEdit>()
+    private val redoStack = ArrayDeque<AnnotationEdit>()
 
     init {
         viewModelScope.launch {
@@ -164,6 +183,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             error = null,
             canUndo = false,
             canRedo = false,
+            selectedId = null,
         )
         store.touchOpened(documentId)
         persistProgress(initialPage)
@@ -246,8 +266,23 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         viewModelScope.launch { graph.settings.setPagedMode(paged) }
     }
 
+    fun setTool(tool: AnnotationTool) {
+        _state.value = _state.value.copy(
+            tool = tool,
+            selectedId = if (tool == AnnotationTool.SELECT) _state.value.selectedId else null,
+        )
+    }
+
     fun setPenMode(enabled: Boolean) {
-        _state.value = _state.value.copy(penMode = enabled)
+        setTool(if (enabled) AnnotationTool.PEN else AnnotationTool.SELECT)
+    }
+
+    fun setPenStyle(style: PenStyle) {
+        _state.value = _state.value.copy(penStyle = style)
+    }
+
+    fun setShapeKind(kind: ShapeKind) {
+        _state.value = _state.value.copy(shapeKind = kind)
     }
 
     fun setPenColor(argb: Long) {
@@ -258,39 +293,77 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         _state.value = _state.value.copy(penWidthPt = widthPt.coerceIn(0.5f, 24f))
     }
 
-    /** Saves a finished pen stroke through the Rust codec and the checksummed atomic store. */
+    fun select(id: String?) {
+        if (_state.value.selectedId != id) {
+            _state.value = _state.value.copy(selectedId = id)
+        }
+    }
+
+    private fun nextZ(pageIndex: Int): Int =
+        (_state.value.annotations.filter { it.pageIndex == pageIndex }.maxOfOrNull { it.zIndex } ?: 0) + 1
+
+    private fun baseStyle(colorArgb: Long, widthPt: Float, alpha: Float, brushOrdinal: Int, textureOrdinal: Int, smoothing: Float, pressure: Boolean, taper: Boolean, fontSizePt: Float = 12f, fill: Long? = null, seed: Long = 0L) =
+        AnnotationStyleRecord(
+            colorArgb = colorArgb,
+            alpha = alpha,
+            widthPt = widthPt,
+            brushOrdinal = brushOrdinal,
+            textureOrdinal = textureOrdinal,
+            smoothing = smoothing,
+            pressureEnabled = pressure,
+            taper = taper,
+            fontSizePt = fontSizePt,
+            fillColorArgb = fill,
+            seed = seed,
+        )
+
+    /** Saves a finished freehand stroke (pen or highlighter) through the Rust codec. */
     fun addStroke(pageIndex: Int, points: List<StrokePointRecord>) {
         if (points.size < 2) return
         val current = _state.value
         val now = System.currentTimeMillis()
-        val maxZ = current.annotations.filter { it.pageIndex == pageIndex }.maxOfOrNull { it.zIndex } ?: 0
+        val z = nextZ(pageIndex)
+        val highlighter = current.tool == AnnotationTool.HIGHLIGHTER
+        val pen = current.penStyle
+        val style = if (highlighter) {
+            baseStyle(
+                colorArgb = current.penColorArgb,
+                widthPt = current.penWidthPt * HighlighterProfile.WIDTH_FACTOR,
+                alpha = HighlighterProfile.ALPHA,
+                brushOrdinal = dev.pumpkinlabs.pulp.core.common.model.BrushKind.HIGHLIGHTER.ordinal,
+                textureOrdinal = 0,
+                smoothing = 0.5f,
+                pressure = false,
+                taper = false,
+            )
+        } else {
+            baseStyle(
+                colorArgb = current.penColorArgb,
+                widthPt = current.penWidthPt * pen.widthFactor,
+                alpha = pen.alpha,
+                brushOrdinal = pen.brush.ordinal,
+                textureOrdinal = pen.texture.ordinal,
+                smoothing = pen.smoothing,
+                pressure = pen.pressure,
+                taper = pen.taper,
+                seed = if (pen.texture != dev.pumpkinlabs.pulp.core.common.model.BrushTexture.SMOOTH) Random.nextLong() else 0L,
+            )
+        }
         viewModelScope.launch {
             val size = pageSizeFor(pageIndex)
             val record = AnnotationRecord(
                 id = UUID.randomUUID().toString(),
                 documentId = documentId,
                 pageIndex = pageIndex,
-                typeOrdinal = 0,
-                style = AnnotationStyleRecord(
-                    colorArgb = current.penColorArgb,
-                    alpha = 1f,
-                    widthPt = current.penWidthPt,
-                    brushOrdinal = 0,
-                    textureOrdinal = 0,
-                    smoothing = 0.35f,
-                    pressureEnabled = true,
-                    taper = true,
-                    fontSizePt = 12f,
-                    fillColorArgb = null,
-                    seed = 0L,
-                ),
+                typeOrdinal = if (highlighter) AnnotationType.HIGHLIGHT_FREEFORM.ordinal else AnnotationType.INK.ordinal,
+                style = style,
                 points = points,
                 rects = emptyList(),
                 text = "",
                 imageBytes = null,
                 imageMime = "image/png",
                 rotationDeg = 0f,
-                zIndex = maxZ + 1,
+                zIndex = z,
                 groupId = null,
                 locked = false,
                 pageWidthPt = size.width,
@@ -298,50 +371,232 @@ class ReaderViewModel(application: Application, private val documentId: String) 
                 createdAt = now,
                 updatedAt = now,
             )
-            _state.value = _state.value.copy(saving = true)
-            val saved = annotationStore.save(record)
-            if (saved) {
-                undoStack.addLast(record)
-                redoStack.clear()
-                _state.value = _state.value.copy(
-                    annotations = _state.value.annotations + record,
-                    canUndo = true,
-                    canRedo = false,
-                    saving = false,
-                )
-            } else {
-                _state.value = _state.value.copy(saving = false)
+            performEdit(AnnotationEdit(before = emptyList(), after = listOf(record)))
+        }
+    }
+
+    /** Saves a shape drawn by dragging from [start] to [end] (page points). */
+    fun addShape(pageIndex: Int, start: StrokePointRecord, end: StrokePointRecord) {
+        val current = _state.value
+        val kind = current.shapeKind.type
+        val now = System.currentTimeMillis()
+        val z = nextZ(pageIndex)
+        val box = AnnotationGeometry.isBoxShape(kind)
+        val rects = if (box) {
+            listOf(
+                PageRectRecord(
+                    left = min(start.x, end.x),
+                    top = min(start.y, end.y),
+                    right = max(start.x, end.x),
+                    bottom = max(start.y, end.y),
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        val points = if (box) emptyList() else listOf(start, end)
+        viewModelScope.launch {
+            val size = pageSizeFor(pageIndex)
+            val record = AnnotationRecord(
+                id = UUID.randomUUID().toString(),
+                documentId = documentId,
+                pageIndex = pageIndex,
+                typeOrdinal = kind.ordinal,
+                style = baseStyle(
+                    colorArgb = current.penColorArgb,
+                    widthPt = current.penWidthPt,
+                    alpha = 1f,
+                    brushOrdinal = dev.pumpkinlabs.pulp.core.common.model.BrushKind.SHAPE.ordinal,
+                    textureOrdinal = 0,
+                    smoothing = 0f,
+                    pressure = false,
+                    taper = false,
+                ),
+                points = points,
+                rects = rects,
+                text = "",
+                imageBytes = null,
+                imageMime = "image/png",
+                rotationDeg = 0f,
+                zIndex = z,
+                groupId = null,
+                locked = false,
+                pageWidthPt = size.width,
+                pageHeightPt = size.height,
+                createdAt = now,
+                updatedAt = now,
+            )
+            performEdit(AnnotationEdit(before = emptyList(), after = listOf(record)))
+        }
+    }
+
+    /** Saves a sticky note placed at (x, y) in page points. */
+    fun addNote(pageIndex: Int, x: Float, y: Float, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val current = _state.value
+        val now = System.currentTimeMillis()
+        val z = nextZ(pageIndex)
+        viewModelScope.launch {
+            val size = pageSizeFor(pageIndex)
+            val width = min(170f, (size.width - x).coerceAtLeast(60f))
+            val height = min(90f, (size.height - y).coerceAtLeast(40f))
+            val record = AnnotationRecord(
+                id = UUID.randomUUID().toString(),
+                documentId = documentId,
+                pageIndex = pageIndex,
+                typeOrdinal = AnnotationType.STICKY_NOTE.ordinal,
+                style = baseStyle(
+                    colorArgb = current.penColorArgb,
+                    widthPt = 1.4f,
+                    alpha = 1f,
+                    brushOrdinal = dev.pumpkinlabs.pulp.core.common.model.BrushKind.TEXT.ordinal,
+                    textureOrdinal = 0,
+                    smoothing = 0f,
+                    pressure = false,
+                    taper = false,
+                    fontSizePt = 11f,
+                    fill = 0x33F2A541L,
+                ),
+                points = emptyList(),
+                rects = listOf(PageRectRecord(x, y, x + width, y + height)),
+                text = trimmed.take(2000),
+                imageBytes = null,
+                imageMime = "image/png",
+                rotationDeg = 0f,
+                zIndex = z,
+                groupId = null,
+                locked = false,
+                pageWidthPt = size.width,
+                pageHeightPt = size.height,
+                createdAt = now,
+                updatedAt = now,
+            )
+            performEdit(AnnotationEdit(before = emptyList(), after = listOf(record)))
+        }
+    }
+
+    /** Replaces the text of an existing note. */
+    fun updateNoteText(id: String, text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val before = _state.value.annotations.firstOrNull { it.id == id } ?: return
+        val after = before.copy(text = trimmed.take(2000), updatedAt = System.currentTimeMillis())
+        viewModelScope.launch { performEdit(AnnotationEdit(before = listOf(before), after = listOf(after))) }
+    }
+
+    /** Moves an annotation by (dx, dy) page points using the Rust geometry helper. */
+    fun moveAnnotation(id: String, dx: Float, dy: Float) {
+        if (dx == 0f && dy == 0f) return
+        val before = _state.value.annotations.firstOrNull { it.id == id } ?: return
+        val after = runCatching { PulpCore.translate(before, dx, dy) }.getOrNull() ?: return
+        viewModelScope.launch { performEdit(AnnotationEdit(before = listOf(before), after = listOf(after))) }
+    }
+
+    /** Changes colour and/or width of an annotation. */
+    fun restyleAnnotation(id: String, colorArgb: Long? = null, widthPt: Float? = null) {
+        val before = _state.value.annotations.firstOrNull { it.id == id } ?: return
+        val style = before.style.copy(
+            colorArgb = colorArgb ?: before.style.colorArgb,
+            widthPt = widthPt?.coerceIn(0.5f, 32f) ?: before.style.widthPt,
+        )
+        val after = before.copy(style = style, updatedAt = System.currentTimeMillis())
+        viewModelScope.launch { performEdit(AnnotationEdit(before = listOf(before), after = listOf(after))) }
+    }
+
+    fun deleteAnnotation(id: String) {
+        val before = _state.value.annotations.firstOrNull { it.id == id } ?: return
+        viewModelScope.launch { performEdit(AnnotationEdit(before = listOf(before), after = emptyList())) }
+    }
+
+    /** Erases everything under the sampled eraser path on a page (stroke splitting in Rust). */
+    fun eraseAlong(pageIndex: Int, path: List<StrokePointRecord>, radiusPt: Float) {
+        if (path.isEmpty()) return
+        val current = _state.value
+        val targets = current.annotations.filter { it.pageIndex == pageIndex }
+        if (targets.isEmpty()) return
+        val radius = radiusPt.coerceIn(2f, 80f)
+        viewModelScope.launch {
+            val before = ArrayList<AnnotationRecord>()
+            val after = ArrayList<AnnotationRecord>()
+            for (annotation in targets) {
+                var pieces = listOf(annotation)
+                for (point in path) {
+                    val next = ArrayList<AnnotationRecord>()
+                    for (piece in pieces) {
+                        val result = runCatching { PulpCore.erase(piece, point.x, point.y, radius) }.getOrDefault(listOf(piece))
+                        next.addAll(result)
+                    }
+                    pieces = next
+                    if (pieces.isEmpty()) break
+                }
+                val unchanged = pieces.size == 1 && pieces[0].id == annotation.id
+                if (!unchanged) {
+                    before.add(annotation)
+                    after.addAll(pieces)
+                }
+            }
+            if (before.isNotEmpty()) {
+                performEdit(AnnotationEdit(before = before, after = after))
             }
         }
     }
 
+    private suspend fun performEdit(edit: AnnotationEdit) {
+        if (!applyEdit(edit, forward = true)) return
+        undoStack.addLast(edit)
+        while (undoStack.size > MAX_HISTORY) undoStack.removeFirst()
+        redoStack.clear()
+        _state.value = _state.value.copy(canUndo = undoStack.isNotEmpty(), canRedo = false)
+    }
+
+    private suspend fun applyEdit(edit: AnnotationEdit, forward: Boolean): Boolean {
+        val remove = if (forward) edit.after else edit.before
+        val add = if (forward) edit.before else edit.after
+        val addIds = add.map { it.id }.toSet()
+        val removeIds = remove.map { it.id }.toSet() - addIds
+        _state.value = _state.value.copy(saving = true)
+        var ok = true
+        for (id in removeIds) {
+            runCatching { annotationStore.delete(id) }.onFailure { ok = false }
+        }
+        for (record in add) {
+            val saved = runCatching { annotationStore.save(record) }.getOrDefault(false)
+            if (!saved) ok = false
+        }
+        if (!ok) {
+            _state.value = _state.value.copy(saving = false)
+            return false
+        }
+        val current = _state.value.annotations
+        val merged = current.filterNot { it.id in removeIds || it.id in addIds } + add
+        val sorted = merged.sortedWith(compareBy({ it.pageIndex }, { it.zIndex }, { it.createdAt }))
+        val selected = _state.value.selectedId?.takeIf { id -> sorted.any { it.id == id } }
+        _state.value = _state.value.copy(annotations = sorted, selectedId = selected, saving = false)
+        return true
+    }
+
     fun undo() {
-        val record = undoStack.removeLastOrNull() ?: return
+        val edit = undoStack.removeLastOrNull() ?: return
         viewModelScope.launch {
-            annotationStore.delete(record.id)
-            redoStack.addLast(record)
-            _state.value = _state.value.copy(
-                annotations = _state.value.annotations.filterNot { it.id == record.id },
-                canUndo = undoStack.isNotEmpty(),
-                canRedo = true,
-            )
+            if (applyEdit(edit, forward = false)) {
+                redoStack.addLast(edit)
+            } else {
+                undoStack.addLast(edit)
+            }
+            _state.value = _state.value.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
         }
     }
 
     fun redo() {
-        val record = redoStack.removeLastOrNull() ?: return
+        val edit = redoStack.removeLastOrNull() ?: return
         viewModelScope.launch {
-            val saved = annotationStore.save(record)
-            if (saved) {
-                undoStack.addLast(record)
-                _state.value = _state.value.copy(
-                    annotations = _state.value.annotations + record,
-                    canUndo = true,
-                    canRedo = redoStack.isNotEmpty(),
-                )
+            if (applyEdit(edit, forward = true)) {
+                undoStack.addLast(edit)
             } else {
-                redoStack.addLast(record)
+                redoStack.addLast(edit)
             }
+            _state.value = _state.value.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty())
         }
     }
 
@@ -355,6 +610,8 @@ class ReaderViewModel(application: Application, private val documentId: String) 
     }
 
     companion object {
+        private const val MAX_HISTORY = 80
+
         fun factory(documentId: String) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as Application

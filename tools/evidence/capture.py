@@ -422,6 +422,82 @@ def fresh_tour() -> None:
     dump_logcat("logcat_tour.txt")
 
 
+def stage3_tools_phase() -> None:
+    print("=== stage 3 tools, notes and zoom phase (fa) ===")
+    tap_tag("continue_card")
+    time.sleep(2.8)
+    wait_for_tag("reader_root", timeout=20)
+    ensure_chrome()
+    w, h = screen_size()
+    # zoom controls: zoom in twice, reset, fit width, back to 1x
+    tap_tag("zoom_in", settle=0.9)
+    tap_tag("zoom_in", settle=0.9)
+    screenshot("reader_zoom_fa.png")
+    tap_tag("zoom_reset", settle=1.1)
+    tap_tag("zoom_reset", settle=1.2)
+    screenshot("reader_fit_width_fa.png")
+    tap_tag("zoom_reset", settle=1.0)
+    # continuous scroll mode
+    tap_tag("mode_button", settle=1.4)
+    screenshot("reader_continuous_fa.png")
+    tap_tag("mode_button", settle=1.4)
+    # tools: brush pen with colour + thickness, pencil, highlighter, shapes, note, eraser, select
+    proc = start_recording()
+    time.sleep(0.6)
+    tap_top("pen_button", settle=1.0)
+    tap_tag("pen_style_BRUSH", settle=0.6)
+    tap_tag("pen_color_2", settle=0.5)
+    tap_tag("pen_width_2", settle=0.5)
+    swipe(int(w * 0.26), int(h * 0.36), int(w * 0.70), int(h * 0.40), 520, settle=0.5)
+    frame("pen_brush")
+    screenshot("reader_pen_styles_fa.png")
+    tap_tag("pen_style_PENCIL", settle=0.5)
+    swipe(int(w * 0.26), int(h * 0.46), int(w * 0.62), int(h * 0.50), 480, settle=0.5)
+    tap_tag("tool_highlighter", settle=0.7)
+    tap_tag("pen_color_5", settle=0.4)
+    tap_tag("pen_width_1", settle=0.4)
+    swipe(int(w * 0.22), int(h * 0.56), int(w * 0.78), int(h * 0.56), 600, settle=0.6)
+    screenshot("reader_highlighter_fa.png")
+    tap_tag("tool_shapes", settle=0.7)
+    tap_tag("shape_ARROW", settle=0.5)
+    swipe(int(w * 0.30), int(h * 0.64), int(w * 0.66), int(h * 0.68), 500, settle=0.5)
+    tap_tag("shape_ELLIPSE", settle=0.5)
+    swipe(int(w * 0.44), int(h * 0.30), int(w * 0.68), int(h * 0.40), 500, settle=0.6)
+    screenshot("reader_shapes_fa.png")
+    tap_tag("tool_text", settle=0.7)
+    shell(f"input tap {int(w * 0.5)} {int(h * 0.72)}")
+    wait_for_tag("note_dialog", timeout=8)
+    time.sleep(0.5)
+    type_text("Pulp%spage%snote")
+    time.sleep(0.6)
+    tap_tag("note_save", settle=1.0)
+    screenshot("reader_note_fa.png")
+    tap_tag("tool_eraser", settle=0.7)
+    swipe(int(w * 0.30), int(h * 0.56), int(w * 0.52), int(h * 0.56), 600, settle=0.8)
+    screenshot("reader_eraser_fa.png")
+    tap_tag("tool_select", settle=0.8)
+    selected = False
+    for frac in (0.48, 0.40, 0.56, 0.34):
+        x = int(w * frac)
+        y = int(h * (0.36 + (frac - 0.26) / 0.44 * 0.04))
+        shell(f"input tap {x} {y}")
+        time.sleep(0.8)
+        if has_tag("selection_bar"):
+            selected = True
+            break
+    if selected:
+        frame("selection")
+        screenshot("reader_selection_fa.png")
+        swipe(int(w * 0.48), int(h * 0.38), int(w * 0.48), int(h * 0.30), 450, settle=0.8)
+        tap_tag("selection_close", settle=0.6)
+    else:
+        screenshot("reader_selection_fa.png")
+        print("WARNING: selection tap missed every candidate point")
+    stop_recording(proc, "stage3_tools.gif")
+    dump_logcat("logcat_tools.txt")
+    tap_top("reader_back", settle=1.5)
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -682,7 +758,10 @@ def verify_outputs() -> None:
         "library_fa.png", "library_en.png", "library_list_fa.png", "library_search_fa.png",
         "reader_fa.png", "reader_en.png", "reader_palette_fa.png", "reader_palette_en.png",
         "reader_pen_fa.png", "reader_pen_en.png", "migration_library_fa.png", "migration_reader_fa.png",
-        "slice1_tour.gif",
+        "reader_zoom_fa.png", "reader_fit_width_fa.png", "reader_continuous_fa.png",
+        "reader_pen_styles_fa.png", "reader_highlighter_fa.png", "reader_shapes_fa.png",
+        "reader_note_fa.png", "reader_eraser_fa.png", "reader_selection_fa.png",
+        "slice1_tour.gif", "stage3_tools.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
     missing = []
@@ -729,6 +808,7 @@ def main() -> int:
     print("emulator booted; screen:", shell("wm size"))
     migration_phase()
     fresh_tour()
+    stage3_tools_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")
