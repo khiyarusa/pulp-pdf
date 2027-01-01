@@ -518,12 +518,15 @@ def make_reflow_epub() -> bytes:
     container = """<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"""
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
-        z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
-        z.writestr("META-INF/container.xml", container, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/content.opf", opf, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/text/ch1.xhtml", ch1, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/text/ch2.xhtml", ch2, compress_type=zipfile.ZIP_DEFLATED)
-        z.writestr("OEBPS/images/figure.png", figure, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr(_fixed_info("mimetype"), "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        for name, data in (
+            ("META-INF/container.xml", container),
+            ("OEBPS/content.opf", opf),
+            ("OEBPS/text/ch1.xhtml", ch1),
+            ("OEBPS/text/ch2.xhtml", ch2),
+        ):
+            z.writestr(_fixed_info(name), data, compress_type=zipfile.ZIP_DEFLATED)
+        z.writestr(_fixed_info("OEBPS/images/figure.png"), figure, compress_type=zipfile.ZIP_DEFLATED)
     return buf.getvalue()
 
 
@@ -601,6 +604,189 @@ cargo test -p pulp-core
     }
 
 
+def _fixed_info(name: str):
+    import zipfile
+
+    info = zipfile.ZipInfo(name, date_time=(2027, 1, 1, 0, 0, 0))
+    return info
+
+
+def _zip_bytes(entries: list[tuple[str, bytes]], stored_first: tuple[str, bytes] | None = None) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        if stored_first is not None:
+            z.writestr(_fixed_info(stored_first[0]), stored_first[1], compress_type=zipfile.ZIP_STORED)
+        for name, data in entries:
+            z.writestr(_fixed_info(name), data, compress_type=zipfile.ZIP_DEFLATED)
+    return buf.getvalue()
+
+
+def make_office_samples() -> dict[str, bytes]:
+    figure = png_bytes()
+    docx_doc = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<w:body>
+<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Office Report</w:t></w:r></w:p>
+<w:p><w:r><w:t>Word documents open in Pulp's reflow reader with headings, paragraphs, lists, tables and images extracted by the Rust core.</w:t></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Highlights</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:pPr></w:pPr><w:r><w:t>Tables render as real grids</w:t></w:r></w:p>
+<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/></w:pPr></w:pPr><w:r><w:t>Images travel with the document</w:t></w:r></w:p>
+<w:tbl>
+<w:tr><w:tc><w:p><w:r><w:t>Metric</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Value</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Note</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>Cold start</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>2.3 s</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Emulator</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>APK size</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>8.1 MB</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>arm64 release</w:t></w:r></w:p></w:tc></w:tr>
+<w:tr><w:tc><w:p><w:r><w:t>RAM</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>71 MB</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>100-page PDF</w:t></w:r></w:p></w:tc></w:tr>
+</w:tbl>
+<w:p><w:r><w:drawing><a:blip r:embed="rId5"/></w:drawing></w:r></w:p>
+<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Second Chapter</w:t></w:r></w:p>
+<w:p><w:r><w:t>Everything stays on the device: no network permission, no telemetry and originals are never modified.</w:t></w:r></w:p>
+</w:body></w:document>"""
+    docx_rels = """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/chart.png"/></Relationships>"""
+    docx_core = """<?xml version="1.0" encoding="UTF-8"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Office Report</dc:title><dc:creator>Pulp Samples</dc:creator></cp:coreProperties>"""
+    docx = _zip_bytes([
+        ("word/document.xml", docx_doc.encode("utf-8")),
+        ("word/_rels/document.xml.rels", docx_rels.encode("utf-8")),
+        ("docProps/core.xml", docx_core.encode("utf-8")),
+        ("word/media/chart.png", figure),
+    ])
+
+    odt_content = """<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">
+<office:body><office:text>
+<text:h text:outline-level="1">Open Document Notes</text:h>
+<text:p>OpenDocument text files use the same reflow reader: headings, lists, tables and images are all extracted offline.</text:p>
+<text:list><text:list-item><text:p>Fully offline extraction</text:p></text:list-item><text:list-item><text:p>Tables with real cells</text:p></text:list-item></text:list>
+<table:table table:name="Plan">
+<table:table-row><table:table-cell><text:p>Stage</text:p></table:table-cell><table:table-cell><text:p>Status</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell><text:p>Stage 04</text:p></table:table-cell><table:table-cell><text:p>Reflow formats</text:p></table:table-cell></table:table-row>
+<table:table-row><table:table-cell><text:p>Stage 05</text:p></table:table-cell><table:table-cell><text:p>Office documents</text:p></table:table-cell></table:table-row>
+</table:table>
+<text:p>Image below:</text:p>
+<draw:image xlink:href="Pictures/pic.png"/>
+<text:p>متن فارسی در سند اداری هم درست نمایش داده می‌شود.</text:p>
+</office:text></office:body></office:document-content>"""
+    odt_meta = """<?xml version="1.0" encoding="UTF-8"?>
+<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>Office Notes</dc:title><dc:creator>Pulp Samples</dc:creator></office:meta></office:document-meta>"""
+    odt = _zip_bytes(
+        [("content.xml", odt_content.encode("utf-8")), ("meta.xml", odt_meta.encode("utf-8")), ("Pictures/pic.png", figure)],
+        stored_first=("mimetype", b"application/vnd.oasis.opendocument.text"),
+    )
+
+    shared_items = ["Item", "Cost (USD)", "Design review", "Typography audit", "Rust core", "Reader polish", "Index work", "Release notes"]
+    shared_xml = "<sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"%d\" uniqueCount=\"%d\">%s</sst>" % (
+        len(shared_items),
+        len(shared_items),
+        "".join(f"<si><t>{item}</t></si>" for item in shared_items),
+    )
+    rows = ['<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>']
+    values = [
+        ("Typography audit", 120.5, "Done"),
+        ("Rust core", 480, "In progress"),
+        ("Reader polish", 95.25, "Next"),
+        ("Index work", 210, "Planned"),
+        ("Release notes", 35, "Planned"),
+    ]
+    for idx, (name, cost, note) in enumerate(values, start=2):
+        note_idx = shared_items.index(note) if note in shared_items else None
+        note_cell = f'<c r="C{idx}" t="s"><v>{note_idx}</v></c>' if note_idx is not None else f'<c r="C{idx}" t="inlineStr"><is><t>{note}</t></is></c>'
+        rows.append(
+            f'<row r="{idx}"><c r="A{idx}" t="inlineStr"><is><t>{name}</t></is></c><c r="B{idx}"><v>{cost}</v></c>{note_cell}</row>'
+        )
+    for idx in range(7, 46):
+        rows.append(
+            f'<row r="{idx}"><c r="A{idx}" t="inlineStr"><is><t>Task {idx - 6}</t></is></c><c r="B{idx}"><v>{idx * 10}</v></c><c r="C{idx}" t="inlineStr"><is><t>Queued</t></is></c></row>'
+        )
+    sheet1 = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>%s</sheetData></worksheet>' % "".join(rows)
+    sheet2 = '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Notes</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Second sheet of the workbook</t></is></c></row></sheetData></worksheet>'
+    xlsx_workbook = '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>'
+    xlsx_rels = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="worksheet" Target="worksheets/sheet2.xml"/></Relationships>'
+    xlsx_core = """<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Office Budget</dc:title></cp:coreProperties>"""
+    xlsx = _zip_bytes([
+        ("xl/workbook.xml", xlsx_workbook.encode("utf-8")),
+        ("xl/_rels/workbook.xml.rels", xlsx_rels.encode("utf-8")),
+        ("xl/sharedStrings.xml", shared_xml.encode("utf-8")),
+        ("xl/worksheets/sheet1.xml", sheet1.encode("utf-8")),
+        ("xl/worksheets/sheet2.xml", sheet2.encode("utf-8")),
+        ("docProps/core.xml", xlsx_core.encode("utf-8")),
+    ])
+
+    ods_rows = ['<table:table-row><table:table-cell office:value-type="string"><text:p>Month</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Readers</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Trend</text:p></table:table-cell></table:table-row>']
+    months = ["Farvardin", "Ordibehesht", "Khordad", "Tir", "Mordad", "Shahrivar", "Mehr", "Aban", "Azar", "Dey", "Bahman", "Esfand"]
+    for idx, month in enumerate(months):
+        readers = 120 + idx * 15
+        trend = "Up" if idx % 2 == 0 else "Steady"
+        ods_rows.append(
+            f'<table:table-row><table:table-cell office:value-type="string"><text:p>{month}</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="{readers}"><text:p>{readers}</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>{trend}</text:p></table:table-cell></table:table-row>'
+        )
+    ods_content = """<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+<office:body><office:spreadsheet><table:table table:name="Stats">%s</table:table></office:spreadsheet></office:body></office:document-content>""" % "".join(ods_rows)
+    ods_meta = """<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>Office Stats</dc:title></office:meta></office:document-meta>"""
+    ods = _zip_bytes(
+        [("content.xml", ods_content.encode("utf-8")), ("meta.xml", ods_meta.encode("utf-8"))],
+        stored_first=("mimetype", b"application/vnd.oasis.opendocument.spreadsheet"),
+    )
+
+    def pptx_slide(title: str, body: list[str]) -> bytes:
+        body_xml = "".join(f"<a:p><a:r><a:t>{line}</a:t></a:r></a:p>" for line in body)
+        return (
+            '<?xml version="1.0" encoding="UTF-8"?><p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><p:cSld><p:spTree>'
+            f'<p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:r><a:t>{title}</a:t></a:r></a:p></p:txBody></p:sp>'
+            f'<p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr><p:txBody>{body_xml}</p:txBody></p:sp>'
+            "</p:spTree></p:cSld></p:sld>"
+        ).encode("utf-8")
+
+    pptx_presentation = '<?xml version="1.0" encoding="UTF-8"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId3"/><p:sldId id="258" r:id="rId4"/></p:sldIdLst></p:presentation>'
+    pptx_rels = '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId2" Type="slide" Target="slides/slide1.xml"/><Relationship Id="rId3" Type="slide" Target="slides/slide2.xml"/><Relationship Id="rId4" Type="slide" Target="slides/slide3.xml"/></Relationships>'
+    pptx_core = """<?xml version="1.0" encoding="UTF-8"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Office Deck</dc:title><dc:creator>Pulp Samples</dc:creator></cp:coreProperties>"""
+    pptx = _zip_bytes([
+        ("ppt/presentation.xml", pptx_presentation.encode("utf-8")),
+        ("ppt/_rels/presentation.xml.rels", pptx_rels.encode("utf-8")),
+        ("ppt/slides/slide1.xml", pptx_slide("Pulp in three slides", ["One core in Rust", "One calm interface", "Everything offline"])),
+        ("ppt/slides/slide2.xml", pptx_slide("What opens now", ["PDF with annotations", "EPUB, FB2, MOBI, TXT, MD, HTML, RTF", "DOCX, ODT, XLSX, ODS, CSV, PPTX, ODP"])),
+        ("ppt/slides/slide3.xml", pptx_slide("Thank you", ["Questions and feedback welcome"])),
+        ("docProps/core.xml", pptx_core.encode("utf-8")),
+    ])
+
+    odp_content = """<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0">
+<office:body><office:presentation>
+<draw:page draw:name="Page1"><text:h text:outline-level="1">Slide Deck</text:h><text:p>OpenDocument presentations render as clean slides</text:p><text:p>Navigation stays smooth with the pager</text:p></draw:page>
+<draw:page draw:name="Page2"><text:h text:outline-level="1">Offline by design</text:h><text:p>No network permission</text:p><text:p>No telemetry</text:p></draw:page>
+</office:presentation></office:body></office:document-content>"""
+    odp_meta = """<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><office:meta><dc:title>Office Slides</dc:title><dc:creator>Pulp Samples</dc:creator></office:meta></office:document-meta>"""
+    odp = _zip_bytes(
+        [("content.xml", odp_content.encode("utf-8")), ("meta.xml", odp_meta.encode("utf-8"))],
+        stored_first=("mimetype", b"application/vnd.oasis.opendocument.presentation"),
+    )
+
+    csv_text = (
+        "Book,Format,Chapters,Note\n"
+        "The Art of Reading,PDF,6,Annotated sample\n"
+        "Reflow Book,EPUB,2,\"Images, quotes and Persian\"\n"
+        "Reflow Notes,Markdown,1,\"Lists, code and \"\"quotes\"\"\"\n"
+        "Office Report,DOCX,2,Tables and images\n"
+        "Office Budget,XLSX,2,45 rows in the first sheet\n"
+    )
+    tsv_text = "Stage\tName\tStatus\n04\tReflow formats\tDone\n05\tOffice documents\tDone\n06\tImages and comics\tNext\n"
+
+    return {
+        "Office Report.docx": docx,
+        "Office Notes.odt": odt,
+        "Office Budget.xlsx": xlsx,
+        "Office Stats.ods": ods,
+        "Office Deck.pptx": pptx,
+        "Office Slides.odp": odp,
+        "Office Data.csv": csv_text.encode("utf-8"),
+        "Office Tsv.tsv": tsv_text.encode("utf-8"),
+    }
+
+
 def main() -> int:
     DEBUG_SAMPLES.mkdir(parents=True, exist_ok=True)
     TESTING_SAMPLES.mkdir(parents=True, exist_ok=True)
@@ -612,8 +798,10 @@ def main() -> int:
     }
     reflow = make_reflow_samples()
     samples.update(reflow)
+    office = make_office_samples()
+    samples.update(office)
     for name, data in samples.items():
-        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow else (DEBUG_SAMPLES,)
+        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow and name not in office else (DEBUG_SAMPLES,)
         for folder in folders:
             (folder / name).write_bytes(data)
         print(f"wrote {name}: {len(data)} bytes")

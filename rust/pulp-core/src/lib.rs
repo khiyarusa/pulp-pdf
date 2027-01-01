@@ -18,12 +18,14 @@
 pub mod annotation;
 pub mod error;
 pub mod geometry;
+pub mod office;
 pub mod reflow;
 pub mod search;
 pub mod sniff;
 
 pub use annotation::{AnnotationRecord, AnnotationStyleRecord, PageRectRecord, StrokePointRecord};
 pub use error::PulpError;
+pub use office::{SheetData, SheetDocument, SlideData, SlideDeck};
 pub use reflow::{ReflowBlock, ReflowBlockKind, ReflowChapter, ReflowDocument, ReflowImage};
 pub use sniff::{FormatCategory, FormatInfo};
 
@@ -125,6 +127,37 @@ pub fn extract_reflow(
     file_name: String,
 ) -> Result<ReflowDocument, PulpError> {
     reflow::extract(&bytes, &format_id, &file_name)
+}
+
+/// Extracts a word-processing document (DOCX or ODT) into the reflow document model, including
+/// tables as [`ReflowBlockKind::Table`] blocks and embedded images.
+#[uniffi::export]
+pub fn extract_office(
+    bytes: Vec<u8>,
+    format_id: String,
+    file_name: String,
+) -> Result<ReflowDocument, PulpError> {
+    office::extract_office(&bytes, &format_id, &file_name)
+}
+
+/// Extracts a spreadsheet (XLSX, ODS, CSV or TSV) into rows of cell text.
+#[uniffi::export]
+pub fn extract_sheet(
+    bytes: Vec<u8>,
+    format_id: String,
+    file_name: String,
+) -> Result<SheetDocument, PulpError> {
+    office::extract_sheet(&bytes, &format_id, &file_name)
+}
+
+/// Extracts a presentation (PPTX or ODP) into slides of titled blocks.
+#[uniffi::export]
+pub fn extract_slides(
+    bytes: Vec<u8>,
+    format_id: String,
+    file_name: String,
+) -> Result<SlideDeck, PulpError> {
+    office::extract_slides(&bytes, &format_id, &file_name)
 }
 
 #[cfg(test)]

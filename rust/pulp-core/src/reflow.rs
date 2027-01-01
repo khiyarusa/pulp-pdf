@@ -39,10 +39,12 @@ pub enum ReflowBlockKind {
     Image,
     /// Horizontal rule / scene break.
     Rule,
+    /// Table; [`ReflowBlock::text`] holds rows separated by `\n` and cells by `\t`.
+    Table,
 }
 
 /// One block of reflowable content.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ReflowBlock {
     /// Block kind.
     pub kind: ReflowBlockKind,
@@ -89,10 +91,10 @@ pub struct ReflowDocument {
     pub images: Vec<ReflowImage>,
 }
 
-struct Builder {
+pub(crate) struct Builder {
     format_id: String,
-    title: String,
-    author: String,
+    pub(crate) title: String,
+    pub(crate) author: String,
     chapters: Vec<ReflowChapter>,
     blocks: Vec<ReflowBlock>,
     chapter_title: String,
@@ -103,7 +105,7 @@ struct Builder {
 }
 
 impl Builder {
-    fn new(format_id: &str, file_name: &str) -> Self {
+    pub(crate) fn new(format_id: &str, file_name: &str) -> Self {
         let title = file_stem(file_name);
         Builder {
             format_id: format_id.to_string(),
@@ -119,7 +121,7 @@ impl Builder {
         }
     }
 
-    fn push(
+    pub(crate) fn push(
         &mut self,
         kind: ReflowBlockKind,
         text: String,
@@ -130,7 +132,7 @@ impl Builder {
             self.full = true;
             return;
         }
-        let trimmed = if kind == ReflowBlockKind::Code {
+        let trimmed = if matches!(kind, ReflowBlockKind::Code | ReflowBlockKind::Table) {
             text.trim_matches('\n').to_string()
         } else {
             text.trim().to_string()
@@ -158,7 +160,7 @@ impl Builder {
         });
     }
 
-    fn start_chapter(&mut self, title: String) {
+    pub(crate) fn start_chapter(&mut self, title: String) {
         if self.blocks.is_empty() {
             if !title.trim().is_empty() {
                 self.chapter_title = title.trim().to_string();
@@ -182,7 +184,7 @@ impl Builder {
         };
     }
 
-    fn add_image(&mut self, name: String, mime: String, data: Vec<u8>) {
+    pub(crate) fn add_image(&mut self, name: String, mime: String, data: Vec<u8>) {
         if self.images.len() >= MAX_IMAGES
             || data.len() > MAX_IMAGE_BYTES
             || self.image_bytes + data.len() > MAX_TOTAL_IMAGE_BYTES
@@ -196,7 +198,7 @@ impl Builder {
         self.images.push(ReflowImage { name, mime, data });
     }
 
-    fn finish(mut self) -> ReflowDocument {
+    pub(crate) fn finish(mut self) -> ReflowDocument {
         if !self.blocks.is_empty() && self.chapters.len() < MAX_CHAPTERS {
             let blocks = std::mem::take(&mut self.blocks);
             self.chapters.push(ReflowChapter {
@@ -223,7 +225,7 @@ impl Builder {
     }
 }
 
-fn file_stem(name: &str) -> String {
+pub(crate) fn file_stem(name: &str) -> String {
     let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
     let stem = match base.rfind('.') {
         Some(idx) if idx > 0 => &base[..idx],
@@ -232,7 +234,7 @@ fn file_stem(name: &str) -> String {
     stem.trim().to_string()
 }
 
-fn basename(path: &str) -> String {
+pub(crate) fn basename(path: &str) -> String {
     let cleaned = path.split(['#', '?']).next().unwrap_or(path);
     cleaned
         .rsplit(['/', '\\'])
@@ -275,11 +277,11 @@ pub fn decode_text(bytes: &[u8]) -> String {
     }
 }
 
-fn normalize_newlines(text: &str) -> String {
+pub(crate) fn normalize_newlines(text: &str) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-fn collapse_ws(text: &str) -> String {
+pub(crate) fn collapse_ws(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last_space = false;
     for ch in text.chars() {
@@ -911,7 +913,7 @@ fn parse_html_events(html: &str) -> HtmlText {
     result
 }
 
-fn attr_value(attrs: &str, name: &str) -> Option<String> {
+pub(crate) fn attr_value(attrs: &str, name: &str) -> Option<String> {
     let lower = attrs.to_ascii_lowercase();
     let mut search_from = 0usize;
     while let Some(pos) = lower[search_from..].find(name) {
@@ -1505,7 +1507,7 @@ fn cp1252_char(byte: u8) -> char {
 // EPUB
 // ---------------------------------------------------------------------------------------------
 
-fn zip_read(
+pub(crate) fn zip_read(
     archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
     name: &str,
     limit: usize,
@@ -1672,7 +1674,7 @@ fn percent_decode(input: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-fn first_tag_text(xml: &str, tag: &str) -> Option<String> {
+pub(crate) fn first_tag_text(xml: &str, tag: &str) -> Option<String> {
     let open = format!("<{tag}");
     let close = format!("</{tag}>");
     let start = xml.find(&open)?;
@@ -1688,7 +1690,7 @@ fn first_tag_text(xml: &str, tag: &str) -> Option<String> {
     }
 }
 
-fn strip_tags(input: &str) -> String {
+pub(crate) fn strip_tags(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut in_tag = false;
     for ch in input.chars() {

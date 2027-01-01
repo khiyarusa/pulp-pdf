@@ -735,6 +735,12 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -762,7 +768,13 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_erase_annotation(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`radiusPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_extract_office(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_extract_reflow(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_extract_sheet(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_extract_slides(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_normalize_search(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -898,7 +910,13 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_erase_annotation(
     ): Short
+    fun uniffi_pulp_core_checksum_func_extract_office(
+    ): Short
     fun uniffi_pulp_core_checksum_func_extract_reflow(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_extract_sheet(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_extract_slides(
     ): Short
     fun uniffi_pulp_core_checksum_func_normalize_search(
     ): Short
@@ -945,7 +963,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_erase_annotation() != 18226.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_extract_office() != 20610.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_extract_reflow() != 9009.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_extract_sheet() != 55463.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_extract_slides() != 6569.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_normalize_search() != 45880.toShort()) {
@@ -1790,6 +1817,191 @@ public object FfiConverterTypeReflowImage: FfiConverterRustBuffer<ReflowImage> {
 
 
 /**
+ * One sheet of a workbook (or a single CSV/TSV table).
+ */
+data class SheetData (
+    /**
+     * Sheet name shown in the tab strip.
+     */
+    var `name`: kotlin.String, 
+    /**
+     * Rows of cell text; rows may have different lengths.
+     */
+    var `rows`: List<List<kotlin.String>>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSheetData: FfiConverterRustBuffer<SheetData> {
+    override fun read(buf: ByteBuffer): SheetData {
+        return SheetData(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SheetData) = (
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterSequenceSequenceString.allocationSize(value.`rows`)
+    )
+
+    override fun write(value: SheetData, buf: ByteBuffer) {
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterSequenceSequenceString.write(value.`rows`, buf)
+    }
+}
+
+
+
+/**
+ * A spreadsheet document: XLSX, ODS, CSV or TSV.
+ */
+data class SheetDocument (
+    /**
+     * Machine format id (`xlsx`, `ods`, `csv`, `tsv`).
+     */
+    var `formatId`: kotlin.String, 
+    /**
+     * Document title (metadata or file name).
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Sheets in tab order.
+     */
+    var `sheets`: List<SheetData>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSheetDocument: FfiConverterRustBuffer<SheetDocument> {
+    override fun read(buf: ByteBuffer): SheetDocument {
+        return SheetDocument(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeSheetData.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SheetDocument) = (
+            FfiConverterString.allocationSize(value.`formatId`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeSheetData.allocationSize(value.`sheets`)
+    )
+
+    override fun write(value: SheetDocument, buf: ByteBuffer) {
+            FfiConverterString.write(value.`formatId`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterSequenceTypeSheetData.write(value.`sheets`, buf)
+    }
+}
+
+
+
+/**
+ * One slide of a presentation.
+ */
+data class SlideData (
+    /**
+     * Slide title when the deck provides one.
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Body blocks in reading order.
+     */
+    var `blocks`: List<ReflowBlock>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSlideData: FfiConverterRustBuffer<SlideData> {
+    override fun read(buf: ByteBuffer): SlideData {
+        return SlideData(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeReflowBlock.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SlideData) = (
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterSequenceTypeReflowBlock.allocationSize(value.`blocks`)
+    )
+
+    override fun write(value: SlideData, buf: ByteBuffer) {
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterSequenceTypeReflowBlock.write(value.`blocks`, buf)
+    }
+}
+
+
+
+/**
+ * A presentation document: PPTX or ODP.
+ */
+data class SlideDeck (
+    /**
+     * Machine format id (`pptx`, `odp`).
+     */
+    var `formatId`: kotlin.String, 
+    /**
+     * Deck title (metadata or file name).
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Deck author when known.
+     */
+    var `author`: kotlin.String, 
+    /**
+     * Slides in presentation order.
+     */
+    var `slides`: List<SlideData>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSlideDeck: FfiConverterRustBuffer<SlideDeck> {
+    override fun read(buf: ByteBuffer): SlideDeck {
+        return SlideDeck(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeSlideData.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SlideDeck) = (
+            FfiConverterString.allocationSize(value.`formatId`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`author`) +
+            FfiConverterSequenceTypeSlideData.allocationSize(value.`slides`)
+    )
+
+    override fun write(value: SlideDeck, buf: ByteBuffer) {
+            FfiConverterString.write(value.`formatId`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`author`, buf)
+            FfiConverterSequenceTypeSlideData.write(value.`slides`, buf)
+    }
+}
+
+
+
+/**
  * One stroke point in page points (origin top-left of the displayed page).
  */
 data class StrokePointRecord (
@@ -2126,7 +2338,11 @@ enum class ReflowBlockKind {
     /**
      * Horizontal rule / scene break.
      */
-    RULE;
+    RULE,
+    /**
+     * Table; [`ReflowBlock::text`] holds rows separated by `\n` and cells by `\t`.
+     */
+    TABLE;
     companion object
 }
 
@@ -2420,6 +2636,62 @@ public object FfiConverterSequenceTypeReflowImage: FfiConverterRustBuffer<List<R
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSheetData: FfiConverterRustBuffer<List<SheetData>> {
+    override fun read(buf: ByteBuffer): List<SheetData> {
+        val len = buf.getInt()
+        return List<SheetData>(len) {
+            FfiConverterTypeSheetData.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SheetData>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSheetData.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SheetData>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSheetData.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeSlideData: FfiConverterRustBuffer<List<SlideData>> {
+    override fun read(buf: ByteBuffer): List<SlideData> {
+        val len = buf.getInt()
+        return List<SlideData>(len) {
+            FfiConverterTypeSlideData.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SlideData>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSlideData.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SlideData>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSlideData.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<List<StrokePointRecord>> {
     override fun read(buf: ByteBuffer): List<StrokePointRecord> {
         val len = buf.getInt()
@@ -2438,6 +2710,34 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeStrokePointRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
+    override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
+        val len = buf.getInt()
+        return List<List<kotlin.String>>(len) {
+            FfiConverterSequenceString.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<List<kotlin.String>>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterSequenceString.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<List<kotlin.String>>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterSequenceString.write(it, buf)
         }
     }
 }
@@ -2516,6 +2816,20 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
     
 
         /**
+         * Extracts a word-processing document (DOCX or ODT) into the reflow document model, including
+         * tables as [`ReflowBlockKind::Table`] blocks and embedded images.
+         */
+    @Throws(PulpException::class) fun `extractOffice`(`bytes`: kotlin.ByteArray, `formatId`: kotlin.String, `fileName`: kotlin.String): ReflowDocument {
+            return FfiConverterTypeReflowDocument.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_office(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Extracts a reflowable document (EPUB, FB2, MOBI, HTML, RTF, Markdown, plain text) into chapters
          * and blocks. `file_name` is only used as a fallback title.
          */
@@ -2523,6 +2837,32 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
             return FfiConverterTypeReflowDocument.lift(
     uniffiRustCallWithError(PulpException) { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_reflow(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Extracts a spreadsheet (XLSX, ODS, CSV or TSV) into rows of cell text.
+         */
+    @Throws(PulpException::class) fun `extractSheet`(`bytes`: kotlin.ByteArray, `formatId`: kotlin.String, `fileName`: kotlin.String): SheetDocument {
+            return FfiConverterTypeSheetDocument.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_sheet(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Extracts a presentation (PPTX or ODP) into slides of titled blocks.
+         */
+    @Throws(PulpException::class) fun `extractSlides`(`bytes`: kotlin.ByteArray, `formatId`: kotlin.String, `fileName`: kotlin.String): SlideDeck {
+            return FfiConverterTypeSlideDeck.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_slides(
         FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
 }
     )

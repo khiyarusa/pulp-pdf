@@ -1016,9 +1016,42 @@ fn comic(id: &str, label: &str, ext: &str) -> FormatInfo {
     )
 }
 
-/// Formats the reflow engine in `reflow.rs` can open right now.
+/// Formats the reflow engine in `reflow.rs` / `office.rs` can open right now.
 fn is_openable_reflow(id: &str) -> bool {
-    matches!(id, "epub" | "fb2" | "mobi" | "html" | "markdown" | "rtf")
+    matches!(
+        id,
+        "epub" | "fb2" | "mobi" | "html" | "markdown" | "rtf" | "docx" | "odt"
+    )
+}
+
+/// Spreadsheet formats the sheet extractor in `office.rs` can open right now.
+fn is_openable_sheet(id: &str) -> bool {
+    matches!(id, "xlsx" | "ods" | "csv" | "tsv")
+}
+
+/// Presentation formats the slide extractor in `office.rs` can open right now.
+fn is_openable_slides(id: &str) -> bool {
+    matches!(id, "pptx" | "odp")
+}
+
+fn available(
+    id: &str,
+    label: &str,
+    ext: &str,
+    category: FormatCategory,
+    modes_list: &[&str],
+) -> FormatInfo {
+    FormatInfo {
+        id: id.into(),
+        label: label.into(),
+        extension: ext.into(),
+        category,
+        modes: modes(modes_list),
+        available_now: true,
+        rejection: None,
+        reason: None,
+        suggestion: None,
+    }
 }
 
 fn reflowable(id: &str, label: &str, ext: &str) -> FormatInfo {
@@ -1028,17 +1061,7 @@ fn reflowable(id: &str, label: &str, ext: &str) -> FormatInfo {
         m.push(MODE_EDIT);
     }
     if is_openable_reflow(id) {
-        return FormatInfo {
-            id: id.into(),
-            label: label.into(),
-            extension: ext.into(),
-            category: FormatCategory::Reflowable,
-            modes: modes(&m),
-            available_now: true,
-            rejection: None,
-            reason: None,
-            suggestion: None,
-        };
+        return available(id, label, ext, FormatCategory::Reflowable, &m);
     }
     later(
         id,
@@ -1056,6 +1079,9 @@ fn spreadsheet(id: &str, label: &str, ext: &str, editable: bool) -> FormatInfo {
     if editable {
         m.push(MODE_EDIT);
     }
+    if is_openable_sheet(id) {
+        return available(id, label, ext, FormatCategory::Spreadsheet, &m);
+    }
     later(
         id,
         label,
@@ -1068,12 +1094,16 @@ fn spreadsheet(id: &str, label: &str, ext: &str, editable: bool) -> FormatInfo {
 }
 
 fn slides(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let m = [MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT];
+    if is_openable_slides(id) {
+        return available(id, label, ext, FormatCategory::Slides, &m);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Slides,
-        &[MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT],
+        &m,
         format!("{label} files open in an upcoming update."),
         "Export it to PDF to read it now.",
     )
@@ -1542,7 +1572,16 @@ mod tests {
             "Dockerfile",
             "Makefile",
         ];
-        let openable_text = ["a.txt", "a.md", "a.markdown", "a.html", "a.xhtml", "a.rtf"];
+        let openable_text = [
+            "a.txt",
+            "a.md",
+            "a.markdown",
+            "a.html",
+            "a.xhtml",
+            "a.rtf",
+            "a.csv",
+            "a.tsv",
+        ];
         for name in text_cases {
             let info = sniff(b"plain text content\nsecond line\n", name, None);
             assert!(!info.id.is_empty(), "empty id for {name}");
@@ -1595,11 +1634,30 @@ mod tests {
             if info.available_now {
                 proptest::prop_assert!(matches!(
                     info.id.as_str(),
-                    "pdf" | "epub" | "fb2" | "mobi" | "html" | "markdown" | "rtf" | "text"
+                    "pdf"
+                        | "epub"
+                        | "fb2"
+                        | "mobi"
+                        | "html"
+                        | "markdown"
+                        | "rtf"
+                        | "text"
+                        | "docx"
+                        | "odt"
+                        | "xlsx"
+                        | "ods"
+                        | "csv"
+                        | "tsv"
+                        | "pptx"
+                        | "odp"
                 ));
                 proptest::prop_assert!(matches!(
                     info.category,
-                    FormatCategory::Paged | FormatCategory::Reflowable | FormatCategory::Text
+                    FormatCategory::Paged
+                        | FormatCategory::Reflowable
+                        | FormatCategory::Text
+                        | FormatCategory::Spreadsheet
+                        | FormatCategory::Slides
                 ));
             }
         }
