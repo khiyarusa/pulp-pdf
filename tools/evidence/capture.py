@@ -642,6 +642,14 @@ def stage4_reflow_phase() -> None:
         tap_tag("reflow_back", settle=1.4)
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.8)
+    # Point "continue reading" back at the PDF so later phases open the paged reader.
+    _search_library("The Art of Reading")
+    tap_desc("The Art of Reading", settle=2.2)
+    wait_for_tag("reader_root", timeout=20)
+    time.sleep(0.6)
+    tap_top("reader_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
     log = dump_logcat("logcat_reflow.txt")
     assert_no_crash(log)
     if "PulpReflow" not in log:
