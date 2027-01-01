@@ -35,6 +35,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.MutableCreationExtras
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.data.AppSettings
@@ -149,5 +150,7 @@ private class ReaderOwner(app: Application) : ViewModelStoreOwner, HasDefaultVie
     override val defaultViewModelProviderFactory: ViewModelProvider.Factory =
         ViewModelProvider.AndroidViewModelFactory.getInstance(app)
     override val defaultViewModelCreationExtras: CreationExtras =
-        CreationExtras(mapOf(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY to app))
+        MutableCreationExtras().apply {
+            set(ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY, app)
+        }
 }
