@@ -37,7 +37,7 @@ class PageRenderer(
             if (closed) return@withLock null
             cache.get(cacheKey)?.let { return@withLock it }
             val known = sizes[pageIndex]
-            val bitmap: Bitmap? = if (known == null) {
+            val bitmap: Bitmap = if (known == null) {
                 val result = try {
                     session.renderPageToWidth(pageIndex, width)
                 } catch (_: Throwable) {
