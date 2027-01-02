@@ -228,6 +228,7 @@ fun ReflowScreen(
                                         ),
                                         color = palette.ink,
                                         modifier = Modifier
+                                            .fillMaxWidth()
                                             .padding(top = 18.dp, bottom = 8.dp)
                                             .testTag("reflow_chapter_${row.chapter}"),
                                     )
@@ -366,14 +367,14 @@ private fun ReflowBlockView(
                     lineHeight = (bodyLine.value * scale).sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                modifier = Modifier.padding(top = 14.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 6.dp),
             )
         }
         ReflowBlockKind.PARAGRAPH -> Text(
             text = block.text,
             style = base,
             textAlign = TextAlign.Justify,
-            modifier = Modifier.padding(vertical = 5.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
         )
         ReflowBlockKind.QUOTE -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Row(
@@ -413,6 +414,7 @@ private fun ReflowBlockView(
                     fontSize = (bodySize.value * 0.86f).sp,
                     lineHeight = (bodyLine.value * 0.86f).sp,
                 ),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         ReflowBlockKind.LIST_ITEM -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
@@ -445,7 +447,7 @@ private fun ReflowBlockView(
             fontFamily = fontFamily,
             bodySize = bodySize,
         )
-        else -> Text(text = block.text, style = base, modifier = Modifier.padding(vertical = 5.dp))
+        else -> Text(text = block.text, style = base, modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp))
     }
 }
 

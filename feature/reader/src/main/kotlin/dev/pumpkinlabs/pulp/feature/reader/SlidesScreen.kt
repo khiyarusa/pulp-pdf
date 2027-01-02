@@ -215,6 +215,7 @@ private fun SlideCard(index: Int, slide: SlideData?, palette: ReadingPalette, st
                 textAlign = if (titleDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
             ),
             color = palette.ink,
+            modifier = Modifier.fillMaxWidth(),
         )
         slide.blocks.forEach { block ->
             SlideBlock(block, palette, strings, layoutDir)
@@ -241,9 +242,10 @@ private fun SlideBlock(
         ReflowBlockKind.HEADING -> Text(
             text = block.text,
             style = base.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
+            modifier = Modifier.fillMaxWidth(),
         )
         ReflowBlockKind.LIST_ITEM -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(text = "•", style = base)
                 Text(text = block.text, style = base, modifier = Modifier.weight(1f))
             }
@@ -251,7 +253,8 @@ private fun SlideBlock(
         ReflowBlockKind.QUOTE -> Text(
             text = block.text,
             style = base.copy(color = palette.inkMuted),
+            modifier = Modifier.fillMaxWidth(),
         )
-        else -> Text(text = block.text, style = base)
+        else -> Text(text = block.text, style = base, modifier = Modifier.fillMaxWidth())
     }
 }
