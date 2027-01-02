@@ -885,6 +885,27 @@ def stage7_media_phase() -> None:
         raise EvidenceError(f"stage 7 timing missing: {timing.strip()[-200:]}")
 
 
+def stage8_search_phase() -> None:
+    print("=== stage 8 full-text search phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    _search_library("telemetry")
+    time.sleep(1.8)
+    screenshot("library_text_search_fa.png")
+    tap_tag("text_hit_0", settle=2.8)
+    wait_for_tag("reflow_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("text_hit_open_fa.png")
+    tap_tag("reflow_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+    _reset_continue_to_pdf()
+    log = dump_logcat("logcat_search.txt")
+    assert_no_crash(log)
+    timing = timing_lines("PulpSearch", "search_timing.txt")
+    if "text_search" not in timing:
+        raise EvidenceError(f"search timing missing: {timing.strip()[-200:]}")
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -1210,6 +1231,7 @@ def verify_outputs() -> None:
         "media_bookmark_fa.png", "subtitle_vtt_fa.png", "subtitle_srt_fa.png",
         "library_code_fa.png", "code_kotlin_fa.png", "code_json_fa.png",
         "code_json_tree_fa.png",
+        "library_text_search_fa.png", "text_hit_open_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
@@ -1262,6 +1284,7 @@ def main() -> int:
     stage5_office_phase()
     stage6_media_phase()
     stage7_media_phase()
+    stage8_search_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")
