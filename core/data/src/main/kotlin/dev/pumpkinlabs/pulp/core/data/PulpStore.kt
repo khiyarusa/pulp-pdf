@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import dev.pumpkinlabs.pulp.core.common.backup.Hashing
@@ -275,6 +276,38 @@ class PulpStore(
                     }
                     pageCount = listing.entries.count { !it.isDir }
                 }
+                DocumentKind.MEDIA -> {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(file.absolutePath)
+                        val durationMs = retriever
+                            .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                        pageCount = (durationMs / 1000L).toInt().coerceAtLeast(0)
+                        val metaTitle = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                        if (!metaTitle.isNullOrBlank() && metaTitle.length <= 180) title = metaTitle.trim()
+                        val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                        if (!artist.isNullOrBlank()) author = artist.take(200)
+                    } catch (_: Exception) {
+                        pageCount = 0
+                    } finally {
+                        runCatching { retriever.release() }
+                    }
+                }
+                DocumentKind.SUBTITLE -> {
+                    val track = PulpCore.parseSubtitle(bytes, info.id).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", error.message)
+                    }
+                    pageCount = track.cues.size
+                }
+                DocumentKind.CODE -> {
+                    if (bytes.size > 8 * 1024 * 1024) {
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("too_large", "The text file is larger than 8 MB")
+                    }
+                    pageCount = bytes.count { it == '\n'.code.toByte() } + 1
+                }
                 else -> {
                     val doc = PulpCore.extractReflow(bytes, info.id, displayName).getOrElse { error ->
                         runCatching { file.delete() }
@@ -460,6 +493,45 @@ class PulpStore(
         }
     }
 
+    /** Finds a sidecar subtitle document whose base name matches [document], for media playback. */
+    suspend fun findSidecarSubtitle(document: DocumentSummary): DocumentSummary? = withContext(Dispatchers.IO) {
+        val base = document.title.substringBeforeLast('.').trim().lowercase()
+        if (base.isBlank()) return@withContext null
+        database.documentDao().getActive()
+            .map { it.toSummary() }
+            .filter { it.id != document.id && ReflowFormats.kindFor(it.mimeType) == DocumentKind.SUBTITLE }
+            .firstOrNull { candidate ->
+                val other = candidate.title.substringBeforeLast('.').trim().lowercase()
+                other == base ||
+                    other.startsWith("$base.") ||
+                    other.startsWith("$base ") ||
+                    other.startsWith("$base-") ||
+                    other.startsWith("$base_")
+            }
+    }
+
+    /** Toggles a timed bookmark at [seconds] for a media document and returns true when added. */
+    suspend fun toggleMediaBookmark(documentId: String, seconds: Int): Boolean = withContext(Dispatchers.IO) {
+        val dao = database.studyDao()
+        val existing = dao.getBookmarks(documentId).firstOrNull { it.pageIndex == seconds && it.kind == MEDIA_BOOKMARK_KIND }
+        if (existing != null) {
+            dao.deleteBookmark(existing.id)
+            false
+        } else {
+            dao.upsertBookmark(
+                BookmarkEntity(
+                    id = UUID.randomUUID().toString(),
+                    documentId = documentId,
+                    pageIndex = seconds.coerceAtLeast(0),
+                    label = "",
+                    kind = MEDIA_BOOKMARK_KIND,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+            true
+        }
+    }
+
     /** Fills in metadata for an encrypted document once the user supplies its password. */
     suspend fun updateAfterUnlock(documentId: String, session: PdfSession) = withContext(Dispatchers.IO) {
         val dao = database.documentDao()
@@ -500,6 +572,9 @@ class PulpStore(
         else uri.path?.let { File(it).inputStream() }
 
     companion object {
+        /** Bookmark kind stored for timed media bookmarks (schema stays a plain string). */
+        const val MEDIA_BOOKMARK_KIND = "MEDIA"
+
         /** "The Art of Reading.pdf" → "The Art of Reading"; underscores/dashes become spaces. */
         fun titleFromFileName(displayName: String): String {
             val base = displayName.substringAfterLast('/').substringAfterLast('\\')

@@ -23,7 +23,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.LocalPulpColors
 enum class PulpIcon {
     BACK, SEARCH, CLOSE, PLUS, HEART, BOOKMARK, PEN, PALETTE, SUN, MOON, CHECK, TRASH, SORT, GRID, LIST,
     UNDO, REDO, CHEVRON_START, CHEVRON_END, BOOK, LOCK, WARNING, MORE, PAGED, SCROLL, SPARKLE, RIBBON,
-    MINUS, ERASER, SHAPES, NOTE, HIGHLIGHTER, TEXT, CURSOR,
+    MINUS, ERASER, SHAPES, NOTE, HIGHLIGHTER, TEXT, CURSOR, PLAY, PAUSE,
 }
 
 @Composable
@@ -111,6 +111,16 @@ private fun DrawScope.drawPulpIcon(icon: PulpIcon, tint: Color, filled: Boolean,
         }
         PulpIcon.TEXT -> {
             line(5f, 6f, 19f, 6f); line(12f, 6f, 12f, 19f); line(9f, 19f, 15f, 19f)
+        }
+        PulpIcon.PLAY -> {
+            val p = path {
+                moveTo(8f * u, 5.2f * u); lineTo(19f * u, 12f * u); lineTo(8f * u, 18.8f * u); close()
+            }
+            if (filled) drawPath(p, tint) else drawPath(p, tint, style = style)
+        }
+        PulpIcon.PAUSE -> {
+            drawLine(tint, Offset(9f * u, 5.6f * u), Offset(9f * u, 18.4f * u), strokeWidth = stroke * 1.5f, cap = StrokeCap.Round)
+            drawLine(tint, Offset(15f * u, 5.6f * u), Offset(15f * u, 18.4f * u), strokeWidth = stroke * 1.5f, cap = StrokeCap.Round)
         }
         PulpIcon.CURSOR -> {
             val p = path {

@@ -51,12 +51,15 @@ import dev.pumpkinlabs.pulp.core.ui.theme.PulpTheme
 import dev.pumpkinlabs.pulp.feature.library.LibraryScreen
 import dev.pumpkinlabs.pulp.feature.library.LibraryViewModel
 import dev.pumpkinlabs.pulp.feature.reader.ArchiveScreen
+import dev.pumpkinlabs.pulp.feature.reader.CodeScreen
 import dev.pumpkinlabs.pulp.feature.reader.ComicScreen
 import dev.pumpkinlabs.pulp.feature.reader.ImageScreen
+import dev.pumpkinlabs.pulp.feature.reader.MediaScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.SheetScreen
 import dev.pumpkinlabs.pulp.feature.reader.SlidesScreen
+import dev.pumpkinlabs.pulp.feature.reader.SubtitleScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -164,6 +167,18 @@ fun PulpApp(
                                     onBack = { readerDocumentId = null },
                                 )
                                 DocumentKind.COMIC.name -> ComicScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.MEDIA.name -> MediaScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.SUBTITLE.name -> SubtitleScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.CODE.name -> CodeScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
                                 )

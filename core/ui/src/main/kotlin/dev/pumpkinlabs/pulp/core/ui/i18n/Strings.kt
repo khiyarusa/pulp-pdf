@@ -199,6 +199,20 @@ interface PulpStrings {
     val rtlReading: String
     val archiveEmpty: String
     val archiveOpenFailed: String
+
+    // Media, subtitles and code (stage 07)
+    val mediaWord: String
+    val subtitleWord: String
+    val codeWord: String
+    val playAction: String
+    val pauseAction: String
+    val subtitlesAction: String
+    val jsonTreeAction: String
+    val codeTextAction: String
+    val emptyCode: String
+    fun cuesCount(count: Int): String
+    fun linesCount(count: Int): String
+    fun clock(totalSeconds: Int): String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -234,6 +248,27 @@ private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()
     "application/x-tar" -> "TAR"
     "application/x-compressed-tar" -> "TGZ"
     "application/gzip", "application/x-gzip" -> "GZ"
+    "audio/mpeg" -> "MP3"
+    "audio/mp4", "audio/x-m4a" -> "M4A"
+    "audio/ogg", "application/ogg" -> "OGG"
+    "audio/opus" -> "OPUS"
+    "audio/wav", "audio/x-wav" -> "WAV"
+    "audio/flac", "audio/x-flac" -> "FLAC"
+    "audio/amr" -> "AMR"
+    "video/mp4" -> "MP4"
+    "video/x-matroska" -> "MKV"
+    "video/webm" -> "WEBM"
+    "video/3gpp" -> "3GP"
+    "video/quicktime" -> "MOV"
+    "application/x-subrip", "text/srt" -> "SRT"
+    "text/vtt" -> "VTT"
+    "application/json", "text/json" -> "JSON"
+    "application/xml", "text/xml" -> "XML"
+    "application/yaml", "text/yaml", "application/x-yaml" -> "YAML"
+    "application/toml" -> "TOML"
+    "application/x-config" -> "CONF"
+    "text/x-log" -> "LOG"
+    "text/x-code" -> "CODE"
     else -> "PDF"
 }
 
@@ -454,6 +489,24 @@ class FaStrings : PulpStrings {
     override val rtlReading = "خواندن راست‌به‌چپ"
     override val archiveEmpty = "این آرشیو خالی است"
     override val archiveOpenFailed = "این فایل داخل آرشیو باز نشد"
+
+    override val mediaWord = "رسانه"
+    override val subtitleWord = "زیرنویس"
+    override val codeWord = "کد"
+    override val playAction = "پخش"
+    override val pauseAction = "توقف"
+    override val subtitlesAction = "زیرنویس"
+    override val jsonTreeAction = "نمای درختی"
+    override val codeTextAction = "نمای متن"
+    override val emptyCode = "این فایل متنی خالی است"
+    override fun cuesCount(count: Int): String = "${num(count)} زیرنویس"
+    override fun linesCount(count: Int): String = "${num(count)} خط"
+    override fun clock(totalSeconds: Int): String {
+        val safe = totalSeconds.coerceAtLeast(0)
+        val minutes = safe / 60
+        val seconds = safe % 60
+        return "${num(minutes)}:${num(seconds).padStart(2, '۰')}"
+    }
 }
 
 class EnStrings : PulpStrings {
@@ -668,6 +721,22 @@ class EnStrings : PulpStrings {
     override val rtlReading = "Right-to-left reading"
     override val archiveEmpty = "This archive is empty"
     override val archiveOpenFailed = "This file inside the archive could not be opened"
+
+    override val mediaWord = "Media"
+    override val subtitleWord = "Subtitles"
+    override val codeWord = "Code"
+    override val playAction = "Play"
+    override val pauseAction = "Pause"
+    override val subtitlesAction = "Subtitles"
+    override val jsonTreeAction = "Tree view"
+    override val codeTextAction = "Text view"
+    override val emptyCode = "This text file is empty"
+    override fun cuesCount(count: Int): String = "$count ${if (count == 1) "cue" else "cues"}"
+    override fun linesCount(count: Int): String = "$count ${if (count == 1) "line" else "lines"}"
+    override fun clock(totalSeconds: Int): String {
+        val safe = totalSeconds.coerceAtLeast(0)
+        return "${safe / 60}:${(safe % 60).toString().padStart(2, '0')}"
+    }
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

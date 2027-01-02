@@ -14,6 +14,9 @@ class ReflowFormatsTest {
             "docx", "odt", "xlsx", "ods", "csv", "tsv", "pptx", "odp",
             "jpg", "png", "webp", "gif", "bmp", "heic", "avif",
             "cbz", "cbr", "cb7", "cbt", "zip", "rar", "7z", "tar", "targz", "gzip",
+            "mp3", "m4a", "ogg", "opus", "wav", "flac", "amr",
+            "mp4", "mkv", "webm", "3gp", "mov", "srt", "vtt",
+            "json", "xml", "yaml", "toml", "config", "log", "code",
         )
         for (id in ids) {
             val mime = ReflowFormats.mimeFor(id)
@@ -40,6 +43,11 @@ class ReflowFormatsTest {
         assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("zip")))
         assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("7z")))
         assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("targz")))
+        assertEquals(DocumentKind.MEDIA, ReflowFormats.kindFor(ReflowFormats.mimeFor("mp3")))
+        assertEquals(DocumentKind.MEDIA, ReflowFormats.kindFor(ReflowFormats.mimeFor("mp4")))
+        assertEquals(DocumentKind.SUBTITLE, ReflowFormats.kindFor(ReflowFormats.mimeFor("srt")))
+        assertEquals(DocumentKind.CODE, ReflowFormats.kindFor(ReflowFormats.mimeFor("json")))
+        assertEquals(DocumentKind.CODE, ReflowFormats.kindFor(ReflowFormats.mimeFor("code")))
         assertTrue(ReflowFormats.isArchiveFormat("cbz"))
         assertTrue(ReflowFormats.isArchiveFormat("zip"))
         assertFalse(ReflowFormats.isArchiveFormat("png"))

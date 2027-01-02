@@ -1,7 +1,7 @@
 package dev.pumpkinlabs.pulp.core.data
 
 /** Which reader screen opens a library document. */
-enum class DocumentKind { PDF, REFLOW, SHEET, SLIDES, IMAGE, COMIC, ARCHIVE }
+enum class DocumentKind { PDF, REFLOW, SHEET, SLIDES, IMAGE, COMIC, ARCHIVE, MEDIA, SUBTITLE, CODE }
 
 /**
  * Mapping between Rust format ids, stored MIME types and the reader route. PDFs use the paged
@@ -32,6 +32,17 @@ object ReflowFormats {
     /** Archives browsed in the archive browser. */
     val archiveIds: Set<String> = setOf("zip", "rar", "7z", "tar", "tgz", "targz", "gzip")
 
+    /** Audio and video formats the media player opens right now. */
+    val audioIds: Set<String> = setOf("mp3", "m4a", "ogg", "opus", "wav", "flac", "amr")
+    val videoIds: Set<String> = setOf("mp4", "mkv", "webm", "3gp", "mov")
+    val mediaIds: Set<String> = audioIds + videoIds
+
+    /** Subtitle formats the cue viewer parses right now. */
+    val subtitleIds: Set<String> = setOf("srt", "vtt")
+
+    /** Text and code formats the syntax-highlighted viewer opens right now. */
+    val codeIds: Set<String> = setOf("code", "json", "xml", "yaml", "toml", "config", "log")
+
     /** True when the Rust archive reader can list and extract this format id. */
     fun isArchiveFormat(id: String): Boolean = id in archiveIds || id in comicIds
 
@@ -52,6 +63,9 @@ object ReflowFormats {
             id in imageIds -> DocumentKind.IMAGE
             id in comicIds -> DocumentKind.COMIC
             id in archiveIds -> DocumentKind.ARCHIVE
+            id in mediaIds -> DocumentKind.MEDIA
+            id in subtitleIds -> DocumentKind.SUBTITLE
+            id in codeIds -> DocumentKind.CODE
             id in sheetIds -> DocumentKind.SHEET
             id in slideIds -> DocumentKind.SLIDES
             else -> DocumentKind.REFLOW
@@ -92,6 +106,27 @@ object ReflowFormats {
         "tar" -> "application/x-tar"
         "tgz", "targz" -> "application/x-compressed-tar"
         "gzip" -> "application/gzip"
+        "mp3" -> "audio/mpeg"
+        "m4a" -> "audio/mp4"
+        "ogg" -> "audio/ogg"
+        "opus" -> "audio/opus"
+        "wav" -> "audio/wav"
+        "flac" -> "audio/flac"
+        "amr" -> "audio/amr"
+        "mp4" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "webm" -> "video/webm"
+        "3gp" -> "video/3gpp"
+        "mov" -> "video/quicktime"
+        "srt" -> "application/x-subrip"
+        "vtt" -> "text/vtt"
+        "json" -> "application/json"
+        "xml" -> "application/xml"
+        "yaml" -> "application/yaml"
+        "toml" -> "application/toml"
+        "config" -> "application/x-config"
+        "log" -> "text/x-log"
+        "code" -> "text/x-code"
         else -> "application/octet-stream"
     }
 
@@ -128,6 +163,27 @@ object ReflowFormats {
         "application/x-tar" -> "tar"
         "application/x-compressed-tar" -> "targz"
         "application/gzip", "application/x-gzip" -> "gzip"
+        "audio/mpeg" -> "mp3"
+        "audio/mp4", "audio/x-m4a" -> "m4a"
+        "audio/ogg", "application/ogg" -> "ogg"
+        "audio/opus" -> "opus"
+        "audio/wav", "audio/x-wav" -> "wav"
+        "audio/flac", "audio/x-flac" -> "flac"
+        "audio/amr" -> "amr"
+        "video/mp4" -> "mp4"
+        "video/x-matroska" -> "mkv"
+        "video/webm" -> "webm"
+        "video/3gpp" -> "3gp"
+        "video/quicktime" -> "mov"
+        "application/x-subrip", "text/srt" -> "srt"
+        "text/vtt" -> "vtt"
+        "application/json", "text/json" -> "json"
+        "application/xml", "text/xml" -> "xml"
+        "application/yaml", "text/yaml", "application/x-yaml" -> "yaml"
+        "application/toml" -> "toml"
+        "application/x-config" -> "config"
+        "text/x-log" -> "log"
+        "text/x-code" -> "code"
         else -> "text"
     }
 
@@ -166,6 +222,27 @@ object ReflowFormats {
         "tar" -> "tar"
         "tgz", "targz" -> "tgz"
         "gzip" -> "gz"
+        "mp3" -> "mp3"
+        "m4a" -> "m4a"
+        "ogg" -> "ogg"
+        "opus" -> "opus"
+        "wav" -> "wav"
+        "flac" -> "flac"
+        "amr" -> "amr"
+        "mp4" -> "mp4"
+        "mkv" -> "mkv"
+        "webm" -> "webm"
+        "3gp" -> "3gp"
+        "mov" -> "mov"
+        "srt" -> "srt"
+        "vtt" -> "vtt"
+        "json" -> "json"
+        "xml" -> "xml"
+        "yaml" -> "yaml"
+        "toml" -> "toml"
+        "config" -> fallback.ifBlank { "conf" }
+        "log" -> "log"
+        "code" -> fallback.ifBlank { "txt" }
         else -> fallback.ifBlank { "bin" }
     }
 

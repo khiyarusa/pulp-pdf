@@ -1290,4 +1290,7 @@ private fun libraryMetaLabel(book: DocumentSummary, strings: dev.pumpkinlabs.pul
         dev.pumpkinlabs.pulp.core.data.DocumentKind.IMAGE -> strings.imageWord
         dev.pumpkinlabs.pulp.core.data.DocumentKind.COMIC -> strings.pagesCount(book.pageCount)
         dev.pumpkinlabs.pulp.core.data.DocumentKind.ARCHIVE -> strings.filesCount(book.pageCount)
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.MEDIA -> strings.mediaWord
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.SUBTITLE -> strings.cuesCount(book.pageCount)
+        dev.pumpkinlabs.pulp.core.data.DocumentKind.CODE -> strings.linesCount(book.pageCount)
     }
