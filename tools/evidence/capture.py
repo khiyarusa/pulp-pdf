@@ -909,6 +909,11 @@ def stage8_search_phase() -> None:
     screenshot("reader_search_fa.png")
     tap_tag("search_result_0", settle=1.6)
     screenshot("reader_search_hit_fa.png")
+    shell("input swipe 540 960 540 960 900")
+    time.sleep(1.4)
+    screenshot("reader_selection_fa.png")
+    if has_tag("text_selection_close"):
+        tap_tag("text_selection_close", settle=0.8)
     tap_top("reader_back", settle=1.4)
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.8)
@@ -1286,7 +1291,7 @@ def verify_outputs() -> None:
         "library_code_fa.png", "code_kotlin_fa.png", "code_json_fa.png",
         "code_json_tree_fa.png",
         "library_text_search_fa.png", "text_hit_open_fa.png",
-        "reader_search_fa.png", "reader_search_hit_fa.png",
+        "reader_search_fa.png", "reader_search_hit_fa.png", "reader_selection_fa.png",
         "study_cards_fa.png", "study_review_front_fa.png", "study_review_back_fa.png",
         "study_notes_fa.png", "study_stats_fa.png", "study_export_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
