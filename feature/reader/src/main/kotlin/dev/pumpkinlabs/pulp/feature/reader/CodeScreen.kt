@@ -184,27 +184,29 @@ private fun codeTokenColor(kind: CodeTokenKind, palette: ReadingPalette): Color 
 
 @Composable
 private fun CodeLineRow(index: Int, line: AnnotatedString, palette: ReadingPalette) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            text = (index + 1).toString(),
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.inkMuted.copy(alpha = 0.75f),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 11.sp,
-            maxLines = 1,
-            modifier = Modifier.width(38.dp).padding(end = 6.dp),
-        )
-        Text(
-            text = line,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 13.sp,
-            lineHeight = 19.sp,
-            color = palette.ink,
-            modifier = Modifier.weight(1f),
-        )
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 1.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = (index + 1).toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.inkMuted.copy(alpha = 0.75f),
+                fontFamily = FontFamily.Monospace,
+                fontSize = 11.sp,
+                maxLines = 1,
+                modifier = Modifier.width(38.dp).padding(end = 6.dp),
+            )
+            Text(
+                text = line,
+                fontFamily = FontFamily.Monospace,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = palette.ink,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 

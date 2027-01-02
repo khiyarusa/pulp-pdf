@@ -604,34 +604,48 @@ private fun ReviewOverlay(
                     color = palette.inkMuted,
                     modifier = Modifier.fillMaxWidth().testTag("study_card_back"),
                 )
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    PulpPill(
-                        text = "${strings.studyRateAgain} ${intervalFor(FlashcardRating.AGAIN)}",
-                        selected = false,
-                        onClick = { onRate(FlashcardRating.AGAIN) },
-                        testTag = "study_rate_again",
-                    )
-                    PulpPill(
-                        text = "${strings.studyRateHard} ${intervalFor(FlashcardRating.HARD)}",
-                        selected = false,
-                        onClick = { onRate(FlashcardRating.HARD) },
-                        testTag = "study_rate_hard",
-                    )
-                    PulpPill(
-                        text = "${strings.studyRateGood} ${intervalFor(FlashcardRating.GOOD)}",
-                        selected = false,
-                        onClick = { onRate(FlashcardRating.GOOD) },
-                        testTag = "study_rate_good",
-                    )
-                    PulpPill(
-                        text = "${strings.studyRateEasy} ${intervalFor(FlashcardRating.EASY)}",
-                        selected = false,
-                        onClick = { onRate(FlashcardRating.EASY) },
-                        testTag = "study_rate_easy",
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PulpPill(
+                            text = "${strings.studyRateAgain} ${intervalFor(FlashcardRating.AGAIN)}",
+                            selected = false,
+                            onClick = { onRate(FlashcardRating.AGAIN) },
+                            testTag = "study_rate_again",
+                            modifier = Modifier.weight(1f),
+                        )
+                        PulpPill(
+                            text = "${strings.studyRateHard} ${intervalFor(FlashcardRating.HARD)}",
+                            selected = false,
+                            onClick = { onRate(FlashcardRating.HARD) },
+                            testTag = "study_rate_hard",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PulpPill(
+                            text = "${strings.studyRateGood} ${intervalFor(FlashcardRating.GOOD)}",
+                            selected = false,
+                            onClick = { onRate(FlashcardRating.GOOD) },
+                            testTag = "study_rate_good",
+                            modifier = Modifier.weight(1f),
+                        )
+                        PulpPill(
+                            text = "${strings.studyRateEasy} ${intervalFor(FlashcardRating.EASY)}",
+                            selected = false,
+                            onClick = { onRate(FlashcardRating.EASY) },
+                            testTag = "study_rate_easy",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             } else {
                 PulpPill(

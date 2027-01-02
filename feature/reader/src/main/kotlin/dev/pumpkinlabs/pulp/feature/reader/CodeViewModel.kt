@@ -73,8 +73,10 @@ class CodeViewModel(application: Application, private val documentId: String) : 
         val formatId = ReflowFormats.formatIdFor(document.mimeType)
         val started = SystemClock.uptimeMillis()
         val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF")
+        val extension = document.localPath?.substringAfterLast('.', "")?.takeIf { it.isNotBlank() && it.length <= 6 }
+        val languageName = if (extension != null) "${document.title}.$extension" else document.title
         val language = withContext(Dispatchers.Default) {
-            PulpCore.detectCodeLanguage(document.title, document.mimeType)
+            PulpCore.detectCodeLanguage(languageName, document.mimeType)
         }
         val lines = withContext(Dispatchers.Default) { PulpCore.highlightCode(text, language) }
         val tree = if (formatId == "json") {

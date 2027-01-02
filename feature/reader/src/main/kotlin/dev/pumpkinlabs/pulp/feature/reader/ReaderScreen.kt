@@ -417,6 +417,13 @@ fun ReaderScreen(
                                         animateZoomTo(target)
                                     }
                                 },
+                                onLongPress = { tap ->
+                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive) {
+                                        rootToPagePoint(tap)?.let { (px, py) ->
+                                            viewModel.selectTextAt(currentPage, px, py)
+                                        }
+                                    }
+                                },
                             )
                         },
                 ) {
