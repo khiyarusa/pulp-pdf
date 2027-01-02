@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.ui.components.PulpIcon
+import dev.pumpkinlabs.pulp.core.ui.components.PulpPill
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.theme.ReadingPalette
 import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
