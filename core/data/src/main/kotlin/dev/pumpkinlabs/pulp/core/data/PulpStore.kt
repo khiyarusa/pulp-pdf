@@ -3,6 +3,7 @@ package dev.pumpkinlabs.pulp.core.data
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import dev.pumpkinlabs.pulp.core.common.backup.Hashing
@@ -245,6 +246,35 @@ class PulpStore(
                     author = deck.author.take(200)
                     pageCount = deck.slides.size
                 }
+                DocumentKind.IMAGE -> {
+                    val bounds = imageBounds(bytes)
+                    if (bounds == null) {
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", "The image could not be decoded")
+                    }
+                    pageCount = 1
+                    coverName = renderImageCover(id, bytes, bounds.first, bounds.second)
+                }
+                DocumentKind.COMIC -> {
+                    val listing = PulpCore.listArchive(bytes, info.id).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed(archiveErrorCode(error), error.message)
+                    }
+                    val pages = listing.entries.filter { !it.isDir && ReflowFormats.isImageName(it.name) }
+                    if (pages.isEmpty()) {
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed("corrupt", "The comic has no image pages")
+                    }
+                    pageCount = pages.size
+                    coverName = renderComicCover(id, bytes, info.id, pages.first().index.toInt())
+                }
+                DocumentKind.ARCHIVE -> {
+                    val listing = PulpCore.listArchive(bytes, info.id).getOrElse { error ->
+                        runCatching { file.delete() }
+                        return ImportOutcome.Failed(archiveErrorCode(error), error.message)
+                    }
+                    pageCount = listing.entries.count { !it.isDir }
+                }
                 else -> {
                     val doc = PulpCore.extractReflow(bytes, info.id, displayName).getOrElse { error ->
                         runCatching { file.delete() }
@@ -279,6 +309,64 @@ class PulpStore(
         )
         database.documentDao().upsert(entity)
         return ImportOutcome.Imported(entity.toSummary())
+    }
+
+    private fun archiveErrorCode(error: Throwable): String {
+        val message = error.message.orEmpty()
+        return when {
+            message.contains("password", ignoreCase = true) -> "encrypted"
+            message.contains("unsafe", ignoreCase = true) -> "unsafe"
+            message.contains("safety limit", ignoreCase = true) -> "too_large"
+            else -> "corrupt"
+        }
+    }
+
+    private fun imageBounds(bytes: ByteArray): Pair<Int, Int>? {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }
+        val width = options.outWidth
+        val height = options.outHeight
+        return if (width > 0 && height > 0) width to height else null
+    }
+
+    private fun decodeSampled(bytes: ByteArray, reqWidth: Int, reqHeight: Int): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= reqWidth && bounds.outHeight / (sample * 2) >= reqHeight) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) }.getOrNull()
+    }
+
+    private fun writeCover(id: String, bitmap: Bitmap): String? {
+        val out = ByteArrayOutputStream()
+        val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+        val quality = if (format == Bitmap.CompressFormat.PNG) 92 else 86
+        if (!bitmap.compress(format, quality, out)) return null
+        val name = if (format == Bitmap.CompressFormat.PNG) "cover_$id.png" else "cover_$id.jpg"
+        FileUtils.atomicWrite(File(coversDir, name), out.toByteArray(), fsync = true)
+        return name
+    }
+
+    private fun renderImageCover(id: String, bytes: ByteArray, width: Int, height: Int): String? {
+        val targetWidth = 360
+        val targetHeight = ((targetWidth.toFloat() * height / width).toInt()).coerceIn(80, 720)
+        val bitmap = decodeSampled(bytes, targetWidth, targetHeight) ?: return null
+        return try {
+            writeCover(id, bitmap)
+        } catch (_: Exception) {
+            null
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun renderComicCover(id: String, bytes: ByteArray, formatId: String, firstPage: Int): String? {
+        val page = PulpCore.extractArchiveEntry(bytes, formatId, firstPage).getOrNull() ?: return null
+        val bounds = imageBounds(page) ?: return null
+        return renderImageCover(id, page, bounds.first, bounds.second)
     }
 
     /** Uses the first embedded image of a reflowable book as its library cover when decodable. */

@@ -753,6 +753,85 @@ def stage5_office_phase() -> None:
         raise EvidenceError(f"office timing missing: {timing.strip()[-200:]}")
 
 
+def stage6_media_phase() -> None:
+    print("=== stage 6 images, comics and archives phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    _search_library("Image")
+    screenshot("library_media_fa.png")
+    _search_library("Image Photo")
+    tap_desc("Image Photo", settle=2.2)
+    wait_for_tag("image_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("image_viewer_fa.png")
+    tap_tag("image_zoom_in", settle=0.8)
+    screenshot("image_zoomed_fa.png")
+    tap_tag("image_back", settle=1.4)
+    _search_library("Image Animation")
+    tap_desc("Image Animation", settle=2.4)
+    wait_for_tag("image_root", timeout=20)
+    time.sleep(1.2)
+    screenshot("image_animated_fa.png")
+    tap_tag("image_back", settle=1.4)
+    _search_library("Image Banner")
+    tap_desc("Image Banner", settle=2.2)
+    wait_for_tag("image_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("image_bmp_fa.png")
+    tap_tag("image_back", settle=1.4)
+    _search_library("Comic Mini")
+    screenshot("library_comic_fa.png")
+    tap_desc("Comic Mini", settle=2.4)
+    wait_for_tag("comic_root", timeout=20)
+    time.sleep(1.1)
+    screenshot("comic_fa.png")
+    tap_tag("comic_next", settle=1.5)
+    screenshot("comic_page2_fa.png")
+    tap_tag("comic_rtl", settle=1.0)
+    screenshot("comic_rtl_fa.png")
+    tap_tag("comic_back", settle=1.4)
+    _search_library("Comic Rar")
+    tap_desc("Comic Rar", settle=2.4)
+    wait_for_tag("comic_root", timeout=20)
+    time.sleep(1.1)
+    screenshot("comic_cbr_fa.png")
+    tap_tag("comic_back", settle=1.4)
+    _search_library("Archive Pack")
+    tap_desc("Archive Pack", settle=2.2)
+    wait_for_tag("archive_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("archive_zip_fa.png")
+    tap_tag("archive_row_0", settle=1.1)
+    screenshot("archive_folder_fa.png")
+    tap_tag("archive_row_0", settle=2.6)
+    wait_for_tag("reader_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("archive_inner_pdf_fa.png")
+    tap_tag("reader_back", settle=1.6)
+    _search_library("Archive Pack")
+    tap_desc("Archive Pack", settle=2.2)
+    wait_for_tag("archive_root", timeout=20)
+    time.sleep(0.9)
+    tap_tag("archive_row_2", settle=2.6)
+    wait_for_tag("reflow_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("archive_inner_md_fa.png")
+    tap_tag("reflow_back", settle=1.5)
+    _search_library("Archive Notes")
+    tap_desc("Archive Notes", settle=2.2)
+    wait_for_tag("archive_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("archive_tar_fa.png")
+    tap_tag("archive_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+    _reset_continue_to_pdf()
+    log = dump_logcat("logcat_media.txt")
+    assert_no_crash(log)
+    timing = timing_lines("PulpMedia", "media_timing.txt")
+    if "image_open" not in timing or "comic_open" not in timing or "archive_open" not in timing:
+        raise EvidenceError(f"media timing missing: {timing.strip()[-200:]}")
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -1069,6 +1148,11 @@ def verify_outputs() -> None:
         "office_xlsx_sheet2_fa.png", "office_ods_fa.png", "office_csv_fa.png",
         "office_tsv_fa.png", "office_pptx_fa.png", "office_pptx_slide2_fa.png",
         "office_odp_fa.png",
+        "library_media_fa.png", "image_viewer_fa.png", "image_zoomed_fa.png",
+        "image_animated_fa.png", "image_bmp_fa.png", "library_comic_fa.png",
+        "comic_fa.png", "comic_page2_fa.png", "comic_rtl_fa.png", "comic_cbr_fa.png",
+        "archive_zip_fa.png", "archive_folder_fa.png", "archive_inner_pdf_fa.png",
+        "archive_inner_md_fa.png", "archive_tar_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
@@ -1119,6 +1203,7 @@ def main() -> int:
     stage3_tools_phase()
     stage4_reflow_phase()
     stage5_office_phase()
+    stage6_media_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

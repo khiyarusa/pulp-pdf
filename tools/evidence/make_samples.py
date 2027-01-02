@@ -787,6 +787,311 @@ def make_office_samples() -> dict[str, bytes]:
     }
 
 
+DIGIT_GLYPHS = {
+    "0": ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
+    "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+    "2": ["01110", "10001", "00001", "00010", "00100", "01000", "11111"],
+    "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+    "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+    "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+    "6": ["00110", "01000", "10000", "11110", "10001", "10001", "01110"],
+    "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+    "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+    "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+}
+
+
+def encode_png_rgb(width: int, height: int, pixels: bytes) -> bytes:
+    stride = width * 3
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += pixels[y * stride:(y + 1) * stride]
+
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return len(data).to_bytes(4, "big") + tag + data + (zlib.crc32(tag + data) & 0xFFFFFFFF).to_bytes(4, "big")
+
+    png = b"\x89PNG\r\n\x1a\n"
+    png += chunk(b"IHDR", width.to_bytes(4, "big") + height.to_bytes(4, "big") + bytes((8, 2, 0, 0, 0)))
+    png += chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+    png += chunk(b"IEND", b"")
+    return png
+
+
+def make_photo_png(width: int = 900, height: int = 1200) -> bytes:
+    """Warm landscape illustration used by the image viewer evidence."""
+    import math
+
+    pixels = bytearray(width * height * 3)
+    horizon = int(height * 0.58)
+    sun_x, sun_y, sun_r = int(width * 0.68), int(height * 0.30), int(width * 0.16)
+    for y in range(height):
+        if y < horizon:
+            k = y / horizon
+            r, g, b = int(247 - 30 * k), int(214 - 20 * k), int(186 + 40 * k)
+        else:
+            k = (y - horizon) / (height - horizon)
+            r, g, b = int(196 - 60 * k), int(120 - 40 * k), int(84 - 30 * k)
+        row = y * width * 3
+        for x in range(width):
+            rr, gg, bb = r, g, b
+            dx, dy = x - sun_x, y - sun_y
+            if dx * dx + dy * dy < sun_r * sun_r:
+                rr, gg, bb = 252, 166, 88
+            ridge1 = int(height * 0.62 + 90 * math.sin(x / width * math.pi * 1.6 + 0.4))
+            ridge2 = int(height * 0.72 + 70 * math.sin(x / width * math.pi * 2.1 + 2.0))
+            if y > ridge1:
+                rr, gg, bb = 168, 96, 66
+            if y > ridge2:
+                rr, gg, bb = 120, 66, 48
+            grain = ((x * 73856093) ^ (y * 19349663)) & 0x0F
+            i = row + x * 3
+            pixels[i] = max(0, rr - grain)
+            pixels[i + 1] = max(0, gg - grain)
+            pixels[i + 2] = max(0, bb - grain)
+    return encode_png_rgb(width, height, bytes(pixels))
+
+
+def make_page_png(number: int, width: int = 600, height: int = 900) -> bytes:
+    """A comic page with a large printed page number."""
+    palettes = [
+        ((250, 244, 232), (224, 102, 27), (36, 26, 16)),
+        ((243, 232, 214), (88, 132, 120), (36, 26, 16)),
+        ((238, 228, 240), (156, 96, 132), (36, 26, 16)),
+    ]
+    background, accent, ink = palettes[(number - 1) % len(palettes)]
+    pixels = bytearray(width * height * 3)
+    for y in range(height):
+        row = y * width * 3
+        for x in range(width):
+            color = accent if y < 60 else background
+            if 60 <= y < 74:
+                color = ink
+            i = row + x * 3
+            pixels[i], pixels[i + 1], pixels[i + 2] = color
+    label = str(number)
+    scale = 34
+    glyph_w = 5 * scale
+    gap = scale
+    total_w = len(label) * glyph_w + (len(label) - 1) * gap
+    origin_x = (width - total_w) // 2
+    origin_y = (height - 7 * scale) // 2
+    for index, ch in enumerate(label):
+        glyph = DIGIT_GLYPHS[ch]
+        gx = origin_x + index * (glyph_w + gap)
+        for gy, line in enumerate(glyph):
+            for px, bit in enumerate(line):
+                if bit != "1":
+                    continue
+                for dy in range(scale):
+                    for dx in range(scale):
+                        x = gx + px * scale + dx
+                        y = origin_y + gy * scale + dy
+                        if 0 <= x < width and 0 <= y < height:
+                            i = (y * width + x) * 3
+                            pixels[i], pixels[i + 1], pixels[i + 2] = ink
+    return encode_png_rgb(width, height, bytes(pixels))
+
+
+def make_bmp(width: int = 480, height: int = 240) -> bytes:
+    row_size = (width * 3 + 3) & ~3
+    pixels = bytearray()
+    for y in range(height - 1, -1, -1):
+        row = bytearray()
+        for x in range(width):
+            r = int(250 - 70 * x / width)
+            g = int(150 + 70 * y / height)
+            b = int(90 + 110 * x / width)
+            row += bytes((b, g, r))
+        row += b"\x00" * (row_size - width * 3)
+        pixels += row
+    header = bytearray()
+    header += b"BM"
+    header += (54 + len(pixels)).to_bytes(4, "little")
+    header += (0).to_bytes(4, "little")
+    header += (54).to_bytes(4, "little")
+    header += (40).to_bytes(4, "little")
+    header += width.to_bytes(4, "little") + height.to_bytes(4, "little")
+    header += (1).to_bytes(2, "little") + (24).to_bytes(2, "little")
+    header += (0).to_bytes(4, "little") + len(pixels).to_bytes(4, "little")
+    header += (2835).to_bytes(4, "little") * 2 + (0).to_bytes(4, "little") * 2
+    return bytes(header + pixels)
+
+
+def make_animated_gif(width: int = 240, height: int = 180) -> bytes:
+    """Three-frame animated GIF drawn on an 8-colour palette."""
+    palette = [
+        (250, 244, 232),
+        (224, 102, 27),
+        (36, 26, 16),
+        (245, 196, 120),
+        (120, 66, 48),
+        (255, 255, 255),
+        (88, 132, 120),
+        (198, 120, 86),
+    ]
+    frames = []
+    for index in range(3):
+        pixels = bytearray(width * height)
+        cx = 60 + index * 60
+        for y in range(height):
+            row = y * width
+            for x in range(width):
+                color = 0
+                if 40 <= y < 56:
+                    color = 1
+                elif y > 140:
+                    color = 4 if y > 160 else 7
+                if (x - cx) ** 2 + (y - 90) ** 2 < 34 * 34:
+                    color = 3 if index == 1 else 1
+                if 24 <= x < 32 and 20 <= y < 36 + index * 8:
+                    color = 2
+                pixels[row + x] = color
+        frames.append(bytes(pixels))
+
+    def lzw_encode(indices: bytes, min_code_size: int = 3) -> bytes:
+        clear = 1 << min_code_size
+        end = clear + 1
+        code_size = min_code_size + 1
+        bits = 0
+        bit_count = 0
+        out = bytearray()
+
+        def emit(code: int) -> None:
+            nonlocal bits, bit_count
+            bits |= code << bit_count
+            bit_count += code_size
+            while bit_count >= 8:
+                out.append(bits & 0xFF)
+                bits >>= 8
+                bit_count -= 8
+
+        emit(clear)
+        for value in indices:
+            emit(clear)
+            emit(value)
+        emit(end)
+        if bit_count:
+            out.append(bits & 0xFF)
+        return bytes(out)
+
+    out = bytearray(b"GIF89a")
+    out += width.to_bytes(2, "little") + height.to_bytes(2, "little")
+    out += bytes((0xF2, 0, 0))
+    for r, g, b in palette:
+        out += bytes((r, g, b))
+    out += b"\x21\xFF\x0BNETSCAPE2.0\x03\x01\x00\x00\x00"
+    for frame in frames:
+        out += b"\x21\xF9\x04\x04" + (40).to_bytes(2, "little") + b"\x00\x00"
+        out += b"\x2C" + (0).to_bytes(2, "little") * 2
+        out += width.to_bytes(2, "little") + height.to_bytes(2, "little") + b"\x00"
+        out += bytes((3,))
+        data = lzw_encode(frame)
+        position = 0
+        while position < len(data):
+            block = data[position:position + 255]
+            out += bytes((len(block),)) + block
+            position += len(block)
+        out += b"\x00"
+    out += b"\x3B"
+    return bytes(out)
+
+
+def _rar_header(body: bytes) -> bytes:
+    return (zlib.crc32(body) & 0xFFFF).to_bytes(2, "little") + body
+
+
+def make_rar_stored(entries: list[tuple[str, bytes]]) -> bytes:
+    """Minimal RAR 4.x archive with stored (uncompressed) entries."""
+    out = bytearray(b"Rar!\x1a\x07\x00")
+    main = b"\x73" + (0).to_bytes(2, "little") + (13).to_bytes(2, "little")
+    main += (0).to_bytes(2, "little") + (0).to_bytes(4, "little")
+    out += _rar_header(main)
+    for name, data in entries:
+        name_bytes = name.encode("utf-8")
+        body = bytearray()
+        body += b"\x74"
+        body += (0x8000).to_bytes(2, "little")
+        body += (32 + len(name_bytes)).to_bytes(2, "little")
+        body += len(data).to_bytes(4, "little") * 2
+        body += b"\x02"
+        body += (zlib.crc32(data) & 0xFFFFFFFF).to_bytes(4, "little")
+        body += (0).to_bytes(4, "little")
+        body += bytes((20, 0x30))
+        body += len(name_bytes).to_bytes(2, "little")
+        body += (0x20).to_bytes(4, "little")
+        body += name_bytes
+        out += _rar_header(bytes(body))
+        out += data
+    end = b"\x7b" + (0x4000).to_bytes(2, "little") + (7).to_bytes(2, "little")
+    out += _rar_header(end)
+    return bytes(out)
+
+
+def make_inside_pdf() -> bytes:
+    pdf = Pdf()
+    page = pdf.new_page()
+    page.rect(0, 0, pdf.w, pdf.h, (0.984, 0.953, 0.906))
+    page.rect(48, 48, 80, 10, PUMPKIN)
+    page.text(48, 110, "Inside the archive", size=28, font=2, color=INK)
+    page.text(48, 180, "This PDF was opened straight from inside a ZIP archive.", size=13, font=3, color=INK)
+    return pdf.build(title="Inside Doc", author="Pulp Samples", subject="Archive entry sample")
+
+
+def make_media_samples() -> dict[str, bytes]:
+    import gzip
+    import io
+    import tarfile
+    import zipfile
+
+    def zip_bytes(entries: list[tuple[str, bytes]]) -> bytes:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, data in entries:
+                info = zipfile.ZipInfo(name, date_time=(2027, 1, 1, 0, 0, 0))
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, data)
+        return buffer.getvalue()
+
+    comic_pages = [make_page_png(number) for number in (1, 2, 10)]
+    cbz = zip_bytes([("1.png", comic_pages[0]), ("2.png", comic_pages[1]), ("10.png", comic_pages[2])])
+    cbr = make_rar_stored([("1.png", make_page_png(1)), ("2.png", make_page_png(2))])
+
+    notes_md = "# Pack notes\n\n- One archive\n- Many readers\n"
+    inner_txt = "Inner text file inside the archive.\n"
+    pack_zip = zip_bytes(
+        [
+            ("notes.md", notes_md.encode("utf-8")),
+            ("folder/inner.txt", inner_txt.encode("utf-8")),
+            ("docs/Inside Doc.pdf", make_inside_pdf()),
+        ]
+    )
+
+    tar_buffer = io.BytesIO()
+    with gzip.GzipFile(fileobj=tar_buffer, mode="wb", mtime=0) as gz:
+        with tarfile.open(fileobj=gz, mode="w") as archive:
+            for name, payload in (
+                ("readme.txt", b"Archive Notes\n"),
+                ("notes/inside.md", b"# Inside the tar\n\nA markdown file in a tar.gz archive.\n"),
+            ):
+                info = tarfile.TarInfo(name)
+                info.size = len(payload)
+                info.mtime = 0
+                info.mode = 0o644
+                archive.addfile(info, io.BytesIO(payload))
+    targz = tar_buffer.getvalue()
+
+    return {
+        "Image Photo.png": make_photo_png(),
+        "Image Animation.gif": make_animated_gif(),
+        "Image Banner.bmp": make_bmp(),
+        "Comic Mini.cbz": cbz,
+        "Comic Rar.cbr": cbr,
+        "Archive Pack.zip": pack_zip,
+        "Archive Notes.tar.gz": targz,
+    }
+
+
 def main() -> int:
     DEBUG_SAMPLES.mkdir(parents=True, exist_ok=True)
     TESTING_SAMPLES.mkdir(parents=True, exist_ok=True)
@@ -800,8 +1105,10 @@ def main() -> int:
     samples.update(reflow)
     office = make_office_samples()
     samples.update(office)
+    media = make_media_samples()
+    samples.update(media)
     for name, data in samples.items():
-        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow and name not in office else (DEBUG_SAMPLES,)
+        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow and name not in office and name not in media else (DEBUG_SAMPLES,)
         for folder in folders:
             (folder / name).write_bytes(data)
         print(f"wrote {name}: {len(data)} bytes")

@@ -993,26 +993,47 @@ fn later(
 }
 
 fn image(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT];
+    if is_openable_image(id) {
+        return available(id, label, ext, FormatCategory::Image, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Image,
-        &[MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT],
+        &modes_list,
         format!("{label} files open in an upcoming update."),
         "Convert it to PDF to read it now.",
     )
 }
 
 fn comic(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT];
+    if is_openable_archive(id) {
+        return available(id, label, ext, FormatCategory::Comic, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Comic,
-        &[MODE_VIEW, MODE_ANNOTATE, MODE_CONVERT, MODE_INSPECT],
+        &modes_list,
         format!("{label} files open in an upcoming update."),
         "Convert it to PDF to read it now.",
+    )
+}
+
+/// Image formats the image viewer can decode right now (platform codecs).
+fn is_openable_image(id: &str) -> bool {
+    matches!(id, "jpg" | "png" | "webp" | "gif" | "bmp" | "heic" | "avif")
+}
+
+/// Archive and comic formats `archive.rs` can list and extract right now.
+fn is_openable_archive(id: &str) -> bool {
+    matches!(
+        id,
+        "zip" | "cbz" | "cb7" | "cbr" | "rar" | "7z" | "tar" | "cbt" | "tgz" | "targz" | "gzip"
     )
 }
 
@@ -1155,12 +1176,16 @@ fn subtitle(ext: &str) -> FormatInfo {
 }
 
 fn archive(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_VIEW, MODE_INSPECT, MODE_CONVERT];
+    if is_openable_archive(id) {
+        return available(id, label, ext, FormatCategory::Archive, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Archive,
-        &[MODE_VIEW, MODE_INSPECT, MODE_CONVERT],
+        &modes_list,
         format!("{label} browsing opens in an upcoming update."),
         "Extract the document and add it to Pulp.",
     )
@@ -1650,6 +1675,24 @@ mod tests {
                         | "tsv"
                         | "pptx"
                         | "odp"
+                        | "jpg"
+                        | "png"
+                        | "webp"
+                        | "gif"
+                        | "bmp"
+                        | "heic"
+                        | "avif"
+                        | "zip"
+                        | "cbz"
+                        | "cb7"
+                        | "cbr"
+                        | "rar"
+                        | "7z"
+                        | "tar"
+                        | "cbt"
+                        | "tgz"
+                        | "targz"
+                        | "gzip"
                 ));
                 proptest::prop_assert!(matches!(
                     info.category,
@@ -1658,6 +1701,9 @@ mod tests {
                         | FormatCategory::Text
                         | FormatCategory::Spreadsheet
                         | FormatCategory::Slides
+                        | FormatCategory::Image
+                        | FormatCategory::Comic
+                        | FormatCategory::Archive
                 ));
             }
         }

@@ -6,10 +6,12 @@ import dev.pumpkinlabs.pulp.core.rust.coreVersion as ffiCoreVersion
 import dev.pumpkinlabs.pulp.core.rust.decodeAnnotation as ffiDecodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.encodeAnnotation as ffiEncodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.eraseAnnotation as ffiEraseAnnotation
+import dev.pumpkinlabs.pulp.core.rust.extractArchiveEntry as ffiExtractArchiveEntry
 import dev.pumpkinlabs.pulp.core.rust.extractOffice as ffiExtractOffice
 import dev.pumpkinlabs.pulp.core.rust.extractReflow as ffiExtractReflow
 import dev.pumpkinlabs.pulp.core.rust.extractSheet as ffiExtractSheet
 import dev.pumpkinlabs.pulp.core.rust.extractSlides as ffiExtractSlides
+import dev.pumpkinlabs.pulp.core.rust.listArchive as ffiListArchive
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
 import dev.pumpkinlabs.pulp.core.rust.searchContains as ffiSearchContains
 import dev.pumpkinlabs.pulp.core.rust.simplifyStroke as ffiSimplifyStroke
@@ -59,6 +61,17 @@ object PulpCore {
     /** Extracts a PPTX or ODP presentation into slides of titled blocks in Rust. */
     fun extractSlides(bytes: ByteArray, formatId: String, fileName: String): Result<SlideDeck> =
         runCatching { ffiExtractSlides(bytes, formatId, fileName) }
+
+    /**
+     * Lists the entries of an archive (ZIP/CBZ, 7z/CB7, RAR/CBR, TAR/CBT, GZIP) in Rust without
+     * extracting data. The listing is bounded and rejects unsafe paths and compression bombs.
+     */
+    fun listArchive(bytes: ByteArray, format: String): Result<ArchiveListingRecord> =
+        runCatching { ffiListArchive(bytes, format) }
+
+    /** Extracts one archive entry (by the index from [listArchive]) into memory. */
+    fun extractArchiveEntry(bytes: ByteArray, format: String, index: Int): Result<ByteArray> =
+        runCatching { ffiExtractArchiveEntry(bytes, format, index.toUInt()) }
 
     fun encodeAnnotation(annotation: AnnotationRecord): ByteArray = ffiEncodeAnnotation(annotation)
 

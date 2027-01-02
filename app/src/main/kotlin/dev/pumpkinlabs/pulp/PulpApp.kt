@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +50,9 @@ import dev.pumpkinlabs.pulp.core.ui.motion.rememberReduceMotion
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpTheme
 import dev.pumpkinlabs.pulp.feature.library.LibraryScreen
 import dev.pumpkinlabs.pulp.feature.library.LibraryViewModel
+import dev.pumpkinlabs.pulp.feature.reader.ArchiveScreen
+import dev.pumpkinlabs.pulp.feature.reader.ComicScreen
+import dev.pumpkinlabs.pulp.feature.reader.ImageScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.SheetScreen
@@ -93,6 +97,7 @@ fun PulpApp(
 
     var readerDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     var readerKind by rememberSaveable { mutableStateOf(DocumentKind.PDF.name) }
+    val kindByDocument = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
@@ -123,6 +128,7 @@ fun PulpApp(
                                     ReaderViewModel.markOpenRequested()
                                     graph.prefetcher.prefetch(book)
                                 }
+                                kindByDocument[book.id] = kind.name
                                 readerKind = kind.name
                                 readerDocumentId = book.id
                             },
@@ -138,8 +144,9 @@ fun PulpApp(
                         DisposableEffect(readerOwner) {
                             onDispose { readerOwner.viewModelStore.clear() }
                         }
+                        val kind = kindByDocument[docId] ?: readerKind
                         CompositionLocalProvider(LocalViewModelStoreOwner provides readerOwner) {
-                            when (readerKind) {
+                            when (kind) {
                                 DocumentKind.REFLOW.name -> ReflowScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
@@ -151,6 +158,24 @@ fun PulpApp(
                                 DocumentKind.SLIDES.name -> SlidesScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.IMAGE.name -> ImageScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.COMIC.name -> ComicScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                )
+                                DocumentKind.ARCHIVE.name -> ArchiveScreen(
+                                    documentId = docId,
+                                    onBack = { readerDocumentId = null },
+                                    onOpenDocument = { document ->
+                                        val innerKind = ReflowFormats.kindFor(document.mimeType).name
+                                        kindByDocument[document.id] = innerKind
+                                        readerKind = innerKind
+                                        readerDocumentId = document.id
+                                    },
                                 )
                                 else -> ReaderScreen(
                                     documentId = docId,

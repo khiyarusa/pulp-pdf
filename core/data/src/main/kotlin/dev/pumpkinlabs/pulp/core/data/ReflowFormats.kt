@@ -1,7 +1,7 @@
 package dev.pumpkinlabs.pulp.core.data
 
 /** Which reader screen opens a library document. */
-enum class DocumentKind { PDF, REFLOW, SHEET, SLIDES }
+enum class DocumentKind { PDF, REFLOW, SHEET, SLIDES, IMAGE, COMIC, ARCHIVE }
 
 /**
  * Mapping between Rust format ids, stored MIME types and the reader route. PDFs use the paged
@@ -23,6 +23,24 @@ object ReflowFormats {
     /** Formats the Rust slide extractor opens right now. */
     val slideIds: Set<String> = setOf("pptx", "odp")
 
+    /** Image formats the image viewer decodes right now. */
+    val imageIds: Set<String> = setOf("jpg", "png", "webp", "gif", "bmp", "heic", "avif")
+
+    /** Comic archives read page by page. */
+    val comicIds: Set<String> = setOf("cbz", "cbr", "cb7", "cbt")
+
+    /** Archives browsed in the archive browser. */
+    val archiveIds: Set<String> = setOf("zip", "rar", "7z", "tar", "tgz", "targz", "gzip")
+
+    /** True when the Rust archive reader can list and extract this format id. */
+    fun isArchiveFormat(id: String): Boolean = id in archiveIds || id in comicIds
+
+    /** True when an archive entry name looks like an image page (comics and galleries). */
+    fun isImageName(name: String): Boolean = when (name.substringAfterLast('.', "").lowercase()) {
+        "jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif" -> true
+        else -> false
+    }
+
     fun isPdf(mimeType: String?): Boolean = kindFor(mimeType) == DocumentKind.PDF
 
     fun isReflow(mimeType: String?): Boolean = kindFor(mimeType) == DocumentKind.REFLOW
@@ -31,6 +49,9 @@ object ReflowFormats {
         val id = formatIdFor(mimeType)
         return when {
             id == "pdf" -> DocumentKind.PDF
+            id in imageIds -> DocumentKind.IMAGE
+            id in comicIds -> DocumentKind.COMIC
+            id in archiveIds -> DocumentKind.ARCHIVE
             id in sheetIds -> DocumentKind.SHEET
             id in slideIds -> DocumentKind.SLIDES
             else -> DocumentKind.REFLOW
@@ -54,6 +75,23 @@ object ReflowFormats {
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         "odp" -> "application/vnd.oasis.opendocument.presentation"
         "text", "txt" -> "text/plain"
+        "jpg" -> "image/jpeg"
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "bmp" -> "image/bmp"
+        "heic" -> "image/heic"
+        "avif" -> "image/avif"
+        "cbz" -> "application/vnd.comicbook+zip"
+        "cbr" -> "application/vnd.comicbook-rar"
+        "cb7" -> "application/x-cb7"
+        "cbt" -> "application/x-cbt"
+        "zip" -> "application/zip"
+        "rar" -> "application/vnd.rar"
+        "7z" -> "application/x-7z-compressed"
+        "tar" -> "application/x-tar"
+        "tgz", "targz" -> "application/x-compressed-tar"
+        "gzip" -> "application/gzip"
         else -> "application/octet-stream"
     }
 
@@ -73,6 +111,23 @@ object ReflowFormats {
         "text/tab-separated-values" -> "tsv"
         "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
         "application/vnd.oasis.opendocument.presentation" -> "odp"
+        "image/jpeg", "image/jpg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        "image/bmp", "image/x-ms-bmp" -> "bmp"
+        "image/heic", "image/heif" -> "heic"
+        "image/avif" -> "avif"
+        "application/vnd.comicbook+zip", "application/x-cbz" -> "cbz"
+        "application/vnd.comicbook-rar", "application/x-cbr" -> "cbr"
+        "application/x-cb7" -> "cb7"
+        "application/x-cbt" -> "cbt"
+        "application/zip", "application/x-zip-compressed" -> "zip"
+        "application/vnd.rar", "application/x-rar-compressed" -> "rar"
+        "application/x-7z-compressed" -> "7z"
+        "application/x-tar" -> "tar"
+        "application/x-compressed-tar" -> "targz"
+        "application/gzip", "application/x-gzip" -> "gzip"
         else -> "text"
     }
 
@@ -94,6 +149,23 @@ object ReflowFormats {
         "pptx" -> "pptx"
         "odp" -> "odp"
         "text", "txt" -> "txt"
+        "jpg" -> "jpg"
+        "png" -> "png"
+        "webp" -> "webp"
+        "gif" -> "gif"
+        "bmp" -> "bmp"
+        "heic" -> "heic"
+        "avif" -> "avif"
+        "cbz" -> "cbz"
+        "cbr" -> "cbr"
+        "cb7" -> "cb7"
+        "cbt" -> "cbt"
+        "zip" -> "zip"
+        "rar" -> "rar"
+        "7z" -> "7z"
+        "tar" -> "tar"
+        "tgz", "targz" -> "tgz"
+        "gzip" -> "gz"
         else -> fallback.ifBlank { "bin" }
     }
 
@@ -103,6 +175,7 @@ object ReflowFormats {
         "image/jpeg", "image/jpg" -> "jpg"
         "image/webp" -> "webp"
         "image/gif" -> "gif"
+        "image/bmp" -> "bmp"
         else -> null
     }
 }

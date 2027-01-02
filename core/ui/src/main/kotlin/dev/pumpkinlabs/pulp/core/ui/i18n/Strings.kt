@@ -190,6 +190,15 @@ interface PulpStrings {
     val rowLabel: String
     val sheetLabel: String
     val slideWord: String
+
+    // Media, comics and archives (stage 06)
+    fun pageOf(current: Int, total: Int): String
+    fun filesCount(count: Int): String
+    val imageWord: String
+    val archiveWord: String
+    val rtlReading: String
+    val archiveEmpty: String
+    val archiveOpenFailed: String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -208,6 +217,23 @@ private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()
     "text/tab-separated-values" -> "TSV"
     "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "PPTX"
     "application/vnd.oasis.opendocument.presentation" -> "ODP"
+    "image/jpeg", "image/jpg" -> "JPG"
+    "image/png" -> "PNG"
+    "image/webp" -> "WEBP"
+    "image/gif" -> "GIF"
+    "image/bmp" -> "BMP"
+    "image/heic", "image/heif" -> "HEIC"
+    "image/avif" -> "AVIF"
+    "application/vnd.comicbook+zip" -> "CBZ"
+    "application/vnd.comicbook-rar" -> "CBR"
+    "application/x-cb7" -> "CB7"
+    "application/x-cbt" -> "CBT"
+    "application/zip", "application/x-zip-compressed" -> "ZIP"
+    "application/vnd.rar", "application/x-rar-compressed" -> "RAR"
+    "application/x-7z-compressed" -> "7Z"
+    "application/x-tar" -> "TAR"
+    "application/x-compressed-tar" -> "TGZ"
+    "application/gzip", "application/x-gzip" -> "GZ"
     else -> "PDF"
 }
 
@@ -420,6 +446,14 @@ class FaStrings : PulpStrings {
     override val rowLabel = "ردیف"
     override val sheetLabel = "شیت"
     override val slideWord = "اسلاید"
+
+    override fun pageOf(current: Int, total: Int): String = "صفحهٔ ${num(current)} ${ofWord} ${num(total)}"
+    override fun filesCount(count: Int): String = "${num(count)} فایل"
+    override val imageWord = "تصویر"
+    override val archiveWord = "آرشیو"
+    override val rtlReading = "خواندن راست‌به‌چپ"
+    override val archiveEmpty = "این آرشیو خالی است"
+    override val archiveOpenFailed = "این فایل داخل آرشیو باز نشد"
 }
 
 class EnStrings : PulpStrings {
@@ -626,6 +660,14 @@ class EnStrings : PulpStrings {
     override val rowLabel = "Row"
     override val sheetLabel = "Sheet"
     override val slideWord = "Slide"
+
+    override fun pageOf(current: Int, total: Int): String = "Page $current of $total"
+    override fun filesCount(count: Int): String = "$count ${if (count == 1) "file" else "files"}"
+    override val imageWord = "Image"
+    override val archiveWord = "Archive"
+    override val rtlReading = "Right-to-left reading"
+    override val archiveEmpty = "This archive is empty"
+    override val archiveOpenFailed = "This file inside the archive could not be opened"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

@@ -75,6 +75,7 @@ data class AppSettings(
     val pagedMode: Boolean = true,
     val reflowFontScale: Float = 1f,
     val reflowFont: ReflowFontName = ReflowFontName.SERIF,
+    val comicRtl: Boolean = false,
 )
 
 private val Context.pulpSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "pulp_settings")
@@ -94,6 +95,7 @@ class SettingsStore(context: Context) {
     private val pagedModeKey = booleanPreferencesKey("v2_paged_mode")
     private val reflowFontScaleKey = floatPreferencesKey("v2_reflow_font_scale")
     private val reflowFontKey = stringPreferencesKey("v2_reflow_font")
+    private val comicRtlKey = booleanPreferencesKey("v2_comic_rtl")
     private val migratedKey = booleanPreferencesKey("v2_migrated_from_06")
 
     val settings: Flow<AppSettings> = appContext.pulpSettingsDataStore.data
@@ -109,6 +111,7 @@ class SettingsStore(context: Context) {
     suspend fun setPagedMode(paged: Boolean) = update { it[pagedModeKey] = paged }
     suspend fun setReflowFontScale(scale: Float) = update { it[reflowFontScaleKey] = scale.coerceIn(0.75f, 2f) }
     suspend fun setReflowFont(font: ReflowFontName) = update { it[reflowFontKey] = font.key }
+    suspend fun setComicRtl(rtl: Boolean) = update { it[comicRtlKey] = rtl }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         val updated = appContext.pulpSettingsDataStore.edit { prefs ->
@@ -134,6 +137,7 @@ class SettingsStore(context: Context) {
             pagedMode = prefs.getBoolean(pagedModeKey.name, true),
             reflowFontScale = prefs.getFloat(reflowFontScaleKey.name, 1f),
             reflowFont = ReflowFontName.fromKey(prefs.getString(reflowFontKey.name, null)),
+            comicRtl = prefs.getBoolean(comicRtlKey.name, false),
         )
     }
 
@@ -147,6 +151,7 @@ class SettingsStore(context: Context) {
             .putBoolean(pagedModeKey.name, settings.pagedMode)
             .putFloat(reflowFontScaleKey.name, settings.reflowFontScale)
             .putString(reflowFontKey.name, settings.reflowFont.key)
+            .putBoolean(comicRtlKey.name, settings.comicRtl)
             .apply()
     }
 
@@ -172,6 +177,7 @@ class SettingsStore(context: Context) {
             pagedMode = prefs[pagedModeKey] ?: true,
             reflowFontScale = (prefs[reflowFontScaleKey] ?: 1f).coerceIn(0.75f, 2f),
             reflowFont = ReflowFontName.fromKey(prefs[reflowFontKey]),
+            comicRtl = prefs[comicRtlKey] ?: false,
         )
     }
 

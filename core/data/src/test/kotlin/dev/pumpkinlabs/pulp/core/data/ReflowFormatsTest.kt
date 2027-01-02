@@ -12,6 +12,8 @@ class ReflowFormatsTest {
         val ids = listOf(
             "pdf", "epub", "fb2", "mobi", "html", "markdown", "rtf", "text",
             "docx", "odt", "xlsx", "ods", "csv", "tsv", "pptx", "odp",
+            "jpg", "png", "webp", "gif", "bmp", "heic", "avif",
+            "cbz", "cbr", "cb7", "cbt", "zip", "rar", "7z", "tar", "targz", "gzip",
         )
         for (id in ids) {
             val mime = ReflowFormats.mimeFor(id)
@@ -31,6 +33,16 @@ class ReflowFormatsTest {
         assertEquals(DocumentKind.SHEET, ReflowFormats.kindFor(ReflowFormats.mimeFor("tsv")))
         assertEquals(DocumentKind.SLIDES, ReflowFormats.kindFor(ReflowFormats.mimeFor("pptx")))
         assertEquals(DocumentKind.SLIDES, ReflowFormats.kindFor(ReflowFormats.mimeFor("odp")))
+        assertEquals(DocumentKind.IMAGE, ReflowFormats.kindFor(ReflowFormats.mimeFor("png")))
+        assertEquals(DocumentKind.IMAGE, ReflowFormats.kindFor(ReflowFormats.mimeFor("gif")))
+        assertEquals(DocumentKind.COMIC, ReflowFormats.kindFor(ReflowFormats.mimeFor("cbz")))
+        assertEquals(DocumentKind.COMIC, ReflowFormats.kindFor(ReflowFormats.mimeFor("cbr")))
+        assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("zip")))
+        assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("7z")))
+        assertEquals(DocumentKind.ARCHIVE, ReflowFormats.kindFor(ReflowFormats.mimeFor("targz")))
+        assertTrue(ReflowFormats.isArchiveFormat("cbz"))
+        assertTrue(ReflowFormats.isArchiveFormat("zip"))
+        assertFalse(ReflowFormats.isArchiveFormat("png"))
     }
 
     @Test
