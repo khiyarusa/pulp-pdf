@@ -593,46 +593,34 @@ fn sniff_text(header: &[u8], hint: &Hints<'_>) -> Option<FormatInfo> {
         "mbox" => return Some(structured("mbox", "Mailbox file", "mbox")),
         "srt" | "vtt" | "ass" | "ssa" | "sub" | "lrc" => return Some(subtitle(hint.ext)),
         "log" => {
-            return Some(FormatInfo {
-                id: "log".into(),
-                label: "Log file".into(),
-                extension: "log".into(),
-                category: FormatCategory::Text,
-                modes: modes(&[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT]),
-                available_now: false,
-                rejection: Some(REJ_LATER.into()),
-                reason: Some("Log files open in an upcoming update.".into()),
-                suggestion: Some("Open it in a text editor for now.".into()),
-            })
+            return Some(available(
+                "log",
+                "Log file",
+                "log",
+                FormatCategory::Text,
+                &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
+            ))
         }
         "txt" | "text" => return Some(text_plain()),
         _ => {}
     }
     if is_code_ext(hint.ext) {
-        return Some(FormatInfo {
-            id: "code".into(),
-            label: format!("Source code (.{})", hint.ext),
-            extension: hint.ext.into(),
-            category: FormatCategory::Code,
-            modes: modes(&[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT]),
-            available_now: false,
-            rejection: Some(REJ_LATER.into()),
-            reason: Some("Source code files open in an upcoming update.".into()),
-            suggestion: Some("Open it in a code editor for now.".into()),
-        });
+        return Some(available(
+            "code",
+            &format!("Source code (.{})", hint.ext),
+            hint.ext,
+            FormatCategory::Code,
+            &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
+        ));
     }
     if is_code_filename(hint.ext) {
-        return Some(FormatInfo {
-            id: "code".into(),
-            label: "Source code".into(),
-            extension: hint.ext.into(),
-            category: FormatCategory::Code,
-            modes: modes(&[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT]),
-            available_now: false,
-            rejection: Some(REJ_LATER.into()),
-            reason: Some("Source code files open in an upcoming update.".into()),
-            suggestion: Some("Open it in a code editor for now.".into()),
-        });
+        return Some(available(
+            "code",
+            "Source code",
+            hint.ext,
+            FormatCategory::Code,
+            &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
+        ));
     }
     if hint.mime == "text/markdown" {
         return Some(reflowable("markdown", "Markdown document", "md"));
@@ -1037,6 +1025,26 @@ fn is_openable_archive(id: &str) -> bool {
     )
 }
 
+/// Audio formats the platform media player decodes right now.
+fn is_openable_audio(id: &str) -> bool {
+    matches!(id, "mp3" | "m4a" | "ogg" | "opus" | "wav" | "flac" | "amr")
+}
+
+/// Video formats the platform media player decodes right now.
+fn is_openable_video(id: &str) -> bool {
+    matches!(id, "mp4" | "mkv" | "webm" | "3gp" | "mov")
+}
+
+/// Subtitle formats `subtitle.rs` parses right now.
+fn is_openable_subtitle(id: &str) -> bool {
+    matches!(id, "srt" | "vtt")
+}
+
+/// Structured text formats the code/text viewer highlights right now.
+fn is_openable_structured(id: &str) -> bool {
+    matches!(id, "json" | "xml" | "yaml" | "toml" | "config")
+}
+
 /// Formats the reflow engine in `reflow.rs` / `office.rs` can open right now.
 fn is_openable_reflow(id: &str) -> bool {
     matches!(
@@ -1145,12 +1153,16 @@ fn text_plain() -> FormatInfo {
 }
 
 fn structured(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT];
+    if is_openable_structured(id) {
+        return available(id, label, ext, FormatCategory::Structured, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Structured,
-        &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
+        &modes_list,
         format!("{label} files open in an upcoming update."),
         "Open it in a text editor for now.",
     )
@@ -1164,12 +1176,16 @@ fn subtitle(ext: &str) -> FormatInfo {
         "lrc" => "Lyrics file",
         _ => "Subtitle file",
     };
+    let modes_list = [MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT];
+    if is_openable_subtitle(ext) {
+        return available(ext, label, ext, FormatCategory::Subtitle, &modes_list);
+    }
     later(
         ext,
         label,
         ext,
         FormatCategory::Subtitle,
-        &[MODE_VIEW, MODE_EDIT, MODE_CONVERT, MODE_INSPECT],
+        &modes_list,
         format!("{label} open in an upcoming update."),
         "Open it in a text editor for now.",
     )
@@ -1192,24 +1208,32 @@ fn archive(id: &str, label: &str, ext: &str) -> FormatInfo {
 }
 
 fn audio(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_PLAY, MODE_INSPECT];
+    if is_openable_audio(id) {
+        return available(id, label, ext, FormatCategory::Audio, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Audio,
-        &[MODE_PLAY, MODE_INSPECT],
+        &modes_list,
         format!("{label} playback opens in an upcoming update."),
         "Play it in your music app for now.",
     )
 }
 
 fn video(id: &str, label: &str, ext: &str) -> FormatInfo {
+    let modes_list = [MODE_PLAY, MODE_INSPECT, MODE_ANNOTATE];
+    if is_openable_video(id) {
+        return available(id, label, ext, FormatCategory::Video, &modes_list);
+    }
     later(
         id,
         label,
         ext,
         FormatCategory::Video,
-        &[MODE_PLAY, MODE_INSPECT, MODE_ANNOTATE],
+        &modes_list,
         format!("{label} playback opens in an upcoming update."),
         "Play it in your video app for now.",
     )
@@ -1606,6 +1630,53 @@ mod tests {
             "a.rtf",
             "a.csv",
             "a.tsv",
+            "a.json",
+            "a.jsonl",
+            "a.xml",
+            "a.xsd",
+            "a.xsl",
+            "a.yaml",
+            "a.yml",
+            "a.toml",
+            "a.ini",
+            "a.cfg",
+            "a.conf",
+            "a.properties",
+            "a.env",
+            "a.sql",
+            "a.graphql",
+            "a.proto",
+            "a.log",
+            "a.srt",
+            "a.vtt",
+            "a.kt",
+            "a.kts",
+            "a.java",
+            "a.py",
+            "a.js",
+            "a.mjs",
+            "a.ts",
+            "a.tsx",
+            "a.rs",
+            "a.go",
+            "a.c",
+            "a.h",
+            "a.cpp",
+            "a.cs",
+            "a.rb",
+            "a.php",
+            "a.swift",
+            "a.sh",
+            "a.bash",
+            "a.ps1",
+            "a.lua",
+            "a.dart",
+            "a.css",
+            "a.scss",
+            "a.vue",
+            "a.svelte",
+            "Dockerfile",
+            "Makefile",
         ];
         for name in text_cases {
             let info = sniff(b"plain text content\nsecond line\n", name, None);
@@ -1693,6 +1764,27 @@ mod tests {
                         | "tgz"
                         | "targz"
                         | "gzip"
+                        | "srt"
+                        | "vtt"
+                        | "mp3"
+                        | "m4a"
+                        | "ogg"
+                        | "opus"
+                        | "wav"
+                        | "flac"
+                        | "amr"
+                        | "mp4"
+                        | "mkv"
+                        | "webm"
+                        | "3gp"
+                        | "mov"
+                        | "json"
+                        | "xml"
+                        | "yaml"
+                        | "toml"
+                        | "config"
+                        | "code"
+                        | "log"
                 ));
                 proptest::prop_assert!(matches!(
                     info.category,
@@ -1704,6 +1796,11 @@ mod tests {
                         | FormatCategory::Image
                         | FormatCategory::Comic
                         | FormatCategory::Archive
+                        | FormatCategory::Subtitle
+                        | FormatCategory::Audio
+                        | FormatCategory::Video
+                        | FormatCategory::Structured
+                        | FormatCategory::Code
                 ));
             }
         }

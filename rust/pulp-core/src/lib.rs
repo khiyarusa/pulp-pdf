@@ -17,18 +17,22 @@
 
 pub mod annotation;
 pub mod archive;
+pub mod code;
 pub mod error;
 pub mod geometry;
 pub mod office;
 pub mod reflow;
 pub mod search;
 pub mod sniff;
+pub mod subtitle;
 
 pub use annotation::{AnnotationRecord, AnnotationStyleRecord, PageRectRecord, StrokePointRecord};
+pub use code::{JsonNode, Line, NodeKind, Token, TokenKind};
 pub use error::PulpError;
 pub use office::{SheetData, SheetDocument, SlideData, SlideDeck};
 pub use reflow::{ReflowBlock, ReflowBlockKind, ReflowChapter, ReflowDocument, ReflowImage};
 pub use sniff::{FormatCategory, FormatInfo};
+pub use subtitle::{Cue, Track};
 
 uniffi::setup_scaffolding!();
 
@@ -271,4 +275,173 @@ mod tests {
         );
         assert_eq!(rect.right, 1.0);
     }
+}
+
+/// One subtitle cue returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SubtitleCueRecord {
+    /// Start time in milliseconds.
+    pub start_ms: u64,
+    /// End time in milliseconds.
+    pub end_ms: u64,
+    /// Cue text with markup stripped.
+    pub text: String,
+}
+
+/// A parsed subtitle track returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SubtitleTrackRecord {
+    /// Canonical format id: `srt` or `vtt`.
+    pub format: String,
+    /// Cues in file order.
+    pub cues: Vec<SubtitleCueRecord>,
+}
+
+/// Parses an SRT or WebVTT subtitle payload (see [`subtitle::parse`]).
+#[uniffi::export]
+pub fn parse_subtitle(bytes: Vec<u8>, format: String) -> Result<SubtitleTrackRecord, PulpError> {
+    let track = subtitle::parse(&bytes, &format)?;
+    Ok(SubtitleTrackRecord {
+        format: track.format,
+        cues: track
+            .cues
+            .into_iter()
+            .map(|cue| SubtitleCueRecord {
+                start_ms: cue.start_ms,
+                end_ms: cue.end_ms,
+                text: cue.text,
+            })
+            .collect(),
+    })
+}
+
+/// Token kinds for syntax highlighting in the code/text viewer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CodeTokenKind {
+    /// Unstyled text.
+    Plain,
+    /// Keyword or literal.
+    Keyword,
+    /// String literal.
+    String,
+    /// Numeric literal.
+    Number,
+    /// Comment.
+    Comment,
+    /// Object key or key-value key.
+    Key,
+    /// Markup tag name.
+    Tag,
+    /// Markup attribute name.
+    Attribute,
+}
+
+/// One highlighted token returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodeTokenRecord {
+    /// Token kind.
+    pub kind: CodeTokenKind,
+    /// Token text (never empty).
+    pub text: String,
+}
+
+/// One highlighted line returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodeLineRecord {
+    /// Tokens in visual order.
+    pub tokens: Vec<CodeTokenRecord>,
+}
+
+/// Picks a highlighting language from a file name/extension and optional MIME type.
+#[uniffi::export]
+pub fn detect_code_language(name: String, mime: Option<String>) -> String {
+    code::language_for(&name, mime.as_deref())
+}
+
+/// Highlights text line by line for the given language id.
+#[uniffi::export]
+pub fn highlight_code(text: String, language: String) -> Vec<CodeLineRecord> {
+    code::highlight(&text, &language)
+        .into_iter()
+        .map(|line| CodeLineRecord {
+            tokens: line
+                .tokens
+                .into_iter()
+                .map(|token| CodeTokenRecord {
+                    kind: match token.kind {
+                        TokenKind::Plain => CodeTokenKind::Plain,
+                        TokenKind::Keyword => CodeTokenKind::Keyword,
+                        TokenKind::String => CodeTokenKind::String,
+                        TokenKind::Number => CodeTokenKind::Number,
+                        TokenKind::Comment => CodeTokenKind::Comment,
+                        TokenKind::Key => CodeTokenKind::Key,
+                        TokenKind::Tag => CodeTokenKind::Tag,
+                        TokenKind::Attribute => CodeTokenKind::Attribute,
+                    },
+                    text: token.text,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// JSON value kinds in the outline tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum JsonOutlineKind {
+    /// JSON object.
+    Object,
+    /// JSON array.
+    Array,
+    /// JSON string.
+    String,
+    /// JSON number.
+    Number,
+    /// JSON boolean.
+    Bool,
+    /// JSON null.
+    Null,
+}
+
+/// One node of the flat JSON outline returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct JsonOutlineNodeRecord {
+    /// Stable node id (also its position in the list).
+    pub id: u32,
+    /// Parent node id; `u32::MAX` for the root.
+    pub parent: u32,
+    /// Nesting depth (0 for the root).
+    pub depth: u32,
+    /// Object key, array index (`[0]`) or `$` for the root.
+    pub key: String,
+    /// Value kind.
+    pub kind: JsonOutlineKind,
+    /// Short one-line preview of the value.
+    pub summary: String,
+    /// True for objects and arrays that have children.
+    pub expandable: bool,
+}
+
+/// Flattens a JSON document into parent-linked outline nodes (see [`code::json_outline`]).
+#[uniffi::export]
+pub fn json_outline(text: String) -> Result<Vec<JsonOutlineNodeRecord>, PulpError> {
+    let nodes = code::json_outline(&text)?;
+    Ok(nodes
+        .into_iter()
+        .map(|node| JsonOutlineNodeRecord {
+            id: node.id,
+            parent: node.parent,
+            depth: node.depth,
+            key: node.key,
+            kind: match node.kind {
+                NodeKind::Object => JsonOutlineKind::Object,
+                NodeKind::Array => JsonOutlineKind::Array,
+                NodeKind::String => JsonOutlineKind::String,
+                NodeKind::Number => JsonOutlineKind::Number,
+                NodeKind::Bool => JsonOutlineKind::Bool,
+                NodeKind::Null => JsonOutlineKind::Null,
+            },
+            summary: node.summary,
+            expandable: node.expandable,
+        })
+        .collect())
 }

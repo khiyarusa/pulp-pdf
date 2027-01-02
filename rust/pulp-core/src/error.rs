@@ -51,4 +51,19 @@ pub enum PulpError {
     /// The archive format or its compression method is not supported.
     #[error("this archive format or its compression is not supported")]
     ArchiveUnsupported,
+    /// The subtitle file is damaged or contains no readable cue.
+    #[error("the subtitle file is damaged or empty")]
+    SubtitleCorrupt,
+    /// The subtitle file exceeds Pulp's size limit.
+    #[error("the subtitle file is larger than Pulp's safety limit")]
+    SubtitleTooLarge,
+    /// The subtitle format is not supported.
+    #[error("this subtitle format is not supported")]
+    SubtitleUnsupported,
+    /// The text document is not valid for the requested view (for example malformed JSON).
+    #[error("the text document is malformed")]
+    TextCorrupt,
+    /// The text document exceeds Pulp's size limit.
+    #[error("the text document is larger than Pulp's safety limit")]
+    TextTooLarge,
 }

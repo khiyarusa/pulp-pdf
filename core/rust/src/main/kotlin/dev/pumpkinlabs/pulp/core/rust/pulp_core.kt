@@ -745,6 +745,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -768,6 +776,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_decode_annotation(`bytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_detect_code_language(`name`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_encode_annotation(`annotation`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_erase_annotation(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`radiusPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
@@ -782,9 +792,15 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_extract_slides(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_highlight_code(`text`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_json_outline(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_list_archive(`bytes`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_normalize_search(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_parse_subtitle(`bytes`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_search_contains(`haystack`: RustBuffer.ByValue,`needle`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Byte
@@ -914,6 +930,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_decode_annotation(
     ): Short
+    fun uniffi_pulp_core_checksum_func_detect_code_language(
+    ): Short
     fun uniffi_pulp_core_checksum_func_encode_annotation(
     ): Short
     fun uniffi_pulp_core_checksum_func_erase_annotation(
@@ -928,9 +946,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_extract_slides(
     ): Short
+    fun uniffi_pulp_core_checksum_func_highlight_code(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_json_outline(
+    ): Short
     fun uniffi_pulp_core_checksum_func_list_archive(
     ): Short
     fun uniffi_pulp_core_checksum_func_normalize_search(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_parse_subtitle(
     ): Short
     fun uniffi_pulp_core_checksum_func_search_contains(
     ): Short
@@ -969,6 +993,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_decode_annotation() != 59050.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_detect_code_language() != 1551.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_encode_annotation() != 42498.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -990,10 +1017,19 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_extract_slides() != 6569.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_highlight_code() != 6897.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_json_outline() != 42394.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_list_archive() != 5176.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_normalize_search() != 45880.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_parse_subtitle() != 55709.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_search_contains() != 13748.toShort()) {
@@ -1646,6 +1682,81 @@ public object FfiConverterTypeArchiveListingRecord: FfiConverterRustBuffer<Archi
 
 
 /**
+ * One highlighted line returned to Kotlin.
+ */
+data class CodeLineRecord (
+    /**
+     * Tokens in visual order.
+     */
+    var `tokens`: List<CodeTokenRecord>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodeLineRecord: FfiConverterRustBuffer<CodeLineRecord> {
+    override fun read(buf: ByteBuffer): CodeLineRecord {
+        return CodeLineRecord(
+            FfiConverterSequenceTypeCodeTokenRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CodeLineRecord) = (
+            FfiConverterSequenceTypeCodeTokenRecord.allocationSize(value.`tokens`)
+    )
+
+    override fun write(value: CodeLineRecord, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCodeTokenRecord.write(value.`tokens`, buf)
+    }
+}
+
+
+
+/**
+ * One highlighted token returned to Kotlin.
+ */
+data class CodeTokenRecord (
+    /**
+     * Token kind.
+     */
+    var `kind`: CodeTokenKind, 
+    /**
+     * Token text (never empty).
+     */
+    var `text`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodeTokenRecord: FfiConverterRustBuffer<CodeTokenRecord> {
+    override fun read(buf: ByteBuffer): CodeTokenRecord {
+        return CodeTokenRecord(
+            FfiConverterTypeCodeTokenKind.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: CodeTokenRecord) = (
+            FfiConverterTypeCodeTokenKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: CodeTokenRecord, buf: ByteBuffer) {
+            FfiConverterTypeCodeTokenKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
  * Result of sniffing a file header.
  */
 data class FormatInfo (
@@ -1731,6 +1842,82 @@ public object FfiConverterTypeFormatInfo: FfiConverterRustBuffer<FormatInfo> {
             FfiConverterOptionalString.write(value.`rejection`, buf)
             FfiConverterOptionalString.write(value.`reason`, buf)
             FfiConverterOptionalString.write(value.`suggestion`, buf)
+    }
+}
+
+
+
+/**
+ * One node of the flat JSON outline returned to Kotlin.
+ */
+data class JsonOutlineNodeRecord (
+    /**
+     * Stable node id (also its position in the list).
+     */
+    var `id`: kotlin.UInt, 
+    /**
+     * Parent node id; `u32::MAX` for the root.
+     */
+    var `parent`: kotlin.UInt, 
+    /**
+     * Nesting depth (0 for the root).
+     */
+    var `depth`: kotlin.UInt, 
+    /**
+     * Object key, array index (`[0]`) or `$` for the root.
+     */
+    var `key`: kotlin.String, 
+    /**
+     * Value kind.
+     */
+    var `kind`: JsonOutlineKind, 
+    /**
+     * Short one-line preview of the value.
+     */
+    var `summary`: kotlin.String, 
+    /**
+     * True for objects and arrays that have children.
+     */
+    var `expandable`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJsonOutlineNodeRecord: FfiConverterRustBuffer<JsonOutlineNodeRecord> {
+    override fun read(buf: ByteBuffer): JsonOutlineNodeRecord {
+        return JsonOutlineNodeRecord(
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterTypeJsonOutlineKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: JsonOutlineNodeRecord) = (
+            FfiConverterUInt.allocationSize(value.`id`) +
+            FfiConverterUInt.allocationSize(value.`parent`) +
+            FfiConverterUInt.allocationSize(value.`depth`) +
+            FfiConverterString.allocationSize(value.`key`) +
+            FfiConverterTypeJsonOutlineKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`summary`) +
+            FfiConverterBoolean.allocationSize(value.`expandable`)
+    )
+
+    override fun write(value: JsonOutlineNodeRecord, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`id`, buf)
+            FfiConverterUInt.write(value.`parent`, buf)
+            FfiConverterUInt.write(value.`depth`, buf)
+            FfiConverterString.write(value.`key`, buf)
+            FfiConverterTypeJsonOutlineKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`summary`, buf)
+            FfiConverterBoolean.write(value.`expandable`, buf)
     }
 }
 
@@ -2245,6 +2432,158 @@ public object FfiConverterTypeStrokePointRecord: FfiConverterRustBuffer<StrokePo
 
 
 /**
+ * One subtitle cue returned to Kotlin.
+ */
+data class SubtitleCueRecord (
+    /**
+     * Start time in milliseconds.
+     */
+    var `startMs`: kotlin.ULong, 
+    /**
+     * End time in milliseconds.
+     */
+    var `endMs`: kotlin.ULong, 
+    /**
+     * Cue text with markup stripped.
+     */
+    var `text`: kotlin.String
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSubtitleCueRecord: FfiConverterRustBuffer<SubtitleCueRecord> {
+    override fun read(buf: ByteBuffer): SubtitleCueRecord {
+        return SubtitleCueRecord(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SubtitleCueRecord) = (
+            FfiConverterULong.allocationSize(value.`startMs`) +
+            FfiConverterULong.allocationSize(value.`endMs`) +
+            FfiConverterString.allocationSize(value.`text`)
+    )
+
+    override fun write(value: SubtitleCueRecord, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`startMs`, buf)
+            FfiConverterULong.write(value.`endMs`, buf)
+            FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
+ * A parsed subtitle track returned to Kotlin.
+ */
+data class SubtitleTrackRecord (
+    /**
+     * Canonical format id: `srt` or `vtt`.
+     */
+    var `format`: kotlin.String, 
+    /**
+     * Cues in file order.
+     */
+    var `cues`: List<SubtitleCueRecord>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSubtitleTrackRecord: FfiConverterRustBuffer<SubtitleTrackRecord> {
+    override fun read(buf: ByteBuffer): SubtitleTrackRecord {
+        return SubtitleTrackRecord(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeSubtitleCueRecord.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SubtitleTrackRecord) = (
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterSequenceTypeSubtitleCueRecord.allocationSize(value.`cues`)
+    )
+
+    override fun write(value: SubtitleTrackRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`format`, buf)
+            FfiConverterSequenceTypeSubtitleCueRecord.write(value.`cues`, buf)
+    }
+}
+
+
+
+/**
+ * Token kinds for syntax highlighting in the code/text viewer.
+ */
+
+enum class CodeTokenKind {
+    
+    /**
+     * Unstyled text.
+     */
+    PLAIN,
+    /**
+     * Keyword or literal.
+     */
+    KEYWORD,
+    /**
+     * String literal.
+     */
+    STRING,
+    /**
+     * Numeric literal.
+     */
+    NUMBER,
+    /**
+     * Comment.
+     */
+    COMMENT,
+    /**
+     * Object key or key-value key.
+     */
+    KEY,
+    /**
+     * Markup tag name.
+     */
+    TAG,
+    /**
+     * Markup attribute name.
+     */
+    ATTRIBUTE;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCodeTokenKind: FfiConverterRustBuffer<CodeTokenKind> {
+    override fun read(buf: ByteBuffer) = try {
+        CodeTokenKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: CodeTokenKind) = 4UL
+
+    override fun write(value: CodeTokenKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
  * Broad behaviour family of a format.
  */
 
@@ -2355,6 +2694,61 @@ public object FfiConverterTypeFormatCategory: FfiConverterRustBuffer<FormatCateg
 
 
 
+/**
+ * JSON value kinds in the outline tree.
+ */
+
+enum class JsonOutlineKind {
+    
+    /**
+     * JSON object.
+     */
+    OBJECT,
+    /**
+     * JSON array.
+     */
+    ARRAY,
+    /**
+     * JSON string.
+     */
+    STRING,
+    /**
+     * JSON number.
+     */
+    NUMBER,
+    /**
+     * JSON boolean.
+     */
+    BOOL,
+    /**
+     * JSON null.
+     */
+    NULL;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeJsonOutlineKind: FfiConverterRustBuffer<JsonOutlineKind> {
+    override fun read(buf: ByteBuffer) = try {
+        JsonOutlineKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: JsonOutlineKind) = 4UL
+
+    override fun write(value: JsonOutlineKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
 
 
 /**
@@ -2435,6 +2829,31 @@ sealed class PulpException(message: String): kotlin.Exception(message) {
      */
         class ArchiveUnsupported(message: String) : PulpException(message)
         
+    /**
+     * The subtitle file is damaged or contains no readable cue.
+     */
+        class SubtitleCorrupt(message: String) : PulpException(message)
+        
+    /**
+     * The subtitle file exceeds Pulp's size limit.
+     */
+        class SubtitleTooLarge(message: String) : PulpException(message)
+        
+    /**
+     * The subtitle format is not supported.
+     */
+        class SubtitleUnsupported(message: String) : PulpException(message)
+        
+    /**
+     * The text document is not valid for the requested view (for example malformed JSON).
+     */
+        class TextCorrupt(message: String) : PulpException(message)
+        
+    /**
+     * The text document exceeds Pulp's size limit.
+     */
+        class TextTooLarge(message: String) : PulpException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PulpException> {
         override fun lift(error_buf: RustBuffer.ByValue): PulpException = FfiConverterTypePulpError.lift(error_buf)
@@ -2462,6 +2881,11 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             12 -> PulpException.ArchiveUnsafe(FfiConverterString.read(buf))
             13 -> PulpException.ArchiveTooLarge(FfiConverterString.read(buf))
             14 -> PulpException.ArchiveUnsupported(FfiConverterString.read(buf))
+            15 -> PulpException.SubtitleCorrupt(FfiConverterString.read(buf))
+            16 -> PulpException.SubtitleTooLarge(FfiConverterString.read(buf))
+            17 -> PulpException.SubtitleUnsupported(FfiConverterString.read(buf))
+            18 -> PulpException.TextCorrupt(FfiConverterString.read(buf))
+            19 -> PulpException.TextTooLarge(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -2527,6 +2951,26 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             }
             is PulpException.ArchiveUnsupported -> {
                 buf.putInt(14)
+                Unit
+            }
+            is PulpException.SubtitleCorrupt -> {
+                buf.putInt(15)
+                Unit
+            }
+            is PulpException.SubtitleTooLarge -> {
+                buf.putInt(16)
+                Unit
+            }
+            is PulpException.SubtitleUnsupported -> {
+                buf.putInt(17)
+                Unit
+            }
+            is PulpException.TextCorrupt -> {
+                buf.putInt(18)
+                Unit
+            }
+            is PulpException.TextTooLarge -> {
+                buf.putInt(19)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -2783,6 +3227,90 @@ public object FfiConverterSequenceTypeArchiveEntryRecord: FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeCodeLineRecord: FfiConverterRustBuffer<List<CodeLineRecord>> {
+    override fun read(buf: ByteBuffer): List<CodeLineRecord> {
+        val len = buf.getInt()
+        return List<CodeLineRecord>(len) {
+            FfiConverterTypeCodeLineRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CodeLineRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCodeLineRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CodeLineRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCodeLineRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeCodeTokenRecord: FfiConverterRustBuffer<List<CodeTokenRecord>> {
+    override fun read(buf: ByteBuffer): List<CodeTokenRecord> {
+        val len = buf.getInt()
+        return List<CodeTokenRecord>(len) {
+            FfiConverterTypeCodeTokenRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<CodeTokenRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeCodeTokenRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<CodeTokenRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeCodeTokenRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeJsonOutlineNodeRecord: FfiConverterRustBuffer<List<JsonOutlineNodeRecord>> {
+    override fun read(buf: ByteBuffer): List<JsonOutlineNodeRecord> {
+        val len = buf.getInt()
+        return List<JsonOutlineNodeRecord>(len) {
+            FfiConverterTypeJsonOutlineNodeRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<JsonOutlineNodeRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeJsonOutlineNodeRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<JsonOutlineNodeRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeJsonOutlineNodeRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypePageRectRecord: FfiConverterRustBuffer<List<PageRectRecord>> {
     override fun read(buf: ByteBuffer): List<PageRectRecord> {
         val len = buf.getInt()
@@ -2979,6 +3507,34 @@ public object FfiConverterSequenceTypeStrokePointRecord: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSubtitleCueRecord: FfiConverterRustBuffer<List<SubtitleCueRecord>> {
+    override fun read(buf: ByteBuffer): List<SubtitleCueRecord> {
+        val len = buf.getInt()
+        return List<SubtitleCueRecord>(len) {
+            FfiConverterTypeSubtitleCueRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SubtitleCueRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSubtitleCueRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SubtitleCueRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSubtitleCueRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<List<kotlin.String>>> {
     override fun read(buf: ByteBuffer): List<List<kotlin.String>> {
         val len = buf.getInt()
@@ -3044,6 +3600,18 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     uniffiRustCallWithError(PulpException) { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_decode_annotation(
         FfiConverterByteArray.lower(`bytes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Picks a highlighting language from a file name/extension and optional MIME type.
+         */ fun `detectCodeLanguage`(`name`: kotlin.String, `mime`: kotlin.String?): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_detect_code_language(
+        FfiConverterString.lower(`name`),FfiConverterOptionalString.lower(`mime`),_status)
 }
     )
     }
@@ -3145,6 +3713,31 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     
 
         /**
+         * Highlights text line by line for the given language id.
+         */ fun `highlightCode`(`text`: kotlin.String, `language`: kotlin.String): List<CodeLineRecord> {
+            return FfiConverterSequenceTypeCodeLineRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_highlight_code(
+        FfiConverterString.lower(`text`),FfiConverterString.lower(`language`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Flattens a JSON document into parent-linked outline nodes (see [`code::json_outline`]).
+         */
+    @Throws(PulpException::class) fun `jsonOutline`(`text`: kotlin.String): List<JsonOutlineNodeRecord> {
+            return FfiConverterSequenceTypeJsonOutlineNodeRecord.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_json_outline(
+        FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Lists the entries of an archive without extracting any data.
          *
          * See [`archive::list`] for the safety contract. Exposed to Kotlin as `listArchive(bytes, format)`.
@@ -3166,6 +3759,19 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_normalize_search(
         FfiConverterString.lower(`text`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Parses an SRT or WebVTT subtitle payload (see [`subtitle::parse`]).
+         */
+    @Throws(PulpException::class) fun `parseSubtitle`(`bytes`: kotlin.ByteArray, `format`: kotlin.String): SubtitleTrackRecord {
+            return FfiConverterTypeSubtitleTrackRecord.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_parse_subtitle(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`format`),_status)
 }
     )
     }

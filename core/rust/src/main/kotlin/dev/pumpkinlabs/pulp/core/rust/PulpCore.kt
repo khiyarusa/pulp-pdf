@@ -4,6 +4,7 @@ import dev.pumpkinlabs.pulp.core.rust.annotationBounds as ffiAnnotationBounds
 import dev.pumpkinlabs.pulp.core.rust.annotationHitTest as ffiAnnotationHitTest
 import dev.pumpkinlabs.pulp.core.rust.coreVersion as ffiCoreVersion
 import dev.pumpkinlabs.pulp.core.rust.decodeAnnotation as ffiDecodeAnnotation
+import dev.pumpkinlabs.pulp.core.rust.detectCodeLanguage as ffiDetectCodeLanguage
 import dev.pumpkinlabs.pulp.core.rust.encodeAnnotation as ffiEncodeAnnotation
 import dev.pumpkinlabs.pulp.core.rust.eraseAnnotation as ffiEraseAnnotation
 import dev.pumpkinlabs.pulp.core.rust.extractArchiveEntry as ffiExtractArchiveEntry
@@ -11,8 +12,11 @@ import dev.pumpkinlabs.pulp.core.rust.extractOffice as ffiExtractOffice
 import dev.pumpkinlabs.pulp.core.rust.extractReflow as ffiExtractReflow
 import dev.pumpkinlabs.pulp.core.rust.extractSheet as ffiExtractSheet
 import dev.pumpkinlabs.pulp.core.rust.extractSlides as ffiExtractSlides
+import dev.pumpkinlabs.pulp.core.rust.highlightCode as ffiHighlightCode
+import dev.pumpkinlabs.pulp.core.rust.jsonOutline as ffiJsonOutline
 import dev.pumpkinlabs.pulp.core.rust.listArchive as ffiListArchive
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
+import dev.pumpkinlabs.pulp.core.rust.parseSubtitle as ffiParseSubtitle
 import dev.pumpkinlabs.pulp.core.rust.searchContains as ffiSearchContains
 import dev.pumpkinlabs.pulp.core.rust.simplifyStroke as ffiSimplifyStroke
 import dev.pumpkinlabs.pulp.core.rust.sniffFormat as ffiSniffFormat
@@ -72,6 +76,22 @@ object PulpCore {
     /** Extracts one archive entry (by the index from [listArchive]) into memory. */
     fun extractArchiveEntry(bytes: ByteArray, format: String, index: Int): Result<ByteArray> =
         runCatching { ffiExtractArchiveEntry(bytes, format, index.toUInt()) }
+
+    /** Parses an SRT or WebVTT subtitle payload into timed cues in Rust. */
+    fun parseSubtitle(bytes: ByteArray, format: String): Result<SubtitleTrackRecord> =
+        runCatching { ffiParseSubtitle(bytes, format) }
+
+    /** Picks a highlighting language id from a file name/extension and optional MIME type. */
+    fun detectCodeLanguage(name: String, mime: String?): String =
+        runCatching { ffiDetectCodeLanguage(name, mime) }.getOrDefault("text")
+
+    /** Highlights text line by line for the given language id. */
+    fun highlightCode(text: String, language: String): List<CodeLineRecord> =
+        runCatching { ffiHighlightCode(text, language) }.getOrDefault(emptyList())
+
+    /** Flattens a JSON document into parent-linked outline nodes for the tree view. */
+    fun jsonOutline(text: String): Result<List<JsonOutlineNodeRecord>> =
+        runCatching { ffiJsonOutline(text) }
 
     fun encodeAnnotation(annotation: AnnotationRecord): ByteArray = ffiEncodeAnnotation(annotation)
 

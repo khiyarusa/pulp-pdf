@@ -788,6 +788,7 @@ dependencies = [
  "flate2",
  "proptest",
  "rar-reader",
+ "serde_json",
  "sevenz-rust",
  "tar",
  "thiserror 2.0.28",
