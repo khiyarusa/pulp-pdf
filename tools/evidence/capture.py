@@ -1099,6 +1099,63 @@ def stage10_studio_phase() -> None:
         raise EvidenceError("form verification did not confirm three fields")
 
 
+def stage11_backup_phase() -> None:
+    print("=== stage 11 backup & restore phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    tap_tag("backup_button", settle=2.0)
+    wait_for_tag("backup_root", timeout=20)
+    time.sleep(0.9)
+    screenshot("backup_home_fa.png")
+    tap_tag("backup_create", settle=0.4)
+    wait_for_tag("backup_preview", timeout=45)
+    wait_for_tag("backup_validity", timeout=10)
+    time.sleep(0.6)
+    screenshot("backup_created_fa.png")
+    tap_tag("backup_restore", settle=0.4)
+    wait_for_tag("backup_restore_result", timeout=60)
+    time.sleep(0.6)
+    screenshot("backup_restored_fa.png")
+    # encrypted backup with passphrase
+    tap_tag("backup_passphrase", settle=0.6)
+    type_text("pulpbackup1")
+    time.sleep(0.5)
+    shell("input keyevent 4")
+    time.sleep(0.7)
+    tap_tag("backup_create", settle=0.4)
+    wait_for_tag("backup_encrypted_badge", timeout=45)
+    time.sleep(0.6)
+    screenshot("backup_encrypted_fa.png")
+    # selecting the encrypted file asks for the passphrase
+    tap_tag("backup_file_0", settle=1.6)
+    wait_for_tag("backup_unlock_passphrase", timeout=15)
+    time.sleep(0.4)
+    tap_tag("backup_unlock_passphrase", settle=0.6)
+    type_text("pulpbackup1")
+    time.sleep(0.5)
+    shell("input keyevent 4")
+    time.sleep(0.7)
+    tap_tag("backup_unlock", settle=0.4)
+    wait_for_tag("backup_encrypted_badge", timeout=30)
+    time.sleep(0.5)
+    screenshot("backup_unlock_fa.png")
+    tap_tag("backup_back", settle=1.4)
+    wait_for_tag("library_root", timeout=15)
+    log = dump_logcat("logcat_backup.txt")
+    assert_no_crash(log)
+    timing = timing_lines("PulpBackup", "backup_timing.txt")
+    for key in ("backup_created", "restore_done", "backup_inspect"):
+        if key not in timing:
+            raise EvidenceError(f"backup timing missing {key}: {timing.strip()[-400:]}")
+    if "valid=true" not in timing:
+        raise EvidenceError("backup verification did not confirm a valid package")
+    if "roundtrip_ok=true" not in timing:
+        raise EvidenceError("restore round-trip verification failed")
+    if "encrypted=true" not in timing:
+        raise EvidenceError("encrypted backup evidence missing")
+    if "settings=true" not in timing:
+        raise EvidenceError("settings restore missing")
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -1483,6 +1540,7 @@ def main() -> int:
     stage8_search_phase()
     stage9_study_phase()
     stage10_studio_phase()
+    stage11_backup_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

@@ -318,6 +318,26 @@ interface PulpStrings {
     fun studioCompressDone(before: Long, after: Long): String
     fun studioRedactDone(removed: Boolean): String
     fun studioFormDone(filled: Int): String
+
+    // Backup & restore (stage 11)
+    val backupTitle: String
+    val backupCreate: String
+    val backupIncludeDocs: String
+    val backupEncryptToggle: String
+    val backupPassphrase: String
+    val backupShare: String
+    val backupFilesTitle: String
+    val backupNoFiles: String
+    val backupPreviewTitle: String
+    val backupRestore: String
+    val backupRestoreReplace: String
+    val backupCreated: String
+    val backupRestored: String
+    val backupEncryptedBadge: String
+    val backupError: String
+    val backupHistoryTitle: String
+    fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String
+    fun backupValid(valid: Boolean): String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -715,6 +735,25 @@ class FaStrings : PulpStrings {
     override fun studioRedactDone(removed: Boolean): String =
         if (removed) "متن ناحیهٔ حذف‌شده پاک شد" else "ناحیه‌ای انتخاب نشده بود"
     override fun studioFormDone(filled: Int): String = "${num(filled)} فیلد ذخیره شد"
+    override val backupTitle = "پشتیبان و بازیابی"
+    override val backupCreate = "ساخت پشتیبان"
+    override val backupIncludeDocs = "همراه با فایل سندها"
+    override val backupEncryptToggle = "رمزگذاری"
+    override val backupPassphrase = "گذرواژه (حداقل ۸ نویسه)"
+    override val backupShare = "اشتراک فایل پشتیبان"
+    override val backupFilesTitle = "پشتیبان‌های موجود"
+    override val backupNoFiles = "هنوز پشتیبانی ساخته نشده است"
+    override val backupPreviewTitle = "پیش‌نمایش پشتیبان"
+    override val backupRestore = "بازیابی"
+    override val backupRestoreReplace = "جایگزینی داده‌های فعلی"
+    override val backupCreated = "پشتیبان ساخته و بررسی شد"
+    override val backupRestored = "بازیابی انجام شد"
+    override val backupEncryptedBadge = "رمزگذاری‌شده"
+    override val backupError = "عملیات پشتیبان ناموفق بود"
+    override val backupHistoryTitle = "تاریخچهٔ پشتیبان"
+    override fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String =
+        "${num(docs)} سند · ${num(annotations)} حاشیه‌نویسی · ${num(notes)} یادداشت · ${num(cards)} کارت"
+    override fun backupValid(valid: Boolean): String = if (valid) "بررسی سالم" else "بررسی ناموفق"
 }
 
 class EnStrings : PulpStrings {
@@ -1048,6 +1087,25 @@ class EnStrings : PulpStrings {
     override fun studioRedactDone(removed: Boolean): String =
         if (removed) "Redacted text is gone" else "No area was marked"
     override fun studioFormDone(filled: Int): String = "$filled fields saved"
+    override val backupTitle = "Backup & restore"
+    override val backupCreate = "Create backup"
+    override val backupIncludeDocs = "Include document files"
+    override val backupEncryptToggle = "Encrypt"
+    override val backupPassphrase = "Passphrase (at least 8 characters)"
+    override val backupShare = "Share backup file"
+    override val backupFilesTitle = "Available backups"
+    override val backupNoFiles = "No backups yet"
+    override val backupPreviewTitle = "Backup preview"
+    override val backupRestore = "Restore"
+    override val backupRestoreReplace = "Replace current data"
+    override val backupCreated = "Backup created and verified"
+    override val backupRestored = "Restore completed"
+    override val backupEncryptedBadge = "Encrypted"
+    override val backupError = "The backup action failed"
+    override val backupHistoryTitle = "Backup history"
+    override fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String =
+        "$docs documents · $annotations annotations · $notes notes · $cards cards"
+    override fun backupValid(valid: Boolean): String = if (valid) "Verified" else "Verification failed"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

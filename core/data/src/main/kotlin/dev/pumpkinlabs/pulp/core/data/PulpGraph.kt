@@ -1,6 +1,7 @@
 package dev.pumpkinlabs.pulp.core.data
 
 import android.content.Context
+import dev.pumpkinlabs.pulp.core.data.backup.BackupManager
 import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
 import dev.pumpkinlabs.pulp.core.pdf.editor.PdfDocumentEditor
@@ -13,6 +14,9 @@ import dev.pumpkinlabs.pulp.core.pdf.engine.PdfiumEngine
  */
 class PulpGraph private constructor(context: Context) {
     val appContext: Context = context.applicationContext
+    val appVersion: String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName
+    }.getOrNull().orEmpty().ifBlank { APP_VERSION }
     val database: PulpDatabase = PulpDatabase.create(appContext)
     val settings: SettingsStore = SettingsStore(appContext)
     val annotationStore: AnnotationStore = AnnotationStore(appContext, database)
@@ -23,8 +27,11 @@ class PulpGraph private constructor(context: Context) {
     val documentEditor: PdfDocumentEditor by lazy { PdfDocumentEditor(appContext) }
     val rasterExports: RasterExportManager by lazy { RasterExportManager(appContext, pdfEngine) }
     val exports: ExportRepository by lazy { ExportRepository(this) }
+    val backup: BackupManager by lazy { BackupManager(appContext, database, settings, appVersion) }
 
     companion object {
+        const val APP_VERSION = "2.0.0"
+
         @Volatile
         private var instance: PulpGraph? = null
 

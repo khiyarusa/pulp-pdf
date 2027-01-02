@@ -8,6 +8,13 @@
 -dontwarn java.awt.**
 -dontwarn com.sun.jna.**
 
+# PDFBox-Android (studio page operations, forms, flattening and compression).
+-keep class com.tom_roush.pdfbox.** { *; }
+-keep class com.tom_roush.harmony.** { *; }
+-dontwarn com.gemalto.jp2.**
+-dontwarn javax.**
+-dontwarn java.awt.**
+
 # Keep enum valueOf/values used by persistence.
 -keepclassmembers enum * {
     public static **[] values();

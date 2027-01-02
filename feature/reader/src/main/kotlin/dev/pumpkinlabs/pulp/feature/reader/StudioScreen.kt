@@ -877,7 +877,7 @@ private fun StudioFormsTab(
 }
 
 @Composable
-private fun StudioField(
+internal fun StudioField(
     label: String,
     value: String,
     onChange: (String) -> Unit,
