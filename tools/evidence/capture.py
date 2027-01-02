@@ -920,6 +920,46 @@ def stage8_search_phase() -> None:
         raise EvidenceError(f"search timing missing: {timing.strip()[-200:]}")
 
 
+def stage9_study_phase() -> None:
+    print("=== stage 9 study tools phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    tap_tag("study_button", settle=2.0)
+    wait_for_tag("study_root", timeout=20)
+    time.sleep(0.9)
+    tap_tag("study_add_card", settle=0.9)
+    wait_for_tag("study_card_front_input", timeout=10)
+    type_text("What%scraft%skeeps%sthe%spage%salive?")
+    tap_tag("study_card_back_input", settle=0.5)
+    type_text("Annotation")
+    shell("input keyevent 4")
+    time.sleep(0.6)
+    tap_tag("study_card_save", settle=1.2)
+    screenshot("study_cards_fa.png")
+    tap_tag("study_review_start", settle=1.2)
+    screenshot("study_review_front_fa.png")
+    tap_tag("study_reveal", settle=0.9)
+    screenshot("study_review_back_fa.png")
+    tap_tag("study_rate_good", settle=1.2)
+    tap_tag("study_tab_notes", settle=0.9)
+    tap_tag("study_add_note", settle=0.9)
+    wait_for_tag("study_note_title_input", timeout=10)
+    type_text("Reading%snotes")
+    tap_tag("study_note_body_input", settle=0.5)
+    type_text("Keep%sshort%snotes%sper%spage")
+    shell("input keyevent 4")
+    time.sleep(0.6)
+    tap_tag("study_note_save", settle=1.2)
+    screenshot("study_notes_fa.png")
+    tap_tag("study_tab_stats", settle=0.9)
+    screenshot("study_stats_fa.png")
+    tap_tag("study_tab_export", settle=0.9)
+    screenshot("study_export_fa.png")
+    tap_tag("study_back", settle=1.4)
+    _reset_continue_to_pdf()
+    log = dump_logcat("logcat_study.txt")
+    assert_no_crash(log)
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -1247,6 +1287,8 @@ def verify_outputs() -> None:
         "code_json_tree_fa.png",
         "library_text_search_fa.png", "text_hit_open_fa.png",
         "reader_search_fa.png", "reader_search_hit_fa.png",
+        "study_cards_fa.png", "study_review_front_fa.png", "study_review_back_fa.png",
+        "study_notes_fa.png", "study_stats_fa.png", "study_export_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
@@ -1300,6 +1342,7 @@ def main() -> int:
     stage6_media_phase()
     stage7_media_phase()
     stage8_search_phase()
+    stage9_study_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

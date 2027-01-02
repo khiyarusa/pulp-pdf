@@ -59,6 +59,7 @@ import dev.pumpkinlabs.pulp.feature.reader.ReaderScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.SheetScreen
 import dev.pumpkinlabs.pulp.feature.reader.SlidesScreen
+import dev.pumpkinlabs.pulp.feature.reader.StudyScreen
 import dev.pumpkinlabs.pulp.feature.reader.SubtitleScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,6 +102,8 @@ fun PulpApp(
     var readerDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     var readerKind by rememberSaveable { mutableStateOf(DocumentKind.PDF.name) }
     var readerStartPage by rememberSaveable { mutableStateOf(-1) }
+    var studyOpen by rememberSaveable { mutableStateOf(false) }
+    var studyDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     val kindByDocument = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
@@ -136,6 +139,10 @@ fun PulpApp(
                                 readerKind = kind.name
                                 readerStartPage = startPage ?: -1
                                 readerDocumentId = book.id
+                            },
+                            onOpenStudy = {
+                                studyDocumentId = null
+                                studyOpen = true
                             },
                             viewModel = libraryViewModel,
                             sharedTransitionScope = this@SharedTransitionLayout,
@@ -201,6 +208,10 @@ fun PulpApp(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
                                     initialPage = readerStartPage.takeIf { it >= 0 },
+                                    onOpenStudy = {
+                                        studyDocumentId = docId
+                                        studyOpen = true
+                                    },
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                 )
@@ -208,6 +219,9 @@ fun PulpApp(
                         }
                     }
                 }
+            }
+            if (studyOpen) {
+                StudyScreen(documentId = studyDocumentId, onBack = { studyOpen = false })
             }
             }
         }

@@ -120,6 +120,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LibraryScreen(
     onOpenBook: (DocumentSummary, Int?) -> Unit,
+    onOpenStudy: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -226,6 +227,7 @@ fun LibraryScreen(
                     animate = settled,
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleDark = viewModel::toggleDark,
+                    onStudy = onOpenStudy,
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "search") {
@@ -402,6 +404,7 @@ private fun LibraryHeader(
     animate: Boolean,
     onToggleLanguage: () -> Unit,
     onToggleDark: () -> Unit,
+    onStudy: () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
     val pulse = if (reduce || !animate) null else rememberInfiniteTransition(label = "headerPulse").animateFloat(
@@ -448,6 +451,18 @@ private fun LibraryHeader(
                 )
             }
         }
+        SpringPressBox(
+            onClick = onStudy,
+            contentDescription = strings.studyTitle,
+            testTag = "study_button",
+        ) {
+            GlassSurface(cornerRadius = 999.dp) {
+                Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    PulpIconView(icon = PulpIcon.BOOK, contentDescription = null, tint = colors.ink, size = 19.dp)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         SpringPressBox(
             onClick = onToggleLanguage,
             contentDescription = strings.switchLanguage,

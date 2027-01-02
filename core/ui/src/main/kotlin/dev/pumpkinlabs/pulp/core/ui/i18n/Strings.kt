@@ -221,6 +221,40 @@ interface PulpStrings {
     val searchPlaceholder: String
     val searchNoResults: String
     val searchBusy: String
+
+    // Study tools (stage 09)
+    val studyTitle: String
+    val studyCardsTab: String
+    val studyNotesTab: String
+    val studyStatsTab: String
+    val studyExportTab: String
+    val studyReviewAction: String
+    val studyAddCard: String
+    val studyAddNote: String
+    val studyRevealAction: String
+    val studyRateAgain: String
+    val studyRateHard: String
+    val studyRateGood: String
+    val studyRateEasy: String
+    val studyCardFront: String
+    val studyCardBack: String
+    val studyNoteTitle: String
+    val studyNoteBody: String
+    val studyExportMd: String
+    val studyExportCsv: String
+    val studyExportHint: String
+    val studyNoCards: String
+    val studyNoNotes: String
+    val studyExportDone: String
+    val studyExportEmpty: String
+    val studyTotalLabel: String
+    val studyTodayLabel: String
+    val studyStreakLabel: String
+    val studyActiveDaysLabel: String
+    val studyCardsLabel: String
+    fun studyDueLabel(count: Int): String
+    fun studyCardProgress(current: Int, total: Int): String
+    fun daysCount(days: Int): String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -522,6 +556,39 @@ class FaStrings : PulpStrings {
     override val searchPlaceholder = "جستجو در متن…"
     override val searchNoResults = "چیزی پیدا نشد"
     override val searchBusy = "در حال جستجو…"
+
+    override val studyTitle = "مطالعه"
+    override val studyCardsTab = "کارت‌ها"
+    override val studyNotesTab = "یادداشت‌ها"
+    override val studyStatsTab = "آمار"
+    override val studyExportTab = "خروجی"
+    override val studyReviewAction = "مرور"
+    override val studyAddCard = "کارت تازه"
+    override val studyAddNote = "یادداشت تازه"
+    override val studyRevealAction = "نمایش پاسخ"
+    override val studyRateAgain = "دوباره"
+    override val studyRateHard = "سخت"
+    override val studyRateGood = "خوب"
+    override val studyRateEasy = "آسان"
+    override val studyCardFront = "روی کارت"
+    override val studyCardBack = "پشت کارت"
+    override val studyNoteTitle = "عنوان"
+    override val studyNoteBody = "متن یادداشت"
+    override val studyExportMd = "خروجی Markdown"
+    override val studyExportCsv = "خروجی CSV"
+    override val studyExportHint = "خروجی در پوشهٔ اشتراک ساخته می‌شود و فایل اصلی دست نمی‌خورد."
+    override val studyNoCards = "هنوز کارتی نساخته‌اید"
+    override val studyNoNotes = "هنوز یادداشتی ندارید"
+    override val studyExportDone = "فایل خروجی آماده شد"
+    override val studyExportEmpty = "چیزی برای خروجی نیست"
+    override val studyTotalLabel = "زمان کل مطالعه"
+    override val studyTodayLabel = "امروز"
+    override val studyStreakLabel = "روزهای پیوسته"
+    override val studyActiveDaysLabel = "روزهای فعال"
+    override val studyCardsLabel = "کارت‌ها"
+    override fun studyDueLabel(count: Int): String = "${num(count)} کارت آمادهٔ مرور"
+    override fun studyCardProgress(current: Int, total: Int): String = "کارت ${num(current)} از ${num(total)}"
+    override fun daysCount(days: Int): String = "${num(days)} روز"
 }
 
 class EnStrings : PulpStrings {
@@ -759,6 +826,39 @@ class EnStrings : PulpStrings {
     override val searchPlaceholder = "Search text…"
     override val searchNoResults = "No matches"
     override val searchBusy = "Searching…"
+
+    override val studyTitle = "Study"
+    override val studyCardsTab = "Cards"
+    override val studyNotesTab = "Notes"
+    override val studyStatsTab = "Stats"
+    override val studyExportTab = "Export"
+    override val studyReviewAction = "Review"
+    override val studyAddCard = "New card"
+    override val studyAddNote = "New note"
+    override val studyRevealAction = "Show answer"
+    override val studyRateAgain = "Again"
+    override val studyRateHard = "Hard"
+    override val studyRateGood = "Good"
+    override val studyRateEasy = "Easy"
+    override val studyCardFront = "Front"
+    override val studyCardBack = "Back"
+    override val studyNoteTitle = "Title"
+    override val studyNoteBody = "Note text"
+    override val studyExportMd = "Markdown export"
+    override val studyExportCsv = "CSV export"
+    override val studyExportHint = "Exports are written to the share folder; originals are never modified."
+    override val studyNoCards = "No flashcards yet"
+    override val studyNoNotes = "No notes yet"
+    override val studyExportDone = "Export ready"
+    override val studyExportEmpty = "Nothing to export yet"
+    override val studyTotalLabel = "Total study time"
+    override val studyTodayLabel = "Today"
+    override val studyStreakLabel = "Day streak"
+    override val studyActiveDaysLabel = "Active days"
+    override val studyCardsLabel = "Cards"
+    override fun studyDueLabel(count: Int): String = "$count due"
+    override fun studyCardProgress(current: Int, total: Int): String = "Card $current of $total"
+    override fun daysCount(days: Int): String = "$days ${if (days == 1) "day" else "days"}"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

@@ -15,6 +15,9 @@ import dev.pumpkinlabs.pulp.core.common.model.OpenErrorKind
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.common.model.ReadingStatus
 import dev.pumpkinlabs.pulp.core.data.db.BookmarkEntity
+import dev.pumpkinlabs.pulp.core.data.db.FlashcardEntity
+import dev.pumpkinlabs.pulp.core.data.db.NoteEntity
+import dev.pumpkinlabs.pulp.core.data.db.StudySessionEntity
 import dev.pumpkinlabs.pulp.core.data.db.DocumentEntity
 import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
 import dev.pumpkinlabs.pulp.core.data.util.FileUtils
@@ -491,6 +494,60 @@ class PulpStore(
             )
             true
         }
+    }
+
+    fun observeNotes(documentId: String?): Flow<List<NoteEntity>> =
+        if (documentId == null) {
+            database.studyDao().observeAllNotes()
+        } else {
+            database.studyDao().observeNotesForDocument(documentId)
+        }
+
+    fun observeFlashcards(documentId: String?): Flow<List<FlashcardEntity>> =
+        if (documentId == null) {
+            database.studyDao().observeAllFlashcards()
+        } else {
+            database.studyDao().observeFlashcardsForDocument(documentId)
+        }
+
+    fun observeStudySessions(): Flow<List<StudySessionEntity>> = database.studyDao().observeRecentSessions()
+
+    suspend fun saveNote(note: NoteEntity) = withContext(Dispatchers.IO) { database.studyDao().upsertNote(note) }
+
+    suspend fun deleteNote(id: String) = withContext(Dispatchers.IO) { database.studyDao().deleteNote(id) }
+
+    suspend fun saveFlashcard(card: FlashcardEntity) = withContext(Dispatchers.IO) {
+        database.studyDao().upsertFlashcard(card)
+    }
+
+    suspend fun deleteFlashcard(id: String) = withContext(Dispatchers.IO) { database.studyDao().deleteFlashcard(id) }
+
+    suspend fun allNotes(): List<NoteEntity> = withContext(Dispatchers.IO) { database.studyDao().getAllNotes() }
+
+    suspend fun allFlashcards(): List<FlashcardEntity> =
+        withContext(Dispatchers.IO) { database.studyDao().getAllFlashcards() }
+
+    /** Starts a study session row and returns its id so the screen can close it when it leaves. */
+    suspend fun startStudySession(documentId: String?): String = withContext(Dispatchers.IO) {
+        val id = UUID.randomUUID().toString()
+        database.studyDao().upsertSession(
+            StudySessionEntity(id = id, documentId = documentId, startedAt = System.currentTimeMillis()),
+        )
+        id
+    }
+
+    /** Closes a study session, storing its wall-clock duration in seconds. */
+    suspend fun endStudySession(id: String, pagesVisited: Int = 0) = withContext(Dispatchers.IO) {
+        val dao = database.studyDao()
+        val session = dao.getSession(id) ?: return@withContext
+        val now = System.currentTimeMillis()
+        dao.upsertSession(
+            session.copy(
+                endedAt = now,
+                durationSeconds = ((now - session.startedAt) / 1000L).coerceAtLeast(0),
+                pagesVisited = pagesVisited,
+            ),
+        )
     }
 
     /** Finds a sidecar subtitle document whose base name matches [document], for media playback. */
