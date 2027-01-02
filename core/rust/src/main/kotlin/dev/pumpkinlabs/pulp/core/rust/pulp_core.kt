@@ -753,6 +753,14 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -793,6 +801,14 @@ internal interface UniffiLib : Library {
     fun uniffi_pulp_core_fn_func_extract_slides(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_highlight_code(`text`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_index_doc_count(`indexBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
+    fun uniffi_pulp_core_fn_func_index_remove(`indexBytes`: RustBuffer.ByValue,`docId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_index_search(`indexBytes`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_index_upsert(`indexBytes`: RustBuffer.ByValue,`docId`: RustBuffer.ByValue,`title`: RustBuffer.ByValue,`pages`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_json_outline(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -948,6 +964,14 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_highlight_code(
     ): Short
+    fun uniffi_pulp_core_checksum_func_index_doc_count(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_index_remove(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_index_search(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_index_upsert(
+    ): Short
     fun uniffi_pulp_core_checksum_func_json_outline(
     ): Short
     fun uniffi_pulp_core_checksum_func_list_archive(
@@ -1018,6 +1042,18 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_highlight_code() != 6897.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_index_doc_count() != 55897.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_index_remove() != 60111.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_index_search() != 5963.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_index_upsert() != 41045.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_json_outline() != 42394.toShort()) {
@@ -2185,6 +2221,75 @@ public object FfiConverterTypeReflowImage: FfiConverterRustBuffer<ReflowImage> {
 
 
 /**
+ * One full-text search result returned to Kotlin.
+ */
+data class SearchHitRecord (
+    /**
+     * Id of the matching document.
+     */
+    var `docId`: kotlin.String, 
+    /**
+     * Display title of the matching document.
+     */
+    var `title`: kotlin.String, 
+    /**
+     * Zero-based page (or chapter/sheet) index inside the document.
+     */
+    var `pageIndex`: kotlin.UInt, 
+    /**
+     * Short excerpt around the first match.
+     */
+    var `snippet`: kotlin.String, 
+    /**
+     * Relevance score.
+     */
+    var `score`: kotlin.UInt, 
+    /**
+     * Total occurrences of all query terms on the page.
+     */
+    var `matches`: kotlin.UInt
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeSearchHitRecord: FfiConverterRustBuffer<SearchHitRecord> {
+    override fun read(buf: ByteBuffer): SearchHitRecord {
+        return SearchHitRecord(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: SearchHitRecord) = (
+            FfiConverterString.allocationSize(value.`docId`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterUInt.allocationSize(value.`pageIndex`) +
+            FfiConverterString.allocationSize(value.`snippet`) +
+            FfiConverterUInt.allocationSize(value.`score`) +
+            FfiConverterUInt.allocationSize(value.`matches`)
+    )
+
+    override fun write(value: SearchHitRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`docId`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterUInt.write(value.`pageIndex`, buf)
+            FfiConverterString.write(value.`snippet`, buf)
+            FfiConverterUInt.write(value.`score`, buf)
+            FfiConverterUInt.write(value.`matches`, buf)
+    }
+}
+
+
+
+/**
  * One sheet of a workbook (or a single CSV/TSV table).
  */
 data class SheetData (
@@ -2854,6 +2959,16 @@ sealed class PulpException(message: String): kotlin.Exception(message) {
      */
         class TextTooLarge(message: String) : PulpException(message)
         
+    /**
+     * The search index bytes are damaged or from an unknown version.
+     */
+        class IndexCorrupt(message: String) : PulpException(message)
+        
+    /**
+     * The search index exceeds Pulp's size or document limit.
+     */
+        class IndexTooLarge(message: String) : PulpException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PulpException> {
         override fun lift(error_buf: RustBuffer.ByValue): PulpException = FfiConverterTypePulpError.lift(error_buf)
@@ -2886,6 +3001,8 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             17 -> PulpException.SubtitleUnsupported(FfiConverterString.read(buf))
             18 -> PulpException.TextCorrupt(FfiConverterString.read(buf))
             19 -> PulpException.TextTooLarge(FfiConverterString.read(buf))
+            20 -> PulpException.IndexCorrupt(FfiConverterString.read(buf))
+            21 -> PulpException.IndexTooLarge(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -2971,6 +3088,14 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             }
             is PulpException.TextTooLarge -> {
                 buf.putInt(19)
+                Unit
+            }
+            is PulpException.IndexCorrupt -> {
+                buf.putInt(20)
+                Unit
+            }
+            is PulpException.IndexTooLarge -> {
+                buf.putInt(21)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -3423,6 +3548,34 @@ public object FfiConverterSequenceTypeReflowImage: FfiConverterRustBuffer<List<R
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeSearchHitRecord: FfiConverterRustBuffer<List<SearchHitRecord>> {
+    override fun read(buf: ByteBuffer): List<SearchHitRecord> {
+        val len = buf.getInt()
+        return List<SearchHitRecord>(len) {
+            FfiConverterTypeSearchHitRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<SearchHitRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeSearchHitRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<SearchHitRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeSearchHitRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeSheetData: FfiConverterRustBuffer<List<SheetData>> {
     override fun read(buf: ByteBuffer): List<SheetData> {
         val len = buf.getInt()
@@ -3719,6 +3872,56 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_highlight_code(
         FfiConverterString.lower(`text`),FfiConverterString.lower(`language`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Number of documents stored in the serialised index (see [`index::doc_count`]).
+         */ fun `indexDocCount`(`indexBytes`: kotlin.ByteArray): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_index_doc_count(
+        FfiConverterByteArray.lower(`indexBytes`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Removes one document from the serialised search index (see [`index::remove`]).
+         */
+    @Throws(PulpException::class) fun `indexRemove`(`indexBytes`: kotlin.ByteArray, `docId`: kotlin.String): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_index_remove(
+        FfiConverterByteArray.lower(`indexBytes`),FfiConverterString.lower(`docId`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Searches the serialised index for `query` (see [`index::search`]).
+         */ fun `indexSearch`(`indexBytes`: kotlin.ByteArray, `query`: kotlin.String, `limit`: kotlin.UInt): List<SearchHitRecord> {
+            return FfiConverterSequenceTypeSearchHitRecord.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_index_search(
+        FfiConverterByteArray.lower(`indexBytes`),FfiConverterString.lower(`query`),FfiConverterUInt.lower(`limit`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Inserts or replaces one document in the serialised search index (see [`index::upsert`]).
+         */
+    @Throws(PulpException::class) fun `indexUpsert`(`indexBytes`: kotlin.ByteArray, `docId`: kotlin.String, `title`: kotlin.String, `pages`: List<kotlin.String>): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_index_upsert(
+        FfiConverterByteArray.lower(`indexBytes`),FfiConverterString.lower(`docId`),FfiConverterString.lower(`title`),FfiConverterSequenceString.lower(`pages`),_status)
 }
     )
     }

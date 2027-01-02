@@ -13,6 +13,10 @@ import dev.pumpkinlabs.pulp.core.rust.extractReflow as ffiExtractReflow
 import dev.pumpkinlabs.pulp.core.rust.extractSheet as ffiExtractSheet
 import dev.pumpkinlabs.pulp.core.rust.extractSlides as ffiExtractSlides
 import dev.pumpkinlabs.pulp.core.rust.highlightCode as ffiHighlightCode
+import dev.pumpkinlabs.pulp.core.rust.indexDocCount as ffiIndexDocCount
+import dev.pumpkinlabs.pulp.core.rust.indexRemove as ffiIndexRemove
+import dev.pumpkinlabs.pulp.core.rust.indexSearch as ffiIndexSearch
+import dev.pumpkinlabs.pulp.core.rust.indexUpsert as ffiIndexUpsert
 import dev.pumpkinlabs.pulp.core.rust.jsonOutline as ffiJsonOutline
 import dev.pumpkinlabs.pulp.core.rust.listArchive as ffiListArchive
 import dev.pumpkinlabs.pulp.core.rust.normalizeSearch as ffiNormalizeSearch
@@ -92,6 +96,22 @@ object PulpCore {
     /** Flattens a JSON document into parent-linked outline nodes for the tree view. */
     fun jsonOutline(text: String): Result<List<JsonOutlineNodeRecord>> =
         runCatching { ffiJsonOutline(text) }
+
+    /** Inserts or replaces one document in the serialised full-text index. */
+    fun indexUpsert(index: ByteArray, docId: String, title: String, pages: List<String>): ByteArray? =
+        runCatching { ffiIndexUpsert(index, docId, title, pages) }.getOrNull()
+
+    /** Removes one document from the serialised full-text index. */
+    fun indexRemove(index: ByteArray, docId: String): ByteArray? =
+        runCatching { ffiIndexRemove(index, docId) }.getOrNull()
+
+    /** Searches the serialised full-text index for [query] with Persian-aware normalisation. */
+    fun indexSearch(index: ByteArray, query: String, limit: Int = 60): List<SearchHitRecord> =
+        runCatching { ffiIndexSearch(index, query, limit.toUInt()) }.getOrDefault(emptyList())
+
+    /** Number of documents stored in the serialised full-text index. */
+    fun indexDocCount(index: ByteArray): Int =
+        runCatching { ffiIndexDocCount(index).toInt() }.getOrDefault(0)
 
     fun encodeAnnotation(annotation: AnnotationRecord): ByteArray = ffiEncodeAnnotation(annotation)
 

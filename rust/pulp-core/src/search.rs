@@ -58,6 +58,54 @@ pub fn search_contains(haystack: &str, needle: &str) -> bool {
     normalize_search(haystack).contains(&needle)
 }
 
+/// Normalises `text` like [`normalize_search`] and records, for every output character, the
+/// index (in `chars()`) of the source character that produced it.
+///
+/// The mapping lets callers turn a match in the normalised text back into a window of the
+/// original text for snippets without re-scanning.
+pub(crate) fn normalize_with_map(text: &str) -> (String, Vec<usize>) {
+    let mut out = String::with_capacity(text.len());
+    let mut map: Vec<usize> = Vec::with_capacity(text.len());
+    let mut last_was_space = true;
+    for (index, ch) in text.chars().enumerate() {
+        if is_invisible_control(ch) {
+            continue;
+        }
+        if ch.is_whitespace() {
+            if !last_was_space {
+                out.push(' ');
+                map.push(index);
+                last_was_space = true;
+            }
+            continue;
+        }
+        if is_diacritic(ch) {
+            continue;
+        }
+        let mapped = match ch {
+            'ي' | 'ئ' | 'ى' => 'ی',
+            'ك' => 'ک',
+            'ة' => 'ه',
+            'أ' | 'إ' | 'آ' | 'ٱ' => 'ا',
+            'ؤ' => 'و',
+            'ۀ' => 'ه',
+            '۰'..='۹' => char::from_u32('0' as u32 + (ch as u32 - '۰' as u32)).unwrap_or(ch),
+            '٠'..='٩' => char::from_u32('0' as u32 + (ch as u32 - '٠' as u32)).unwrap_or(ch),
+            _ => ch,
+        };
+        for lower in mapped.to_lowercase() {
+            out.push(lower);
+            map.push(index);
+        }
+        last_was_space = false;
+    }
+    if out.ends_with(' ') {
+        out.pop();
+        map.pop();
+    }
+    (out, map)
+}
+
 fn is_diacritic(ch: char) -> bool {
     matches!(ch, '\u{064B}'..='\u{065F}' | '\u{0670}' | '\u{0640}' | '\u{06D6}'..='\u{06ED}' | '\u{08F0}'..='\u{08FF}')
 }
@@ -69,6 +117,26 @@ fn is_invisible_control(ch: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalize_with_map_matches_normalize_search_and_maps_back() {
+        for sample in [
+            "  کتاب   من\nاست  ",
+            "يادگيري مُطالِعِه ۱۲۳",
+            "PuLp PDF — صفحه ١٢",
+        ] {
+            let (norm, map) = normalize_with_map(sample);
+            assert_eq!(norm, normalize_search(sample));
+            assert_eq!(map.len(), norm.chars().count());
+            let chars: Vec<char> = sample.chars().collect();
+            for (pos, _) in norm.char_indices() {
+                let char_pos = norm[..pos].chars().count();
+                assert!(map[char_pos] < chars.len());
+            }
+        }
+        let (_, map) = normalize_with_map("كتاب");
+        assert_eq!(map, vec![0, 1, 2, 3]);
+    }
 
     #[test]
     fn normalize_should_unify_arabic_and_persian_letters() {

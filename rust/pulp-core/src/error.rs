@@ -66,4 +66,10 @@ pub enum PulpError {
     /// The text document exceeds Pulp's size limit.
     #[error("the text document is larger than Pulp's safety limit")]
     TextTooLarge,
+    /// The search index bytes are damaged or from an unknown version.
+    #[error("the search index is damaged or incomplete")]
+    IndexCorrupt,
+    /// The search index exceeds Pulp's size or document limit.
+    #[error("the search index is larger than Pulp's safety limit")]
+    IndexTooLarge,
 }

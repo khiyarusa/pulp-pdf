@@ -20,6 +20,7 @@ pub mod archive;
 pub mod code;
 pub mod error;
 pub mod geometry;
+pub mod index;
 pub mod office;
 pub mod reflow;
 pub mod search;
@@ -231,6 +232,62 @@ pub fn extract_slides(
     file_name: String,
 ) -> Result<SlideDeck, PulpError> {
     office::extract_slides(&bytes, &format_id, &file_name)
+}
+
+/// One full-text search result returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SearchHitRecord {
+    /// Id of the matching document.
+    pub doc_id: String,
+    /// Display title of the matching document.
+    pub title: String,
+    /// Zero-based page (or chapter/sheet) index inside the document.
+    pub page_index: u32,
+    /// Short excerpt around the first match.
+    pub snippet: String,
+    /// Relevance score.
+    pub score: u32,
+    /// Total occurrences of all query terms on the page.
+    pub matches: u32,
+}
+
+/// Inserts or replaces one document in the serialised search index (see [`index::upsert`]).
+#[uniffi::export]
+pub fn index_upsert(
+    index_bytes: Vec<u8>,
+    doc_id: String,
+    title: String,
+    pages: Vec<String>,
+) -> Result<Vec<u8>, PulpError> {
+    index::upsert(&index_bytes, &doc_id, &title, &pages)
+}
+
+/// Removes one document from the serialised search index (see [`index::remove`]).
+#[uniffi::export]
+pub fn index_remove(index_bytes: Vec<u8>, doc_id: String) -> Result<Vec<u8>, PulpError> {
+    index::remove(&index_bytes, &doc_id)
+}
+
+/// Searches the serialised index for `query` (see [`index::search`]).
+#[uniffi::export]
+pub fn index_search(index_bytes: Vec<u8>, query: String, limit: u32) -> Vec<SearchHitRecord> {
+    index::search(&index_bytes, &query, limit)
+        .into_iter()
+        .map(|hit| SearchHitRecord {
+            doc_id: hit.doc_id,
+            title: hit.title,
+            page_index: hit.page_index,
+            snippet: hit.snippet,
+            score: hit.score,
+            matches: hit.matches,
+        })
+        .collect()
+}
+
+/// Number of documents stored in the serialised index (see [`index::doc_count`]).
+#[uniffi::export]
+pub fn index_doc_count(index_bytes: Vec<u8>) -> u32 {
+    index::doc_count(&index_bytes)
 }
 
 #[cfg(test)]
