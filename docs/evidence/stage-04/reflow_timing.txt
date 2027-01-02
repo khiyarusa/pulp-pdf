@@ -1,0 +1,6 @@
+--------- beginning of main
+01-02 01:25:26.641  6620  6620 I PulpReflow: reflow_open format=epub chapters=2 blocks=13 images=1 open_ms=149
+01-02 01:29:26.685  6620  6620 I PulpReflow: reflow_open format=fb2 chapters=2 blocks=8 images=0 open_ms=75
+01-02 01:30:14.423  6620  6620 I PulpReflow: reflow_open format=markdown chapters=1 blocks=10 images=0 open_ms=192
+01-02 01:30:59.692  6620  6620 I PulpReflow: reflow_open format=rtf chapters=1 blocks=3 images=0 open_ms=105
+01-02 01:31:45.082  6620  6620 I PulpReflow: reflow_open format=txt chapters=1 blocks=4 images=0 open_ms=155

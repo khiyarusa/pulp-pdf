@@ -1,0 +1,7 @@
+--------- beginning of main
+01-02 01:36:00.581  6620  6620 I PulpOffice: sheet_open format=xlsx sheets=2 rows=45 open_ms=89
+01-02 01:36:49.141  6620  6620 I PulpOffice: sheet_open format=ods sheets=1 rows=13 open_ms=145
+01-02 01:37:31.718  6620  6620 I PulpOffice: sheet_open format=csv sheets=1 rows=6 open_ms=45
+01-02 01:38:11.221  6620  6620 I PulpOffice: sheet_open format=tsv sheets=1 rows=4 open_ms=91
+01-02 01:38:51.410  6620  6620 I PulpOffice: slides_open format=pptx slides=3 open_ms=182
+01-02 01:39:42.823  6620  6620 I PulpOffice: slides_open format=odp slides=2 open_ms=5

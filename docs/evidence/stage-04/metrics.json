@@ -1,0 +1,41 @@
+{
+  "package": "dev.pumpkinlabs.pulp.debug",
+  "cold_start_total_ms": 2530,
+  "cold_start_wait_ms": 2533,
+  "cold_start_to_library_ms": 5378,
+  "first_frame_ms": 3188,
+  "open_to_first_page_ms": 999,
+  "reader_total_pss_mb": 119.2,
+  "debug_x86_64_apk_bytes": 24788780,
+  "release_arm64_apk_bytes": 10076967,
+  "measured_at": "2027-01-02T01:54:52Z",
+  "release_cold_start_total_ms": 2179,
+  "release_cold_start_wait_ms": 2183,
+  "release_cold_start_to_library_ms": 3024,
+  "release_first_frame_ms": 2254,
+  "release_cold_start_samples": {
+    "total_ms": [
+      2240,
+      2179,
+      2133
+    ],
+    "wait_ms": [
+      2245,
+      2183,
+      2137
+    ],
+    "to_library_ms": [
+      3393,
+      3023,
+      3024
+    ],
+    "first_frame_ms": [
+      2917,
+      2209,
+      2254
+    ]
+  },
+  "release_open_100p_first_page_ms": 1137,
+  "release_open_100p_tap_to_page_ms": 1147,
+  "release_reader_total_pss_mb": 72.3
+}

@@ -1,0 +1,9 @@
+--------- beginning of main
+01-02 01:42:19.368  6620  6620 I PulpMedia: image_open format=png animated=false width=900 height=1200 open_ms=145
+01-02 01:43:07.626  6620  6620 I PulpMedia: image_open format=gif animated=true width=240 height=180 open_ms=84
+01-02 01:43:53.620  6620  6620 I PulpMedia: image_open format=bmp animated=false width=480 height=240 open_ms=205
+01-02 01:44:39.290  6620  6620 I PulpMedia: comic_open format=cbz pages=3 open_ms=98
+01-02 01:45:35.811  6620  6620 I PulpMedia: comic_open format=cbr pages=2 open_ms=183
+01-02 01:46:25.115  6620  6620 I PulpMedia: archive_open format=zip entries=3 open_ms=63
+01-02 01:47:18.705  6620  6620 I PulpMedia: archive_open format=zip entries=3 open_ms=75
+01-02 01:48:12.889  6620  6620 I PulpMedia: archive_open format=tar entries=2 open_ms=114

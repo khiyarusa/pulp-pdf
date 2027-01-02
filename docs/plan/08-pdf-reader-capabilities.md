@@ -58,7 +58,7 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 
 | Capability | Behaviour | Status |
 |---|---|---|
-| Reading themes | Paper, Sepia, Night, AMOLED with animated background/chrome transitions | shipped (02) |
+| Reading themes | Paper, Sepia, Night, AMOLED with animated background/chrome transitions | shipped (02), shared by reflow/office/image/comic/archive/media/code readers (04–07) |
 | Page filters | Normal, Night soft, Invert, Grayscale, Sepia with interpolated colour matrices | shipped (02) |
 | Custom theme | User-tunable page tint, text contrast, accent | stage 12 |
 | Margins / crop | Crop whitespace, margin presets, custom margins in continuous mode | planned |
@@ -86,15 +86,15 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 | Capability | Behaviour | Status |
 |---|---|---|
 | PDF | Render, zoom, annotate, bookmarks, outline | stages 00–03 |
-| Images | PNG/JPEG/WebP/GIF/BMP/HEIC viewer with zoom and gallery | stage 06 |
+| Images | PNG/JPEG/WebP/GIF (animated)/BMP/HEIC/AVIF viewer with pinch, double-tap and button zoom | shipped (06); TIFF/SVG planned |
 | EPUB / FB2 / MOBI / TXT / MD / HTML / RTF | Reflowable reader with images, anchors, annotation mapping | reader + images + TOC + bookmarks shipped (04); reflow annotation anchors pending |
-| DOCX / ODT | Reflowed document view with tables and images | stage 05 |
-| XLSX / ODS / CSV | Table view, frozen headers, cell inspection | stage 05 |
-| PPTX / ODP | Slide deck view | stage 05 |
-| CBZ / CBR / ZIP / RAR / 7z | Safe archive browser, comic reader | stage 06 |
-| Audio / video / subtitles | Media player with subtitles | stage 07 |
-| Code / JSON | Syntax-highlighted monospace viewer | stage 07 |
-| Conversion | EPUB/DOCX → PDF with live progress and cancel (≤2 s typical) | stages 04–05 |
+| DOCX / ODT | Reflowed document view with headings, lists, tables, images, bidi-aware alignment | shipped (05); full style fidelity planned |
+| XLSX / ODS / CSV / TSV | Sheet tabs, frozen header row, shared horizontal scroll, row numbers | shipped (05) |
+| PPTX / ODP | Slide deck with pager, progress, prev/next, direction-aware text | shipped (05); slide images planned |
+| CBZ / CBR / CB7 / CBT + ZIP / RAR / 7z / TAR / GZ | Archive browser with folders, entry sizes, encrypted/unsafe rejection, open inner document; comic reader with natural sort, neighbour prefetch, manga RTL | shipped (06) |
+| Audio / video / subtitles | Media player (play/pause, seek, timed bookmarks, sidecar subtitle overlay) and SRT/VTT cue viewer | stage 07 (in progress) |
+| Code / JSON | Line-numbered, Rust-highlighted viewer with JSON tree mode | stage 07 (in progress) |
+| Conversion | EPUB/DOCX → PDF with live progress and cancel (≤2 s typical) | planned (stage 10) |
 
 ## 6. Study & knowledge (stage 09)
 
@@ -120,13 +120,13 @@ Status legend: **shipped** (slice 1 / stage) · **stage 03** (in progress) · **
 
 | Capability | Budget | Status |
 |---|---|---|
-| Release arm64 APK | ≤ 30 MB | 8.06 MB shipped (03) |
-| Cold start to touchable library | ≤ 800 ms (weak-phone reference profile) | 2294 ms TotalTime / 3508 ms touchable on swiftshader emulator (03); first frame is software raster — baseline profile stage 12 |
-| 100-page PDF open → first page | ≤ 400 ms | 833 ms emulator (03): prefetched session 134 ms + render 166 ms + first-frame compose/raster |
-| Reader RAM | ≤ 180 MB | 71.3 MB release shipped (03) |
+| Release arm64 APK | ≤ 30 MB | 9.61 MB shipped (06) |
+| Cold start to touchable library | ≤ 800 ms (weak-phone reference profile) | 2179 ms median TotalTime / 3024 ms touchable on swiftshader emulator (06; 1713 ms in the earlier 04/05 run); first frame is software raster — baseline profile stage 12 |
+| 100-page PDF open → first page | ≤ 400 ms | 1137 ms emulator (06; 1024 ms in the earlier 04/05 run): prefetched session 730 ms + render 59 ms + first-frame compose/raster |
+| Reader RAM | ≤ 180 MB | 72.3 MB release shipped (06) |
 | Scroll / zoom frame rate | stable 60 fps, no frame > 32 ms on reference scenario | stage 03 measurement + stage 12 Baseline Profile |
 | Full-text search 500 docs | ≤ 300 ms | stage 08 |
-| Accessibility | 100 % of controls described, contrast, targets, reduced motion | 19/19 library controls (03); reader + reflow dumps pending |
+| Accessibility | 100 % of controls described, contrast, targets, reduced motion | 19/19 library controls (03, re-checked 06); reader + reflow dumps pending |
 | Offline & privacy | No INTERNET permission, no telemetry, no accounts | shipped (00–02), enforced by CI manifest check |
 | Migration | 0.6 library, annotations, bookmarks, study data, settings | library + annotations + bookmarks shipped (02); study/settings/backup stages 09–11 |
 | Tests | Rust unit/property/fuzz, Kotlin unit, Compose UI, emulator E2E, migration | Rust + Kotlin unit shipped; Compose/E2E expand each stage |

@@ -1,0 +1,84 @@
+{
+  "screen": "library",
+  "clickable_nodes": 19,
+  "clickable_with_description": 19,
+  "missing_descriptions": [],
+  "descriptions": [
+    {
+      "resource_id": "language_toggle",
+      "description": "\u062a\u063a\u06cc\u06cc\u0631 \u0632\u0628\u0627\u0646"
+    },
+    {
+      "resource_id": "appearance_toggle",
+      "description": "\u062a\u063a\u06cc\u06cc\u0631 \u067e\u0648\u0633\u062a\u0647"
+    },
+    {
+      "resource_id": "search_field",
+      "description": "\u062c\u0633\u062a\u062c\u0648 \u062f\u0631 \u06a9\u062a\u0627\u0628\u200c\u0647\u0627\u2026"
+    },
+    {
+      "resource_id": "continue_card",
+      "description": "\u0627\u062f\u0627\u0645\u0647\u0654 \u062e\u0648\u0627\u0646\u062f\u0646: The Art of Reading"
+    },
+    {
+      "resource_id": "filter_all",
+      "description": "\u0647\u0645\u0647 \u00b7 \u06f2\u06f7"
+    },
+    {
+      "resource_id": "filter_reading",
+      "description": "\u062f\u0631 \u062d\u0627\u0644 \u062e\u0648\u0627\u0646\u062f\u0646 \u00b7 \u06f4"
+    },
+    {
+      "resource_id": "filter_favorites",
+      "description": "\u0645\u062d\u0628\u0648\u0628\u200c\u0647\u0627 \u00b7 \u06f0"
+    },
+    {
+      "resource_id": "filter_finished",
+      "description": "\u062a\u0645\u0627\u0645\u200c\u0634\u062f\u0647 \u00b7 \u06f2"
+    },
+    {
+      "resource_id": "sort_button",
+      "description": "\u0645\u0631\u062a\u0628\u200c\u0633\u0627\u0632\u06cc"
+    },
+    {
+      "resource_id": "view_toggle",
+      "description": "\u0646\u0645\u0627\u06cc \u0641\u0647\u0631\u0633\u062a"
+    },
+    {
+      "resource_id": "book_4cf2fe69-25da-4cbe-b963-03cfae05f66a",
+      "description": "The Art of Reading"
+    },
+    {
+      "resource_id": "fav_4cf2fe69-25da-4cbe-b963-03cfae05f66a",
+      "description": "\u0627\u0641\u0632\u0648\u062f\u0646 \u0628\u0647 \u0645\u062d\u0628\u0648\u0628\u200c\u0647\u0627"
+    },
+    {
+      "resource_id": "book_01ce4719-56e3-407d-9869-87d6e2b04b38",
+      "description": "Reflow Book"
+    },
+    {
+      "resource_id": "fav_01ce4719-56e3-407d-9869-87d6e2b04b38",
+      "description": "\u0627\u0641\u0632\u0648\u062f\u0646 \u0628\u0647 \u0645\u062d\u0628\u0648\u0628\u200c\u0647\u0627"
+    },
+    {
+      "resource_id": "book_4d4fbb82-81d8-44e7-bf71-59a4691795c5",
+      "description": "Archive Notes"
+    },
+    {
+      "resource_id": "fav_4d4fbb82-81d8-44e7-bf71-59a4691795c5",
+      "description": "\u0627\u0641\u0632\u0648\u062f\u0646 \u0628\u0647 \u0645\u062d\u0628\u0648\u0628\u200c\u0647\u0627"
+    },
+    {
+      "resource_id": "book_32e6c9a0-c5ad-4f51-b114-b7710a6eeef9",
+      "description": "Pack notes"
+    },
+    {
+      "resource_id": "fav_32e6c9a0-c5ad-4f51-b114-b7710a6eeef9",
+      "description": "\u0627\u0641\u0632\u0648\u062f\u0646 \u0628\u0647 \u0645\u062d\u0628\u0648\u0628\u200c\u0647\u0627"
+    },
+    {
+      "resource_id": "add_button",
+      "description": "\u0627\u0641\u0632\u0648\u062f\u0646"
+    }
+  ]
+}
