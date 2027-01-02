@@ -26,6 +26,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -109,6 +110,8 @@ import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
 import dev.pumpkinlabs.pulp.core.ui.motion.LocalReduceMotion
 import dev.pumpkinlabs.pulp.core.ui.motion.PulpMotion
+import dev.pumpkinlabs.pulp.core.ui.text.asTextDirection
+import dev.pumpkinlabs.pulp.core.ui.text.contentDirection
 import dev.pumpkinlabs.pulp.core.ui.theme.LocalPulpColors
 import dev.pumpkinlabs.pulp.core.ui.theme.PulpColors
 import kotlinx.coroutines.delay
@@ -116,7 +119,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
-    onOpenBook: (DocumentSummary) -> Unit,
+    onOpenBook: (DocumentSummary, Int?) -> Unit,
     viewModel: LibraryViewModel = viewModel(),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -158,6 +161,7 @@ fun LibraryScreen(
         }
     }
 
+    val hitBooks = remember(state.allBooks) { state.allBooks.associateBy { it.id } }
     var sheetBook by remember { mutableStateOf<DocumentSummary?>(null) }
     var rejected by remember { mutableStateOf<FormatInfo?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -244,7 +248,7 @@ fun LibraryScreen(
                         coverFile = store.coverFile(hero.coverFile),
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
-                        onClick = { onOpenBook(hero) },
+                        onClick = { onOpenBook(hero, null) },
                     )
                 }
             }
@@ -264,11 +268,22 @@ fun LibraryScreen(
                     )
                 }
             }
+            if (state.query.trim().length >= 2 && state.textHits.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "text_hits") {
+                    TextSearchSection(
+                        hits = state.textHits,
+                        books = hitBooks,
+                        strings = strings,
+                        colors = colors,
+                        onOpenHit = { book, page -> onOpenBook(book, page) },
+                    )
+                }
+            }
             if (!state.loading && state.allBooks.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                     EmptyLibrary(strings = strings, colors = colors, onAdd = { picker.launch(arrayOf("*/*")) })
                 }
-            } else if (state.visibleBooks.isEmpty() && !state.loading) {
+            } else if (state.visibleBooks.isEmpty() && !state.loading && state.textHits.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "no_results") {
                     NoResults(strings = strings, colors = colors)
                 }
@@ -281,7 +296,7 @@ fun LibraryScreen(
                         colors = colors,
                         coverFile = store.coverFile(book.coverFile),
                         modifier = Modifier.animateItem(),
-                        onClick = { onOpenBook(book) },
+                        onClick = { onOpenBook(book, null) },
                         onLongClick = { sheetBook = book },
                         onToggleFavorite = { viewModel.toggleFavorite(book) },
                     )
@@ -294,7 +309,7 @@ fun LibraryScreen(
                         colors = colors,
                         coverFile = store.coverFile(book.coverFile),
                         modifier = Modifier.animateItem(),
-                        onClick = { onOpenBook(book) },
+                        onClick = { onOpenBook(book, null) },
                         onToggleFavorite = { viewModel.toggleFavorite(book) },
                         onDelete = { viewModel.delete(book) },
                     )
@@ -353,7 +368,7 @@ fun LibraryScreen(
                     book = selected,
                     strings = strings,
                     colors = colors,
-                    onOpen = { sheetBook = null; onOpenBook(selected) },
+                    onOpen = { sheetBook = null; onOpenBook(selected, null) },
                     onFavorite = { viewModel.toggleFavorite(selected); sheetBook = null },
                     onDelete = { sheetBook = null; viewModel.delete(selected) },
                     onDismiss = { sheetBook = null },
@@ -1294,3 +1309,69 @@ private fun libraryMetaLabel(book: DocumentSummary, strings: dev.pumpkinlabs.pul
         dev.pumpkinlabs.pulp.core.data.DocumentKind.SUBTITLE -> strings.cuesCount(book.pageCount)
         dev.pumpkinlabs.pulp.core.data.DocumentKind.CODE -> strings.linesCount(book.pageCount)
     }
+
+@Composable
+private fun TextSearchSection(
+    hits: List<dev.pumpkinlabs.pulp.core.rust.SearchHitRecord>,
+    books: Map<String, DocumentSummary>,
+    strings: PulpStrings,
+    colors: PulpColors,
+    onOpenHit: (DocumentSummary, Int) -> Unit,
+) {
+    val layoutDirection = androidx.compose.ui.platform.LocalLayoutDirection.current
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("text_search_section"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = strings.textResultsTitle,
+            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+            color = colors.inkMuted,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        hits.forEachIndexed { index, hit ->
+            val book = books[hit.docId] ?: return@forEachIndexed
+            val shape = RoundedCornerShape(16.dp)
+            val direction = contentDirection(hit.snippet, layoutDirection)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(colors.paperRaised)
+                    .clickable { onOpenHit(book, hit.pageIndex.toInt()) }
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .testTag("text_hit_$index"),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = book.title,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                        color = colors.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = strings.pageLabel(hit.pageIndex.toInt() + 1),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                        color = colors.pumpkin,
+                        maxLines = 1,
+                    )
+                }
+                Text(
+                    text = hit.snippet,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall.copy(textDirection = direction.asTextDirection()),
+                    color = colors.inkMuted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}

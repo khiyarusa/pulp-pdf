@@ -48,7 +48,8 @@ import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
 fun SheetScreen(
     documentId: String,
     onBack: () -> Unit,
-    viewModel: SheetViewModel = viewModel(key = "sheet-$documentId", factory = SheetViewModel.factory(documentId)),
+    initialSheet: Int? = null,
+    viewModel: SheetViewModel = viewModel(key = "sheet-$documentId", factory = SheetViewModel.factory(documentId, initialSheet)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val strings = LocalPulpStrings.current

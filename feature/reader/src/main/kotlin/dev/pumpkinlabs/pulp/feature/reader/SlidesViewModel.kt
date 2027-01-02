@@ -37,7 +37,11 @@ data class SlidesUiState(
 }
 
 /** Drives the slide viewer: extracts PPTX/ODP in Rust and tracks the visible slide. */
-class SlidesViewModel(application: Application, private val documentId: String) : ViewModel() {
+class SlidesViewModel(
+    application: Application,
+    private val documentId: String,
+    private val initialSlideOverride: Int? = null,
+) : ViewModel() {
     private val graph = PulpGraph.get(application)
     private val store = graph.store
     private val _state = MutableStateFlow(SlidesUiState())
@@ -86,7 +90,7 @@ class SlidesViewModel(application: Application, private val documentId: String) 
         }
         val elapsed = (SystemClock.uptimeMillis() - started).toInt()
         Log.i("PulpOffice", "slides_open format=${deck.formatId} slides=${deck.slides.size} open_ms=$elapsed")
-        val startSlide = document.lastPage.coerceIn(0, (deck.slides.size - 1).coerceAtLeast(0))
+        val startSlide = (initialSlideOverride ?: document.lastPage).coerceIn(0, (deck.slides.size - 1).coerceAtLeast(0))
         _state.value = _state.value.copy(
             loading = false,
             document = document,
@@ -116,10 +120,10 @@ class SlidesViewModel(application: Application, private val documentId: String) 
     }
 
     companion object {
-        fun factory(documentId: String) = viewModelFactory {
+        fun factory(documentId: String, initialSlide: Int? = null) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as Application
-                SlidesViewModel(app, documentId)
+                SlidesViewModel(app, documentId, initialSlide)
             }
         }
     }

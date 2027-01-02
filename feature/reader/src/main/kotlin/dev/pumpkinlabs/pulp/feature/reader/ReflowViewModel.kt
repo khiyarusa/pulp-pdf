@@ -49,7 +49,11 @@ data class ReflowUiState(
  * Drives the reflow reader: extracts a non-PDF document in Rust, tracks the chapter being read,
  * persists reading progress, bookmarks and typography/theme choices through the shared settings.
  */
-class ReflowViewModel(application: Application, private val documentId: String) : ViewModel() {
+class ReflowViewModel(
+    application: Application,
+    private val documentId: String,
+    private val initialChapterOverride: Int? = null,
+) : ViewModel() {
     private val graph = PulpGraph.get(application)
     private val store = graph.store
     private val _state = MutableStateFlow(ReflowUiState())
@@ -104,7 +108,7 @@ class ReflowViewModel(application: Application, private val documentId: String) 
             return
         }
         val chapters = book.chapters.size
-        val startChapter = document.lastPage.coerceIn(0, (chapters - 1).coerceAtLeast(0))
+        val startChapter = (initialChapterOverride ?: document.lastPage).coerceIn(0, (chapters - 1).coerceAtLeast(0))
         val elapsed = (SystemClock.uptimeMillis() - started).toInt()
         Log.i(
             "PulpReflow",
@@ -170,10 +174,10 @@ class ReflowViewModel(application: Application, private val documentId: String) 
         const val MAX_SCALE = 1.8f
         const val SCALE_STEP = 0.1f
 
-        fun factory(documentId: String) = viewModelFactory {
+        fun factory(documentId: String, initialChapter: Int? = null) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as Application
-                ReflowViewModel(app, documentId)
+                ReflowViewModel(app, documentId, initialChapter)
             }
         }
     }

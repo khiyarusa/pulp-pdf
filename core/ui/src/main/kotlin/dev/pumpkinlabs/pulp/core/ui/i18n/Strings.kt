@@ -213,6 +213,10 @@ interface PulpStrings {
     fun cuesCount(count: Int): String
     fun linesCount(count: Int): String
     fun clock(totalSeconds: Int): String
+
+    // Full-text search (stage 08)
+    val textResultsTitle: String
+    fun pageLabel(page: Int): String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -507,6 +511,9 @@ class FaStrings : PulpStrings {
         val seconds = safe % 60
         return "${num(minutes)}:${num(seconds).padStart(2, '۰')}"
     }
+
+    override val textResultsTitle = "در متن سندها"
+    override fun pageLabel(page: Int): String = "صفحهٔ ${num(page)}"
 }
 
 class EnStrings : PulpStrings {
@@ -737,6 +744,9 @@ class EnStrings : PulpStrings {
         val safe = totalSeconds.coerceAtLeast(0)
         return "${safe / 60}:${(safe % 60).toString().padStart(2, '0')}"
     }
+
+    override val textResultsTitle = "In document text"
+    override fun pageLabel(page: Int): String = "Page $page"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

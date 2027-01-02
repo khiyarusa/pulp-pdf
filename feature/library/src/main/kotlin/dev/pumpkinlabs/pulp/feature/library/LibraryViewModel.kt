@@ -6,10 +6,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
+import dev.pumpkinlabs.pulp.core.data.DocumentKind
 import dev.pumpkinlabs.pulp.core.data.ImportOutcome
 import dev.pumpkinlabs.pulp.core.data.PulpGraph
+import dev.pumpkinlabs.pulp.core.data.ReflowFormats
 import dev.pumpkinlabs.pulp.core.rust.FormatInfo
 import dev.pumpkinlabs.pulp.core.rust.PulpCore
+import dev.pumpkinlabs.pulp.core.rust.SearchHitRecord
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -44,6 +50,8 @@ data class LibraryUiState(
     val importing: Boolean = false,
     val language: AppLanguage = AppLanguage.FA,
     val dark: Boolean = false,
+    val textHits: List<SearchHitRecord> = emptyList(),
+    val textSearching: Boolean = false,
 ) {
     val readingCount: Int get() = allBooks.count { LibraryLogic.isReading(it) }
     val favoriteCount: Int get() = allBooks.count { it.favorite }
@@ -55,6 +63,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val store = graph.store
 
     private var booksLogged = false
+    private var searchJob: Job? = null
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
 
@@ -71,6 +80,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         "PulpStart",
                         "library_books_emitted_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()} count=${books.size}",
                     )
+                    warmIndex(books)
                 }
             }
         }
@@ -86,8 +96,44 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         return current.copy(visibleBooks = visible, continueBook = LibraryLogic.continueBook(current.allBooks))
     }
 
+    /**
+     * Builds the full-text index for text-based documents after startup so the first search is
+     * instant; PDFs are indexed on demand during a search so startup and PDF opening stay light.
+     */
+    private fun warmIndex(books: List<DocumentSummary>) {
+        val textBooks = books.filter { ReflowFormats.kindFor(it.mimeType) != DocumentKind.PDF }
+        if (textBooks.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            delay(3_000)
+            for (book in textBooks) {
+                runCatching { graph.searchIndex.indexDocument(book) }
+            }
+        }
+    }
+
     fun setQuery(query: String) {
         _state.value = recompute(_state.value.copy(query = query))
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.value = _state.value.copy(textHits = emptyList(), textSearching = false)
+            return
+        }
+        _state.value = _state.value.copy(textSearching = true)
+        searchJob = viewModelScope.launch {
+            delay(220)
+            val books = _state.value.allBooks
+            val started = android.os.SystemClock.uptimeMillis()
+            val hits = runCatching { graph.searchIndex.search(trimmed, books, 60) }.getOrDefault(emptyList())
+            val elapsed = (android.os.SystemClock.uptimeMillis() - started).toInt()
+            if (_state.value.query.trim() != trimmed) return@launch
+            val indexed = runCatching { graph.searchIndex.indexedCount() }.getOrDefault(0)
+            android.util.Log.i(
+                "PulpSearch",
+                "text_search query_len=${trimmed.length} hits=${hits.size} books=${books.size} indexed=$indexed search_ms=$elapsed",
+            )
+            _state.value = _state.value.copy(textHits = hits, textSearching = false)
+        }
     }
 
     fun setFilter(filter: LibraryFilter) {
@@ -109,6 +155,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     fun delete(book: DocumentSummary) {
         viewModelScope.launch {
             store.deleteDocument(book.id)
+            runCatching { graph.searchIndex.remove(book.id) }
             _events.emit(LibraryEvent.Deleted(book))
         }
     }

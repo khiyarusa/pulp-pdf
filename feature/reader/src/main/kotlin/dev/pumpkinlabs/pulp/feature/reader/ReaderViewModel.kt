@@ -94,7 +94,11 @@ data class ReaderUiState(
  */
 private data class AnnotationEdit(val before: List<AnnotationRecord>, val after: List<AnnotationRecord>)
 
-class ReaderViewModel(application: Application, private val documentId: String) : ViewModel() {
+class ReaderViewModel(
+    application: Application,
+    private val documentId: String,
+    private val initialPageOverride: Int? = null,
+) : ViewModel() {
     private val graph = PulpGraph.get(application)
     private val store = graph.store
     private val annotationStore = graph.annotationStore
@@ -201,7 +205,7 @@ class ReaderViewModel(application: Application, private val documentId: String) 
         session = pdfSession
         // Page dimensions arrive with the first render (one native page open instead of two); until
         // then the sheet uses the document's last known size or a standard portrait page.
-        val initialPage = document.lastPage.coerceIn(0, pageCount - 1)
+        val initialPage = (initialPageOverride ?: document.lastPage).coerceIn(0, pageCount - 1)
         val initialSize = _state.value.pageSize.takeIf { _state.value.document?.id == document.id } ?: PageSizePt(595f, 842f)
         renderer = PageRenderer(pdfSession)
         val awaitStart = SystemClock.uptimeMillis()
@@ -763,10 +767,10 @@ class ReaderViewModel(application: Application, private val documentId: String) 
             lastOpenRequestAt = SystemClock.uptimeMillis()
         }
 
-        fun factory(documentId: String) = viewModelFactory {
+        fun factory(documentId: String, initialPage: Int? = null) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as Application
-                ReaderViewModel(app, documentId)
+                ReaderViewModel(app, documentId, initialPage)
             }
         }
     }

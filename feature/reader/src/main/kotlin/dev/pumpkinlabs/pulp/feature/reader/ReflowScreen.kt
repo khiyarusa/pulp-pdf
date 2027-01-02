@@ -137,7 +137,8 @@ private fun buildRows(book: ReflowDocument): ReflowRows {
 fun ReflowScreen(
     documentId: String,
     onBack: () -> Unit,
-    viewModel: ReflowViewModel = viewModel(key = "reflow-$documentId", factory = ReflowViewModel.factory(documentId)),
+    initialChapter: Int? = null,
+    viewModel: ReflowViewModel = viewModel(key = "reflow-$documentId", factory = ReflowViewModel.factory(documentId, initialChapter)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val strings = LocalPulpStrings.current

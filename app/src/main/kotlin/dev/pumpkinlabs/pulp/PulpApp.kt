@@ -100,6 +100,7 @@ fun PulpApp(
 
     var readerDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     var readerKind by rememberSaveable { mutableStateOf(DocumentKind.PDF.name) }
+    var readerStartPage by rememberSaveable { mutableStateOf(-1) }
     val kindByDocument = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
@@ -125,7 +126,7 @@ fun PulpApp(
                 ) { docId ->
                     if (docId == null) {
                         LibraryScreen(
-                            onOpenBook = { book ->
+                            onOpenBook = { book, startPage ->
                                 val kind = ReflowFormats.kindFor(book.mimeType)
                                 if (kind == DocumentKind.PDF) {
                                     ReaderViewModel.markOpenRequested()
@@ -133,6 +134,7 @@ fun PulpApp(
                                 }
                                 kindByDocument[book.id] = kind.name
                                 readerKind = kind.name
+                                readerStartPage = startPage ?: -1
                                 readerDocumentId = book.id
                             },
                             viewModel = libraryViewModel,
@@ -153,14 +155,17 @@ fun PulpApp(
                                 DocumentKind.REFLOW.name -> ReflowScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
+                                    initialChapter = readerStartPage.takeIf { it >= 0 },
                                 )
                                 DocumentKind.SHEET.name -> SheetScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
+                                    initialSheet = readerStartPage.takeIf { it >= 0 },
                                 )
                                 DocumentKind.SLIDES.name -> SlidesScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
+                                    initialSlide = readerStartPage.takeIf { it >= 0 },
                                 )
                                 DocumentKind.IMAGE.name -> ImageScreen(
                                     documentId = docId,
@@ -195,6 +200,7 @@ fun PulpApp(
                                 else -> ReaderScreen(
                                     documentId = docId,
                                     onBack = { readerDocumentId = null },
+                                    initialPage = readerStartPage.takeIf { it >= 0 },
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                 )

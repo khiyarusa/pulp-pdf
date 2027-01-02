@@ -37,7 +37,11 @@ data class SheetUiState(
 }
 
 /** Drives the spreadsheet viewer: extracts XLSX/ODS/CSV/TSV in Rust and tracks the active sheet. */
-class SheetViewModel(application: Application, private val documentId: String) : ViewModel() {
+class SheetViewModel(
+    application: Application,
+    private val documentId: String,
+    private val initialSheetOverride: Int? = null,
+) : ViewModel() {
     private val graph = PulpGraph.get(application)
     private val store = graph.store
     private val _state = MutableStateFlow(SheetUiState())
@@ -88,7 +92,7 @@ class SheetViewModel(application: Application, private val documentId: String) :
             "PulpOffice",
             "sheet_open format=${book.formatId} sheets=${book.sheets.size} rows=${book.sheets.firstOrNull()?.rows?.size ?: 0} open_ms=$elapsed",
         )
-        val startSheet = document.lastPage.coerceIn(0, (book.sheets.size - 1).coerceAtLeast(0))
+        val startSheet = (initialSheetOverride ?: document.lastPage).coerceIn(0, (book.sheets.size - 1).coerceAtLeast(0))
         _state.value = _state.value.copy(
             loading = false,
             document = document,
@@ -114,10 +118,10 @@ class SheetViewModel(application: Application, private val documentId: String) :
     }
 
     companion object {
-        fun factory(documentId: String) = viewModelFactory {
+        fun factory(documentId: String, initialSheet: Int? = null) = viewModelFactory {
             initializer {
                 val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as Application
-                SheetViewModel(app, documentId)
+                SheetViewModel(app, documentId, initialSheet)
             }
         }
     }

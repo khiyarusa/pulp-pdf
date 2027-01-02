@@ -153,7 +153,8 @@ private const val ZOOM_STEP = 1.25f
 fun ReaderScreen(
     documentId: String,
     onBack: () -> Unit,
-    viewModel: ReaderViewModel = viewModel(key = "reader-$documentId", factory = ReaderViewModel.factory(documentId)),
+    initialPage: Int? = null,
+    viewModel: ReaderViewModel = viewModel(key = "reader-$documentId", factory = ReaderViewModel.factory(documentId, initialPage)),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {

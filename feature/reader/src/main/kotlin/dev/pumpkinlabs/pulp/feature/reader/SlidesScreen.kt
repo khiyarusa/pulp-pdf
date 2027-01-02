@@ -57,7 +57,8 @@ import kotlinx.coroutines.launch
 fun SlidesScreen(
     documentId: String,
     onBack: () -> Unit,
-    viewModel: SlidesViewModel = viewModel(key = "slides-$documentId", factory = SlidesViewModel.factory(documentId)),
+    initialSlide: Int? = null,
+    viewModel: SlidesViewModel = viewModel(key = "slides-$documentId", factory = SlidesViewModel.factory(documentId, initialSlide)),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val strings = LocalPulpStrings.current
