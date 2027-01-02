@@ -849,7 +849,7 @@ def stage7_media_phase() -> None:
     screenshot("media_bookmark_fa.png")
     tap_tag("media_back", settle=1.4)
     _search_library("Subtitle Demo")
-    tap_desc("Subtitle Demo.vtt", settle=2.2)
+    tap_desc("Subtitle Demo", settle=2.2)
     wait_for_tag("subtitle_root", timeout=20)
     time.sleep(1.0)
     screenshot("subtitle_vtt_fa.png")
