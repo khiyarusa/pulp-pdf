@@ -182,10 +182,9 @@ fun MediaScreen(
                             val direction = contentDirection(cue.text, layoutDirection)
                             Text(
                                 text = cue.text,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = direction.asTextDirection()),
                                 color = palette.chromeInk,
                                 textAlign = TextAlign.Center,
-                                textDirection = direction.asTextDirection(),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(palette.chrome.copy(alpha = 0.92f))

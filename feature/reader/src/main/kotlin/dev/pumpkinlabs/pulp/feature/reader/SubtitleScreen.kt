@@ -171,10 +171,9 @@ private fun SubtitleCueRow(
         }
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = direction.asTextDirection()),
             color = palette.ink,
             textAlign = TextAlign.Start,
-            textDirection = direction.asTextDirection(),
             modifier = Modifier.fillMaxWidth(),
         )
     }
