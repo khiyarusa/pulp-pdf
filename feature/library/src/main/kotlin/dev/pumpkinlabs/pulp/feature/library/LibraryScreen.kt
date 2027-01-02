@@ -121,6 +121,7 @@ import kotlinx.coroutines.launch
 fun LibraryScreen(
     onOpenBook: (DocumentSummary, Int?) -> Unit,
     onOpenStudy: () -> Unit = {},
+    onOpenBackup: () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -228,6 +229,7 @@ fun LibraryScreen(
                     onToggleLanguage = viewModel::toggleLanguage,
                     onToggleDark = viewModel::toggleDark,
                     onStudy = onOpenStudy,
+                    onBackup = onOpenBackup,
                 )
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "search") {
@@ -270,7 +272,9 @@ fun LibraryScreen(
                     )
                 }
             }
-            if (state.query.trim().length >= 2 && state.textHits.isNotEmpty()) {
+            val showTextHits = state.query.trim().length >= 2 && state.textHits.isNotEmpty()
+            val textHitsFirst = showTextHits && state.visibleBooks.isEmpty()
+            if (textHitsFirst) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "text_hits") {
                     TextSearchSection(
                         hits = state.textHits,
@@ -314,6 +318,17 @@ fun LibraryScreen(
                         onClick = { onOpenBook(book, null) },
                         onToggleFavorite = { viewModel.toggleFavorite(book) },
                         onDelete = { viewModel.delete(book) },
+                    )
+                }
+            }
+            if (showTextHits && !textHitsFirst) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "text_hits") {
+                    TextSearchSection(
+                        hits = state.textHits,
+                        books = hitBooks,
+                        strings = strings,
+                        colors = colors,
+                        onOpenHit = { book, page -> onOpenBook(book, page) },
                     )
                 }
             }
@@ -405,6 +420,7 @@ private fun LibraryHeader(
     onToggleLanguage: () -> Unit,
     onToggleDark: () -> Unit,
     onStudy: () -> Unit,
+    onBackup: () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
     val pulse = if (reduce || !animate) null else rememberInfiniteTransition(label = "headerPulse").animateFloat(
@@ -451,6 +467,18 @@ private fun LibraryHeader(
                 )
             }
         }
+        SpringPressBox(
+            onClick = onBackup,
+            contentDescription = strings.backupTitle,
+            testTag = "backup_button",
+        ) {
+            GlassSurface(cornerRadius = 999.dp) {
+                Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+                    PulpIconView(icon = PulpIcon.LOCK, contentDescription = null, tint = colors.ink, size = 19.dp)
+                }
+            }
+        }
+        Spacer(Modifier.width(8.dp))
         SpringPressBox(
             onClick = onStudy,
             contentDescription = strings.studyTitle,

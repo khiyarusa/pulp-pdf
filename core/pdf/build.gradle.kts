@@ -26,6 +26,7 @@ android {
 dependencies {
     api(project(":core:common"))
     api(libs.pdfium)
+    api(libs.pdfbox.android)
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)

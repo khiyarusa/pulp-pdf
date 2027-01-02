@@ -7,6 +7,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -76,6 +78,12 @@ data class AppSettings(
     val reflowFontScale: Float = 1f,
     val reflowFont: ReflowFontName = ReflowFontName.SERIF,
     val comicRtl: Boolean = false,
+    val backupFrequency: String = "off",
+    val backupFolderUri: String = "",
+    val backupEncrypt: Boolean = false,
+    val backupIncludeDocuments: Boolean = false,
+    val backupRetention: Int = 5,
+    val lastBackupAt: Long = 0L,
 )
 
 private val Context.pulpSettingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "pulp_settings")
@@ -96,6 +104,12 @@ class SettingsStore(context: Context) {
     private val reflowFontScaleKey = floatPreferencesKey("v2_reflow_font_scale")
     private val reflowFontKey = stringPreferencesKey("v2_reflow_font")
     private val comicRtlKey = booleanPreferencesKey("v2_comic_rtl")
+    private val backupFrequencyKey = stringPreferencesKey("v2_backup_frequency")
+    private val backupFolderUriKey = stringPreferencesKey("v2_backup_folder")
+    private val backupEncryptKey = booleanPreferencesKey("v2_backup_encrypt")
+    private val backupIncludeDocumentsKey = booleanPreferencesKey("v2_backup_include_documents")
+    private val backupRetentionKey = intPreferencesKey("v2_backup_retention")
+    private val lastBackupAtKey = longPreferencesKey("v2_backup_last_at")
     private val migratedKey = booleanPreferencesKey("v2_migrated_from_06")
 
     val settings: Flow<AppSettings> = appContext.pulpSettingsDataStore.data
@@ -112,6 +126,12 @@ class SettingsStore(context: Context) {
     suspend fun setReflowFontScale(scale: Float) = update { it[reflowFontScaleKey] = scale.coerceIn(0.75f, 2f) }
     suspend fun setReflowFont(font: ReflowFontName) = update { it[reflowFontKey] = font.key }
     suspend fun setComicRtl(rtl: Boolean) = update { it[comicRtlKey] = rtl }
+    suspend fun setBackupFrequency(frequency: String) = update { it[backupFrequencyKey] = frequency }
+    suspend fun setBackupFolderUri(uri: String) = update { it[backupFolderUriKey] = uri }
+    suspend fun setBackupEncrypt(encrypt: Boolean) = update { it[backupEncryptKey] = encrypt }
+    suspend fun setBackupIncludeDocuments(include: Boolean) = update { it[backupIncludeDocumentsKey] = include }
+    suspend fun setBackupRetention(days: Int) = update { it[backupRetentionKey] = days.coerceIn(1, 20) }
+    suspend fun setLastBackupAt(epochMs: Long) = update { it[lastBackupAtKey] = epochMs }
 
     private suspend fun update(transform: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         val updated = appContext.pulpSettingsDataStore.edit { prefs ->
@@ -178,6 +198,12 @@ class SettingsStore(context: Context) {
             reflowFontScale = (prefs[reflowFontScaleKey] ?: 1f).coerceIn(0.75f, 2f),
             reflowFont = ReflowFontName.fromKey(prefs[reflowFontKey]),
             comicRtl = prefs[comicRtlKey] ?: false,
+            backupFrequency = prefs[backupFrequencyKey] ?: "off",
+            backupFolderUri = prefs[backupFolderUriKey] ?: "",
+            backupEncrypt = prefs[backupEncryptKey] ?: false,
+            backupIncludeDocuments = prefs[backupIncludeDocumentsKey] ?: false,
+            backupRetention = (prefs[backupRetentionKey] ?: 5).coerceIn(1, 20),
+            lastBackupAt = prefs[lastBackupAtKey] ?: 0L,
         )
     }
 

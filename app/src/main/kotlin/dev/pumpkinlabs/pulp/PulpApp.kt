@@ -51,6 +51,7 @@ import dev.pumpkinlabs.pulp.core.ui.theme.PulpTheme
 import dev.pumpkinlabs.pulp.feature.library.LibraryScreen
 import dev.pumpkinlabs.pulp.feature.library.LibraryViewModel
 import dev.pumpkinlabs.pulp.feature.reader.ArchiveScreen
+import dev.pumpkinlabs.pulp.feature.reader.BackupScreen
 import dev.pumpkinlabs.pulp.feature.reader.CodeScreen
 import dev.pumpkinlabs.pulp.feature.reader.ComicScreen
 import dev.pumpkinlabs.pulp.feature.reader.ImageScreen
@@ -60,9 +61,11 @@ import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.SheetScreen
 import dev.pumpkinlabs.pulp.feature.reader.SlidesScreen
 import dev.pumpkinlabs.pulp.feature.reader.StudyScreen
+import dev.pumpkinlabs.pulp.feature.reader.StudioScreen
 import dev.pumpkinlabs.pulp.feature.reader.SubtitleScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -104,12 +107,22 @@ fun PulpApp(
     var readerStartPage by rememberSaveable { mutableStateOf(-1) }
     var studyOpen by rememberSaveable { mutableStateOf(false) }
     var studyDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var studioOpen by rememberSaveable { mutableStateOf(false) }
+    var studioDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var backupOpen by rememberSaveable { mutableStateOf(false) }
     val kindByDocument = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
         withFrameNanos { }
         val elapsed = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()
         android.util.Log.i("PulpStart", "first_frame_ms=$elapsed")
+    }
+    LaunchedEffect(settings.backupFrequency) {
+        withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                dev.pumpkinlabs.pulp.core.data.backup.BackupScheduler.apply(context, settings.backupFrequency)
+            }
+        }
     }
 
     CompositionLocalProvider(
@@ -144,6 +157,7 @@ fun PulpApp(
                                 studyDocumentId = null
                                 studyOpen = true
                             },
+                            onOpenBackup = { backupOpen = true },
                             viewModel = libraryViewModel,
                             sharedTransitionScope = this@SharedTransitionLayout,
                             animatedVisibilityScope = this@AnimatedContent,
@@ -212,6 +226,10 @@ fun PulpApp(
                                         studyDocumentId = docId
                                         studyOpen = true
                                     },
+                                    onOpenStudio = {
+                                        studioDocumentId = docId
+                                        studioOpen = true
+                                    },
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                 )
@@ -222,6 +240,15 @@ fun PulpApp(
             }
             if (studyOpen) {
                 StudyScreen(documentId = studyDocumentId, onBack = { studyOpen = false })
+            }
+            if (studioOpen) {
+                val studioId = studioDocumentId
+                if (studioId != null) {
+                    StudioScreen(documentId = studioId, onBack = { studioOpen = false })
+                }
+            }
+            if (backupOpen) {
+                BackupScreen(onBack = { backupOpen = false })
             }
             }
         }

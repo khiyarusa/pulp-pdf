@@ -258,6 +258,86 @@ interface PulpStrings {
     fun studyDueLabel(count: Int): String
     fun studyCardProgress(current: Int, total: Int): String
     fun daysCount(days: Int): String
+
+    // Studio (stage 10)
+    val studioTitle: String
+    val studioPagesTab: String
+    val studioDocTab: String
+    val studioExportTab: String
+    val studioRedactTab: String
+    val studioFormsTab: String
+    val studioRotateLeft: String
+    val studioRotateRight: String
+    val studioDelete: String
+    val studioDuplicate: String
+    val studioMoveEarlier: String
+    val studioMoveLater: String
+    val studioAddBlank: String
+    val studioMergePdf: String
+    val studioAddImage: String
+    val studioExtract: String
+    val studioUndo: String
+    val studioReset: String
+    val studioSaveCopy: String
+    val studioShare: String
+    val studioSelectHint: String
+    val studioBlankPage: String
+    val studioSaved: String
+    val studioExporting: String
+    val studioMetadataTitle: String
+    val studioMetaTitleField: String
+    val studioMetaAuthorField: String
+    val studioMetaSubjectField: String
+    val studioMetaKeywordsField: String
+    val studioMetaSave: String
+    val studioEncryptTitle: String
+    val studioPasswordUser: String
+    val studioPasswordOwner: String
+    val studioEncryptSave: String
+    val studioFlattenTitle: String
+    val studioFlattenSave: String
+    val studioExportTitle: String
+    val studioExportText: String
+    val studioExportImages: String
+    val studioCompressTitle: String
+    val studioCompressDpi: String
+    val studioCompressQuality: String
+    val studioCompressSave: String
+    val studioRedactTitle: String
+    val studioRedactHint: String
+    val studioRedactClear: String
+    val studioRedactSave: String
+    val studioFormsTitle: String
+    val studioFormsEmpty: String
+    val studioFormsFlatten: String
+    val studioFormsSave: String
+    val studioPasswordNeeded: String
+    val studioError: String
+    fun studioPageLabel(page: Int): String
+    fun studioSelectedCount(count: Int): String
+    fun studioCompressDone(before: Long, after: Long): String
+    fun studioRedactDone(removed: Boolean): String
+    fun studioFormDone(filled: Int): String
+
+    // Backup & restore (stage 11)
+    val backupTitle: String
+    val backupCreate: String
+    val backupIncludeDocs: String
+    val backupEncryptToggle: String
+    val backupPassphrase: String
+    val backupShare: String
+    val backupFilesTitle: String
+    val backupNoFiles: String
+    val backupPreviewTitle: String
+    val backupRestore: String
+    val backupRestoreReplace: String
+    val backupCreated: String
+    val backupRestored: String
+    val backupEncryptedBadge: String
+    val backupError: String
+    val backupHistoryTitle: String
+    fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String
+    fun backupValid(valid: Boolean): String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -595,6 +675,85 @@ class FaStrings : PulpStrings {
     override fun studyDueLabel(count: Int): String = "${num(count)} کارت آمادهٔ مرور"
     override fun studyCardProgress(current: Int, total: Int): String = "کارت ${num(current)} از ${num(total)}"
     override fun daysCount(days: Int): String = "${num(days)} روز"
+    override val studioTitle = "استودیو"
+    override val studioPagesTab = "صفحه‌ها"
+    override val studioDocTab = "سند"
+    override val studioExportTab = "خروجی"
+    override val studioRedactTab = "حذف واقعی"
+    override val studioFormsTab = "فرم"
+    override val studioRotateLeft = "چرخش چپ"
+    override val studioRotateRight = "چرخش راست"
+    override val studioDelete = "حذف"
+    override val studioDuplicate = "تکثیر"
+    override val studioMoveEarlier = "جلو"
+    override val studioMoveLater = "عقب"
+    override val studioAddBlank = "صفحهٔ خالی"
+    override val studioMergePdf = "افزودن PDF"
+    override val studioAddImage = "افزودن تصویر"
+    override val studioExtract = "استخراج"
+    override val studioUndo = "واگرد"
+    override val studioReset = "بازنشانی"
+    override val studioSaveCopy = "ذخیرهٔ کپی"
+    override val studioShare = "اشتراک‌گذاری"
+    override val studioSelectHint = "صفحه‌ها را برای ویرایش انتخاب کنید"
+    override val studioBlankPage = "صفحهٔ خالی"
+    override val studioSaved = "کپی تازه ساخته شد"
+    override val studioExporting = "در حال ساخت خروجی…"
+    override val studioMetadataTitle = "متادیتا"
+    override val studioMetaTitleField = "عنوان"
+    override val studioMetaAuthorField = "نویسنده"
+    override val studioMetaSubjectField = "موضوع"
+    override val studioMetaKeywordsField = "کلیدواژه‌ها"
+    override val studioMetaSave = "ذخیرهٔ متادیتا"
+    override val studioEncryptTitle = "رمزگذاری"
+    override val studioPasswordUser = "رمز کاربر"
+    override val studioPasswordOwner = "رمز مالک"
+    override val studioEncryptSave = "رمزگذاری و ذخیره"
+    override val studioFlattenTitle = "مسطح‌سازی حاشیه‌نویسی"
+    override val studioFlattenSave = "خروجی PDF مسطح"
+    override val studioExportTitle = "خروجی‌ها"
+    override val studioExportText = "خروجی متن"
+    override val studioExportImages = "خروجی تصاویر (ZIP)"
+    override val studioCompressTitle = "فشرده‌سازی"
+    override val studioCompressDpi = "دقت"
+    override val studioCompressQuality = "کیفیت"
+    override val studioCompressSave = "فشرده‌سازی و ذخیره"
+    override val studioRedactTitle = "حذف واقعی محتوا"
+    override val studioRedactHint = "روی صفحه بکشید تا ناحیهٔ حذف مشخص شود؛ محتوا در خروجی کاملاً پاک می‌شود."
+    override val studioRedactClear = "پاک کردن نواحی"
+    override val studioRedactSave = "حذف واقعی و ذخیره"
+    override val studioFormsTitle = "پر کردن فرم"
+    override val studioFormsEmpty = "این سند فرم قابل پر کردن ندارد"
+    override val studioFormsFlatten = "مسطح‌سازی فرم"
+    override val studioFormsSave = "ذخیرهٔ فرم"
+    override val studioPasswordNeeded = "برای ویرایش این سند رمز لازم است"
+    override val studioError = "انجام این کار ممکن نشد"
+    override fun studioPageLabel(page: Int): String = "صفحهٔ ${num(page)}"
+    override fun studioSelectedCount(count: Int): String = "${num(count)} صفحه انتخاب شده"
+    override fun studioCompressDone(before: Long, after: Long): String =
+        "از ${num((before / 1024).toInt())} به ${num((after / 1024).toInt())} کیلوبایت"
+    override fun studioRedactDone(removed: Boolean): String =
+        if (removed) "متن ناحیهٔ حذف‌شده پاک شد" else "ناحیه‌ای انتخاب نشده بود"
+    override fun studioFormDone(filled: Int): String = "${num(filled)} فیلد ذخیره شد"
+    override val backupTitle = "پشتیبان و بازیابی"
+    override val backupCreate = "ساخت پشتیبان"
+    override val backupIncludeDocs = "همراه با فایل سندها"
+    override val backupEncryptToggle = "رمزگذاری"
+    override val backupPassphrase = "گذرواژه (حداقل ۸ نویسه)"
+    override val backupShare = "اشتراک فایل پشتیبان"
+    override val backupFilesTitle = "پشتیبان‌های موجود"
+    override val backupNoFiles = "هنوز پشتیبانی ساخته نشده است"
+    override val backupPreviewTitle = "پیش‌نمایش پشتیبان"
+    override val backupRestore = "بازیابی"
+    override val backupRestoreReplace = "جایگزینی داده‌های فعلی"
+    override val backupCreated = "پشتیبان ساخته و بررسی شد"
+    override val backupRestored = "بازیابی انجام شد"
+    override val backupEncryptedBadge = "رمزگذاری‌شده"
+    override val backupError = "عملیات پشتیبان ناموفق بود"
+    override val backupHistoryTitle = "تاریخچهٔ پشتیبان"
+    override fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String =
+        "${num(docs)} سند · ${num(annotations)} حاشیه‌نویسی · ${num(notes)} یادداشت · ${num(cards)} کارت"
+    override fun backupValid(valid: Boolean): String = if (valid) "بررسی سالم" else "بررسی ناموفق"
 }
 
 class EnStrings : PulpStrings {
@@ -868,6 +1027,85 @@ class EnStrings : PulpStrings {
     override fun studyDueLabel(count: Int): String = "$count due"
     override fun studyCardProgress(current: Int, total: Int): String = "Card $current of $total"
     override fun daysCount(days: Int): String = "$days ${if (days == 1) "day" else "days"}"
+    override val studioTitle = "Studio"
+    override val studioPagesTab = "Pages"
+    override val studioDocTab = "Document"
+    override val studioExportTab = "Export"
+    override val studioRedactTab = "Redact"
+    override val studioFormsTab = "Forms"
+    override val studioRotateLeft = "Rotate left"
+    override val studioRotateRight = "Rotate right"
+    override val studioDelete = "Delete"
+    override val studioDuplicate = "Duplicate"
+    override val studioMoveEarlier = "Earlier"
+    override val studioMoveLater = "Later"
+    override val studioAddBlank = "Blank page"
+    override val studioMergePdf = "Add PDF"
+    override val studioAddImage = "Add image"
+    override val studioExtract = "Extract"
+    override val studioUndo = "Undo"
+    override val studioReset = "Reset"
+    override val studioSaveCopy = "Save copy"
+    override val studioShare = "Share"
+    override val studioSelectHint = "Select pages to edit"
+    override val studioBlankPage = "Blank page"
+    override val studioSaved = "New copy created"
+    override val studioExporting = "Building export…"
+    override val studioMetadataTitle = "Metadata"
+    override val studioMetaTitleField = "Title"
+    override val studioMetaAuthorField = "Author"
+    override val studioMetaSubjectField = "Subject"
+    override val studioMetaKeywordsField = "Keywords"
+    override val studioMetaSave = "Save metadata"
+    override val studioEncryptTitle = "Encryption"
+    override val studioPasswordUser = "User password"
+    override val studioPasswordOwner = "Owner password"
+    override val studioEncryptSave = "Encrypt and save"
+    override val studioFlattenTitle = "Flatten annotations"
+    override val studioFlattenSave = "Flattened PDF"
+    override val studioExportTitle = "Exports"
+    override val studioExportText = "Text export"
+    override val studioExportImages = "Images export (ZIP)"
+    override val studioCompressTitle = "Compression"
+    override val studioCompressDpi = "DPI"
+    override val studioCompressQuality = "Quality"
+    override val studioCompressSave = "Compress and save"
+    override val studioRedactTitle = "True redaction"
+    override val studioRedactHint = "Drag on the page to mark a redaction area; the content is fully removed in the export."
+    override val studioRedactClear = "Clear areas"
+    override val studioRedactSave = "Redact and save"
+    override val studioFormsTitle = "Fill form"
+    override val studioFormsEmpty = "This document has no fillable form"
+    override val studioFormsFlatten = "Flatten form"
+    override val studioFormsSave = "Save form"
+    override val studioPasswordNeeded = "This document needs its password to be edited"
+    override val studioError = "That action could not be completed"
+    override fun studioPageLabel(page: Int): String = "Page $page"
+    override fun studioSelectedCount(count: Int): String = "$count selected"
+    override fun studioCompressDone(before: Long, after: Long): String =
+        "${before / 1024} KB to ${after / 1024} KB"
+    override fun studioRedactDone(removed: Boolean): String =
+        if (removed) "Redacted text is gone" else "No area was marked"
+    override fun studioFormDone(filled: Int): String = "$filled fields saved"
+    override val backupTitle = "Backup & restore"
+    override val backupCreate = "Create backup"
+    override val backupIncludeDocs = "Include document files"
+    override val backupEncryptToggle = "Encrypt"
+    override val backupPassphrase = "Passphrase (at least 8 characters)"
+    override val backupShare = "Share backup file"
+    override val backupFilesTitle = "Available backups"
+    override val backupNoFiles = "No backups yet"
+    override val backupPreviewTitle = "Backup preview"
+    override val backupRestore = "Restore"
+    override val backupRestoreReplace = "Replace current data"
+    override val backupCreated = "Backup created and verified"
+    override val backupRestored = "Restore completed"
+    override val backupEncryptedBadge = "Encrypted"
+    override val backupError = "The backup action failed"
+    override val backupHistoryTitle = "Backup history"
+    override fun backupSummary(docs: Int, annotations: Int, notes: Int, cards: Int): String =
+        "$docs documents · $annotations annotations · $notes notes · $cards cards"
+    override fun backupValid(valid: Boolean): String = if (valid) "Verified" else "Verification failed"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }

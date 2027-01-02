@@ -1038,6 +1038,84 @@ def make_inside_pdf() -> bytes:
     return pdf.build(title="Inside Doc", author="Pulp Samples", subject="Archive entry sample")
 
 
+def make_form_intake() -> bytes:
+    """Builds a one-page PDF with an AcroForm: two text fields and one checkbox."""
+    objects: list[bytes] = []
+
+    def add(body: bytes) -> int:
+        objects.append(body)
+        return len(objects)
+
+    catalog = add(b"")
+    pages = add(b"")
+    page = add(b"")
+    font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    zapf = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >>")
+    ops = [
+        "q 0.98 0.953 0.906 rg 0 0 595 842 re f Q",
+        "BT /F1 24 Tf 0.141 0.102 0.063 rg 70 742 Td (Pulp Form Intake) Tj ET",
+        "BT /F1 12 Tf 0.478 0.416 0.345 rg 70 706 Td (Full Name) Tj ET",
+        "BT /F1 12 Tf 0.478 0.416 0.345 rg 70 646 Td (Email) Tj ET",
+        "BT /F1 12 Tf 0.478 0.416 0.345 rg 118 528 Td (I agree to keep Pulp offline) Tj ET",
+    ]
+    raw = "\n".join(ops).encode("latin-1")
+    comp = zlib.compress(raw, 9)
+    content = add(b"<< /Length " + str(len(comp)).encode() + b" /Filter /FlateDecode >>\nstream\n" + comp + b"\nendstream")
+    full_name = add(
+        b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (full_name) /TU (Full Name) /V () /DV () "
+        b"/Rect [70 660 420 692] /F 4 /P " + str(page).encode() + b" 0 R /DA (/Helv 12 Tf 0 g) /Border [0 0 1] >>"
+    )
+    email = add(
+        b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (email) /TU (Email) /V () /DV () "
+        b"/Rect [70 600 420 632] /F 4 /P " + str(page).encode() + b" 0 R /DA (/Helv 12 Tf 0 g) /Border [0 0 1] >>"
+    )
+    agree = add(b"")
+    ap_yes = add(b"")
+    ap_off = add(b"")
+    acro = add(
+        b"<< /Fields [" + f"{full_name} 0 R {email} 0 R {agree} 0 R".encode() + b"] "
+        b"/DR << /Font << /Helv " + str(font).encode() + b" 0 R /ZaDb " + str(zapf).encode() + b" 0 R >> >> "
+        b"/DA (/Helv 12 Tf 0 g) /NeedAppearances true >>"
+    )
+    objects[catalog - 1] = f"<< /Type /Catalog /Pages {pages} 0 R /AcroForm {acro} 0 R >>".encode()
+    objects[pages - 1] = f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>".encode()
+    objects[page - 1] = (
+        f"<< /Type /Page /Parent {pages} 0 R /MediaBox [0 0 595 842] "
+        f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R "
+        f"/Annots [{full_name} 0 R {email} 0 R {agree} 0 R] >>"
+    ).encode()
+    yes_ops = b"q 0 0 0 RG 2 w 4 11 m 9 5 l 18 17 l S Q"
+    objects[ap_yes - 1] = (
+        b"<< /Type /XObject /Subtype /Form /BBox [0 0 22 22] /Resources << >> /Length "
+        + str(len(yes_ops)).encode()
+        + b" >>\nstream\n"
+        + yes_ops
+        + b"\nendstream"
+    )
+    objects[ap_off - 1] = b"<< /Type /XObject /Subtype /Form /BBox [0 0 22 22] /Resources << >> /Length 0 >>\nstream\nendstream"
+    objects[agree - 1] = (
+        b"<< /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /TU (Agree) /V /Off /AS /Off "
+        b"/Rect [88 520 110 542] /F 4 /P " + str(page).encode() + b" 0 R /DA (/ZaDb 0 Tf 0 g) "
+        b"/AP << /N << /Yes " + str(ap_yes).encode() + b" 0 R /Off " + str(ap_off).encode() + b" 0 R >> >> "
+        b"/MK << /CA (4) >> >>"
+    )
+    out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for i, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + body + b"\nendobj\n"
+    xref_at = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n".encode()
+    out += b"0000000000 65535 f \n"
+    for off in offsets[1:]:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += (
+        f"trailer\n<< /Size {len(objects) + 1} /Root {catalog} 0 R >>\n"
+        f"startxref\n{xref_at}\n%%EOF\n"
+    ).encode()
+    return bytes(out)
+
+
 def make_media_samples() -> dict[str, bytes]:
     import gzip
     import io
@@ -1192,7 +1270,8 @@ def main() -> int:
     samples.update(media)
     text_media = make_text_media_samples()
     samples.update(text_media)
-    debug_only = set(reflow) | set(office) | set(media) | set(text_media)
+    samples["Form Intake.pdf"] = make_form_intake()
+    debug_only = set(reflow) | set(office) | set(media) | set(text_media) | {"Form Intake.pdf"}
     for name, data in samples.items():
         folders = (DEBUG_SAMPLES,) if name in debug_only else (DEBUG_SAMPLES, TESTING_SAMPLES)
         for folder in folders:
