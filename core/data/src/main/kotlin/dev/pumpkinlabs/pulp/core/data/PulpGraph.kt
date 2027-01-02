@@ -3,6 +3,8 @@ package dev.pumpkinlabs.pulp.core.data
 import android.content.Context
 import dev.pumpkinlabs.pulp.core.data.db.PulpDatabase
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfEngine
+import dev.pumpkinlabs.pulp.core.pdf.editor.PdfDocumentEditor
+import dev.pumpkinlabs.pulp.core.pdf.editor.RasterExportManager
 import dev.pumpkinlabs.pulp.core.pdf.engine.PdfiumEngine
 
 /**
@@ -18,6 +20,9 @@ class PulpGraph private constructor(context: Context) {
     val store: PulpStore by lazy { PulpStore(appContext, database, pdfEngine) }
     val prefetcher: SessionPrefetcher by lazy { SessionPrefetcher(store, pdfEngine) }
     val searchIndex: SearchIndex by lazy { SearchIndex(appContext, store) }
+    val documentEditor: PdfDocumentEditor by lazy { PdfDocumentEditor(appContext) }
+    val rasterExports: RasterExportManager by lazy { RasterExportManager(appContext, pdfEngine) }
+    val exports: ExportRepository by lazy { ExportRepository(this) }
 
     companion object {
         @Volatile
