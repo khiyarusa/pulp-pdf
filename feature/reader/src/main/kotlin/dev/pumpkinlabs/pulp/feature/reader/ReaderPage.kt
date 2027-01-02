@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -283,6 +284,10 @@ fun ReaderPage(
                             }
                             if (hit == null) {
                                 if (state.selectedId != null) viewModel.select(null)
+                                val longPress = awaitLongPressOrCancellation(down.id)
+                                if (longPress != null) {
+                                    viewModel.selectTextAt(page, startPoint.x, startPoint.y)
+                                }
                                 return@awaitEachGesture
                             }
                             viewModel.select(hit.id)
@@ -354,6 +359,29 @@ fun ReaderPage(
                                 sy = scaleY,
                                 color = Color(state.penColorArgb.toInt()).copy(alpha = 0.95f),
                             )
+                        }
+                    }
+                    val selection = state.textSelection
+                    if (selection != null && selection.pageIndex == page) {
+                        for (rect in selection.rects) {
+                            if (rect.size < 4) continue
+                            val left = rect[0] * scaleX
+                            val top = rect[1] * scaleY
+                            val right = rect[2] * scaleX
+                            val bottom = rect[3] * scaleY
+                            val width = (right - left).coerceAtLeast(0f)
+                            val height = (bottom - top).coerceAtLeast(0f)
+                            if (width > 0f && height > 0f) {
+                                val boxSize = Size(width, height)
+                                val topLeft = Offset(left, top)
+                                drawRect(color = palette.accent.copy(alpha = 0.30f), topLeft = topLeft, size = boxSize)
+                                drawRect(
+                                    color = palette.accent.copy(alpha = 0.9f),
+                                    topLeft = topLeft,
+                                    size = boxSize,
+                                    style = Stroke(width = 1.2f),
+                                )
+                            }
                         }
                     }
                     val searchHit = state.searchHighlight

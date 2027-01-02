@@ -14,6 +14,7 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
 import dev.pumpkinlabs.pulp.core.common.model.PdfSearchHit
+import dev.pumpkinlabs.pulp.core.common.model.TextSelection
 import dev.pumpkinlabs.pulp.core.data.AnnotationStore
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
 import dev.pumpkinlabs.pulp.core.data.OpenOutcome
@@ -89,6 +90,8 @@ data class ReaderUiState(
     val searchResults: List<PdfSearchHit> = emptyList(),
     val searchBusy: Boolean = false,
     val searchHighlight: PdfSearchHit? = null,
+    val textSelection: TextSelection? = null,
+    val linkUri: String? = null,
 ) {
     /** Any tool other than SELECT captures gestures on the page (pages do not swipe). */
     val annotationActive: Boolean get() = tool != AnnotationTool.SELECT
@@ -363,6 +366,67 @@ class ReaderViewModel(
                 "doc_search query_len=${trimmed.length} hits=${results.size} pages_scanned=$scanned total_pages=$pages search_ms=$elapsed",
             )
             _state.value = _state.value.copy(searchResults = results, searchBusy = false)
+        }
+    }
+
+    /** Selects the word under a long-press point in page coordinates. */
+    fun selectTextAt(page: Int, xPt: Float, yPt: Float) {
+        val active = session ?: return
+        viewModelScope.launch {
+            val charIndex = runCatching { active.charIndexAt(page, xPt, yPt, 14f) }.getOrNull()
+            if (charIndex == null) {
+                _state.value = _state.value.copy(textSelection = null)
+                return@launch
+            }
+            val text = runCatching { active.extractText(page) }.getOrDefault("")
+            var start = charIndex.coerceAtLeast(0)
+            var end = start
+            if (text.isNotEmpty()) {
+                start = start.coerceIn(0, text.length - 1)
+                end = start
+                while (start > 0 && !text[start - 1].isWhitespace()) start--
+                while (end + 1 < text.length && !text[end + 1].isWhitespace()) end++
+            }
+            val selection = runCatching { active.textSelection(page, start, end) }.getOrNull()
+            _state.value = _state.value.copy(textSelection = selection)
+        }
+    }
+
+    /** Clears the current text selection. */
+    fun clearTextSelection() {
+        _state.value = _state.value.copy(textSelection = null)
+    }
+
+    /** Dismisses the external-link dialog. */
+    fun closeLinkDialog() {
+        _state.value = _state.value.copy(linkUri = null)
+    }
+
+    /**
+     * Handles a tap on the page in page points: follows internal links, shows external links in a
+     * confirmation dialog (never opens the network) and otherwise clears a text selection.
+     */
+    fun handlePageTap(page: Int, xPt: Float, yPt: Float) {
+        val active = session ?: return
+        viewModelScope.launch {
+            val links = runCatching { active.links(page) }.getOrDefault(emptyList())
+            val hit = links.firstOrNull { link ->
+                xPt >= link.left && xPt <= link.right && yPt >= link.top && yPt <= link.bottom
+            }
+            when {
+                hit?.destinationPage != null -> {
+                    _state.value = _state.value.copy(textSelection = null, linkUri = null)
+                    jumpToPage(hit.destinationPage)
+                }
+                !hit?.uri.isNullOrBlank() -> {
+                    _state.value = _state.value.copy(linkUri = hit?.uri)
+                }
+                else -> {
+                    if (_state.value.textSelection != null) {
+                        _state.value = _state.value.copy(textSelection = null)
+                    }
+                }
+            }
         }
     }
 

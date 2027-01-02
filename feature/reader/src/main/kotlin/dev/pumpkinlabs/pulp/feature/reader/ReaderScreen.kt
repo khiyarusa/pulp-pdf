@@ -3,6 +3,8 @@
 package dev.pumpkinlabs.pulp.feature.reader
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -105,6 +107,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -128,6 +131,7 @@ import dev.pumpkinlabs.pulp.core.data.PageFilterName
 import dev.pumpkinlabs.pulp.core.data.ReaderThemeName
 import dev.pumpkinlabs.pulp.core.ui.components.PageFilters
 import dev.pumpkinlabs.pulp.core.ui.components.PulpIcon
+import dev.pumpkinlabs.pulp.core.ui.components.PulpPill
 import dev.pumpkinlabs.pulp.core.ui.components.PulpIconView
 import dev.pumpkinlabs.pulp.core.ui.components.SpringPressBox
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
@@ -316,6 +320,31 @@ fun ReaderScreen(
                     }
                 }
 
+                val density = LocalDensity.current
+
+                // Maps a tap in root coordinates to page points for links and selection clearing.
+                fun rootToPagePoint(tap: Offset): Pair<Float, Float>? {
+                    if (!state.pagedMode || state.rotationSteps % 4 != 0) return null
+                    val vp = viewport.value
+                    if (vp.width <= 0f || vp.height <= 0f) return null
+                    val pageAspect = (state.pageSize.width / state.pageSize.height).coerceAtLeast(0.05f)
+                    val pad = with(density) { 10.dp.toPx() }
+                    val availableWidth = (vp.width - pad * 2f).coerceAtLeast(1f)
+                    val availableHeight = (vp.height - pad * 2f).coerceAtLeast(1f)
+                    val sheetWidth = minOf(availableWidth, availableHeight * pageAspect)
+                    val sheetHeight = sheetWidth / pageAspect
+                    val left = (vp.width - sheetWidth) / 2f
+                    val top = (vp.height - sheetHeight) / 2f
+                    val cx = vp.width / 2f
+                    val cy = vp.height / 2f
+                    val contentX = (tap.x - cx - zoom.offset.x) / zoom.zoom + cx
+                    val contentY = (tap.y - cy - zoom.offset.y) / zoom.zoom + cy
+                    val px = contentX - left
+                    val py = contentY - top
+                    if (px < 0f || py < 0f || px > sheetWidth || py > sheetHeight) return null
+                    return (px / sheetWidth * state.pageSize.width) to (py / sheetHeight * state.pageSize.height)
+                }
+
                 // Smooth comfort-filter transition (colour matrix interpolation).
                 var filterFrom by remember { mutableStateOf(state.pageFilter) }
                 var filterTo by remember { mutableStateOf(state.pageFilter) }
@@ -372,9 +401,14 @@ fun ReaderScreen(
                         }
                         .pointerInput(state.tool) {
                             detectTapGestures(
-                                onTap = {
-                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive && !EvidenceFlags.pinReaderChrome) {
-                                        chromeVisible = !chromeVisible
+                                onTap = { tap ->
+                                    if (state.tool == AnnotationTool.SELECT && !state.annotationActive) {
+                                        rootToPagePoint(tap)?.let { (px, py) ->
+                                            viewModel.handlePageTap(currentPage, px, py)
+                                        }
+                                        if (!EvidenceFlags.pinReaderChrome) {
+                                            chromeVisible = !chromeVisible
+                                        }
                                     }
                                 },
                                 onDoubleTap = { tap ->
@@ -669,6 +703,116 @@ fun ReaderScreen(
                             onSelect = viewModel::selectSearchResult,
                             onDismiss = viewModel::closeSearch,
                         )
+                    }
+                    val selection = state.textSelection
+                    if (selection != null) {
+                        ReaderBar(
+                            palette = palette,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                                .fillMaxWidth()
+                                .testTag("text_selection_bar"),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = selection.text.trim().replace(Regex("\\s+"), " ").take(80),
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    color = palette.chromeInk,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).testTag("text_selection_preview"),
+                                )
+                                ReaderChip(
+                                    text = strings.copyAction,
+                                    selected = true,
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        runCatching {
+                                            clipboard?.setPrimaryClip(ClipData.newPlainText("Pulp", selection.text))
+                                        }
+                                        toast = strings.copiedToast
+                                    },
+                                    testTag = "text_selection_copy",
+                                    palette = palette,
+                                )
+                                ReaderIconButton(
+                                    icon = PulpIcon.CLOSE,
+                                    contentDescription = strings.closeAction,
+                                    testTag = "text_selection_close",
+                                    palette = palette,
+                                    onClick = { viewModel.clearTextSelection() },
+                                    size = 34.dp,
+                                )
+                            }
+                        }
+                    }
+                    val linkUri = state.linkUri
+                    if (linkUri != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.42f))
+                                .pointerInput(Unit) { detectTapGestures { viewModel.closeLinkDialog() } },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .padding(horizontal = 28.dp)
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(24.dp))
+                                    .background(palette.chrome.copy(alpha = 1f))
+                                    .pointerInput(Unit) { detectTapGestures { } }
+                                    .padding(18.dp)
+                                    .testTag("link_dialog"),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = strings.linkTitle,
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                    color = palette.chromeInk,
+                                )
+                                Text(
+                                    text = linkUri,
+                                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                                    color = palette.inkMuted,
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.fillMaxWidth().testTag("link_uri"),
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    PulpPill(
+                                        text = strings.copyAction,
+                                        selected = true,
+                                        onClick = {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            runCatching {
+                                                clipboard?.setPrimaryClip(ClipData.newPlainText("Pulp", linkUri))
+                                            }
+                                            toast = strings.copiedToast
+                                            viewModel.closeLinkDialog()
+                                        },
+                                        testTag = "link_copy",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    PulpPill(
+                                        text = strings.closeAction,
+                                        selected = false,
+                                        onClick = viewModel::closeLinkDialog,
+                                        testTag = "link_close",
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -221,6 +221,9 @@ interface PulpStrings {
     val searchDocPlaceholder: String
     val searchNoResults: String
     val searchBusy: String
+    val copyAction: String
+    val copiedToast: String
+    val linkTitle: String
 
     // Study tools (stage 09)
     val studyTitle: String
@@ -556,6 +559,9 @@ class FaStrings : PulpStrings {
     override val searchDocPlaceholder = "جستجو در متن…"
     override val searchNoResults = "چیزی پیدا نشد"
     override val searchBusy = "در حال جستجو…"
+    override val copyAction = "کپی"
+    override val copiedToast = "کپی شد"
+    override val linkTitle = "پیوند"
 
     override val studyTitle = "مطالعه"
     override val studyCardsTab = "کارت‌ها"
@@ -826,6 +832,9 @@ class EnStrings : PulpStrings {
     override val searchDocPlaceholder = "Search text…"
     override val searchNoResults = "No matches"
     override val searchBusy = "Searching…"
+    override val copyAction = "Copy"
+    override val copiedToast = "Copied"
+    override val linkTitle = "Link"
 
     override val studyTitle = "Study"
     override val studyCardsTab = "Cards"
