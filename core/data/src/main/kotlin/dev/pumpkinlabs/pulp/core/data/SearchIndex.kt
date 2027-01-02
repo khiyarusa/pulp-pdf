@@ -6,6 +6,7 @@ import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.data.util.FileUtils
 import dev.pumpkinlabs.pulp.core.rust.PulpCore
 import dev.pumpkinlabs.pulp.core.rust.SearchHitRecord
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -99,7 +100,8 @@ class SearchIndex(
         if (trimmed.isEmpty()) return@withLock emptyList()
         val started = SystemClock.elapsedRealtime()
         var changed = false
-        for (document in documents) {
+        val ordered = documents.sortedBy { if (ReflowFormats.kindFor(it.mimeType) == DocumentKind.PDF) 1 else 0 }
+        for (document in ordered) {
             if (indexed[document.id] == stampFor(document)) continue
             if (failed.contains(document.id)) continue
             if (SystemClock.elapsedRealtime() - started > INDEX_BUDGET_MS) break
@@ -111,7 +113,11 @@ class SearchIndex(
     }
 
     private suspend fun indexOne(document: DocumentSummary): Boolean {
-        val pages = runCatching { extractPages(document) }.getOrElse {
+        val pages = try {
+            extractPages(document)
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Throwable) {
             failed.add(document.id)
             return false
         }

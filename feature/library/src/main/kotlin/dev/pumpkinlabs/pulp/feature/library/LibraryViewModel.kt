@@ -63,6 +63,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private val store = graph.store
 
     private var booksLogged = false
+    private var warmJob: Job? = null
     private var searchJob: Job? = null
     private val _state = MutableStateFlow(LibraryUiState())
     val state: StateFlow<LibraryUiState> = _state.asStateFlow()
@@ -80,8 +81,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         "PulpStart",
                         "library_books_emitted_ms=${android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis()} count=${books.size}",
                     )
-                    warmIndex(books)
                 }
+                warmIndex(books)
             }
         }
         viewModelScope.launch {
@@ -101,9 +102,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
      * instant; PDFs are indexed on demand during a search so startup and PDF opening stay light.
      */
     private fun warmIndex(books: List<DocumentSummary>) {
+        warmJob?.cancel()
         val textBooks = books.filter { ReflowFormats.kindFor(it.mimeType) != DocumentKind.PDF }
         if (textBooks.isEmpty()) return
-        viewModelScope.launch(Dispatchers.IO) {
+        warmJob = viewModelScope.launch(Dispatchers.IO) {
             delay(3_000)
             for (book in textBooks) {
                 runCatching { graph.searchIndex.indexDocument(book) }
