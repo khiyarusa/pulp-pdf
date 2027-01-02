@@ -1168,10 +1168,10 @@ def make_text_media_samples() -> dict[str, bytes]:
     )
     return {
         "Media Tone.wav": make_tone_wav(),
-        "Media Tone.srt": srt.encode("utf-8"),
+        "Sidecar Media Tone.srt": srt.encode("utf-8"),
         "Subtitle Demo.vtt": vtt.encode("utf-8"),
         "Code Sample.json": json_sample.encode("utf-8"),
-        "Code Sample.kt": kotlin_sample.encode("utf-8"),
+        "Code Demo.kt": kotlin_sample.encode("utf-8"),
     }
 
 
