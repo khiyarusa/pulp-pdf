@@ -60,6 +60,7 @@ import dev.pumpkinlabs.pulp.feature.reader.ReflowScreen
 import dev.pumpkinlabs.pulp.feature.reader.SheetScreen
 import dev.pumpkinlabs.pulp.feature.reader.SlidesScreen
 import dev.pumpkinlabs.pulp.feature.reader.StudyScreen
+import dev.pumpkinlabs.pulp.feature.reader.StudioScreen
 import dev.pumpkinlabs.pulp.feature.reader.SubtitleScreen
 import dev.pumpkinlabs.pulp.feature.reader.ReaderViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +105,8 @@ fun PulpApp(
     var readerStartPage by rememberSaveable { mutableStateOf(-1) }
     var studyOpen by rememberSaveable { mutableStateOf(false) }
     var studyDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
+    var studioOpen by rememberSaveable { mutableStateOf(false) }
+    var studioDocumentId by rememberSaveable { mutableStateOf<String?>(null) }
     val kindByDocument = remember { mutableStateMapOf<String, String>() }
 
     LaunchedEffect(Unit) {
@@ -212,6 +215,10 @@ fun PulpApp(
                                         studyDocumentId = docId
                                         studyOpen = true
                                     },
+                                    onOpenStudio = {
+                                        studioDocumentId = docId
+                                        studioOpen = true
+                                    },
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                 )
@@ -222,6 +229,12 @@ fun PulpApp(
             }
             if (studyOpen) {
                 StudyScreen(documentId = studyDocumentId, onBack = { studyOpen = false })
+            }
+            if (studioOpen) {
+                val studioId = studioDocumentId
+                if (studioId != null) {
+                    StudioScreen(documentId = studioId, onBack = { studioOpen = false })
+                }
             }
             }
         }

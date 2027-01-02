@@ -161,6 +161,7 @@ fun ReaderScreen(
     onBack: () -> Unit,
     initialPage: Int? = null,
     onOpenStudy: (() -> Unit)? = null,
+    onOpenStudio: (() -> Unit)? = null,
     viewModel: ReaderViewModel = viewModel(key = "reader-$documentId", factory = ReaderViewModel.factory(documentId, initialPage)),
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
@@ -552,6 +553,7 @@ fun ReaderScreen(
                             onMode = { viewModel.setPagedMode(!state.pagedMode) },
                             onSearch = { viewModel.openSearch() },
                             onStudy = onOpenStudy,
+                            onStudio = onOpenStudio,
                             onOutline = { viewModel.openPanel(ReaderPanel.OUTLINE) },
                             onThumbs = { viewModel.openPanel(ReaderPanel.THUMBS) },
                             onBookmarks = { viewModel.openPanel(ReaderPanel.BOOKMARKS) },
@@ -920,6 +922,7 @@ private fun ReaderTopBar(
     onMode: () -> Unit,
     onSearch: () -> Unit,
     onStudy: (() -> Unit)? = null,
+    onStudio: (() -> Unit)? = null,
     onOutline: () -> Unit,
     onThumbs: () -> Unit,
     onBookmarks: () -> Unit,
@@ -1053,6 +1056,14 @@ private fun ReaderTopBar(
                             text = { Text(strings.studyTitle) },
                             onClick = { onMenu(false); onStudy() },
                             modifier = Modifier.testTag("menu_study"),
+                            colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
+                        )
+                    }
+                    if (onStudio != null) {
+                        DropdownMenuItem(
+                            text = { Text(strings.studioTitle) },
+                            onClick = { onMenu(false); onStudio() },
+                            modifier = Modifier.testTag("menu_studio"),
                             colors = MenuDefaults.itemColors(textColor = palette.chromeInk, trailingIconColor = palette.accent),
                         )
                     }
@@ -2306,11 +2317,11 @@ private fun PageJumpDialog(
 
 private const val THUMB_WIDTH_PX = 192
 
-internal fun shareDocument(context: Context, file: File, title: String) {
+internal fun shareDocument(context: Context, file: File, title: String, mime: String = "application/pdf") {
     runCatching {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "application/pdf"
+            type = mime
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

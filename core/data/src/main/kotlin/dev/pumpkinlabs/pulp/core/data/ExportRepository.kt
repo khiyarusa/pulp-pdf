@@ -229,6 +229,128 @@ class ExportRepository(private val graph: PulpGraph) {
     ): ExportOutcome = writeViaTemp(toUri) { out ->
         graph.rasterExports.imagesToPdf(imageLocations, out)
     }
+
+    // ---------------------------------------------------------------------------------------
+    // Share-folder exports (written to cache/share so they can be shared or verified in place)
+    // ---------------------------------------------------------------------------------------
+
+    suspend fun rewritePagesToShare(
+        name: String,
+        plan: PagePlan,
+        password: String? = null,
+        metadata: PdfMetadataEdit? = null,
+        decorations: List<TextOverlaySpec> = emptyList(),
+        encryption: PdfEncryptionSpec? = null,
+    ): Pair<File, ExportOutcome> = writeToShareFolder(name) { out ->
+        graph.documentEditor.rewritePages(plan, password, metadata, decorations, encryption, out)
+    }
+
+    suspend fun flattenToShare(
+        document: DocumentSummary,
+        name: String,
+        password: String? = null,
+        options: FlattenExportOptions = FlattenExportOptions(),
+        metadata: PdfMetadataEdit? = null,
+        decorations: List<TextOverlaySpec> = emptyList(),
+        encryption: PdfEncryptionSpec? = null,
+    ): Pair<File, ExportOutcome> {
+        val annotations = loadAnnotations(document.id)
+        return writeToShareFolder(name) { out ->
+            graph.documentEditor.flattenAnnotations(
+                source = sourceFor(document),
+                password = password,
+                annotationsByPage = annotations,
+                options = options,
+                metadata = metadata,
+                decorations = decorations,
+                encryption = encryption,
+                to = out,
+            )
+        }
+    }
+
+    suspend fun metadataToShare(
+        document: DocumentSummary,
+        name: String,
+        edit: PdfMetadataEdit,
+        password: String? = null,
+        encryption: PdfEncryptionSpec? = null,
+    ): Pair<File, ExportOutcome> = writeToShareFolder(name) { out ->
+        graph.documentEditor.updateMetadata(sourceFor(document), password, edit, encryption, out)
+    }
+
+    suspend fun encryptToShare(
+        document: DocumentSummary,
+        name: String,
+        encryption: PdfEncryptionSpec,
+        password: String? = null,
+    ): Pair<File, ExportOutcome> = writeToShareFolder(name) { out ->
+        graph.documentEditor.encryptDocument(sourceFor(document), password, encryption, out)
+    }
+
+    suspend fun textToShare(
+        document: DocumentSummary,
+        name: String,
+        password: String? = null,
+    ): Pair<File, ExportOutcome> = writeToShareFolder(name) { out ->
+        graph.documentEditor.extractText(sourceFor(document), password, emptyMap(), out)
+    }
+
+    suspend fun imagesZipToShare(
+        document: DocumentSummary,
+        name: String,
+        password: String? = null,
+    ): Pair<File, ExportOutcome> = writeToShareFolder(name) { out ->
+        graph.documentEditor.extractImages(sourceFor(document), password, out)
+    }
+
+    suspend fun compressToShare(
+        document: DocumentSummary,
+        name: String,
+        password: String? = null,
+        options: CompressExportOptions = CompressExportOptions(),
+        onProgress: ((Int, Int) -> Unit)? = null,
+    ): Pair<File, ExportOutcome> {
+        val annotations = loadAnnotations(document.id)
+        return writeToShareFolder(name) { out ->
+            graph.rasterExports.compress(sourceFor(document), password, annotations, options, out, onProgress)
+        }
+    }
+
+    suspend fun redactToShare(
+        document: DocumentSummary,
+        name: String,
+        plan: RedactionPlan,
+        password: String? = null,
+        options: RedactionExportOptions = RedactionExportOptions(),
+        onProgress: ((Int, Int) -> Unit)? = null,
+    ): Pair<File, ExportOutcome> {
+        val annotations = loadAnnotations(document.id)
+        return writeToShareFolder(name) { out ->
+            graph.rasterExports.redact(sourceFor(document), password, annotations, plan, options, out, onProgress)
+        }
+    }
+
+    suspend fun fillFormToShare(
+        document: DocumentSummary,
+        name: String,
+        values: Map<String, String>,
+        flatten: Boolean,
+        password: String? = null,
+        encryption: PdfEncryptionSpec? = null,
+    ): Pair<File, FormFillResult> {
+        var result: FormFillResult? = null
+        val pair = writeToShareFolder(name) { out ->
+            val filled = graph.documentEditor.fillForm(sourceFor(document), password, values, flatten, encryption, out)
+            result = filled
+            ExportOutcome(
+                kind = ExportKind.FLATTENED_PDF,
+                pageCount = document.pageCount,
+                warnings = filled.errors,
+            )
+        }
+        return pair.first to (result ?: FormFillResult(0, listOf("Form fill produced no result"), flatten))
+    }
 }
 
 /** Converts a v2 Rust annotation record into the shared rendering model used by exports. */
