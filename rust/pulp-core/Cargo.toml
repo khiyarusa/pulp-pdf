@@ -22,6 +22,11 @@ cli = ["uniffi/cli"]
 uniffi = { workspace = true }
 thiserror = { workspace = true }
 zip = { workspace = true }
+flate2 = { workspace = true }
+tar = { workspace = true }
+sevenz-rust = { workspace = true }
+rar-reader = { workspace = true }
 
 [dev-dependencies]
 proptest = { workspace = true }
+sevenz-rust = { workspace = true, features = ["compress"] }

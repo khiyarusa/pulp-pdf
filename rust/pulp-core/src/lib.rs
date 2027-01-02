@@ -16,6 +16,7 @@
 #![forbid(unsafe_code)]
 
 pub mod annotation;
+pub mod archive;
 pub mod error;
 pub mod geometry;
 pub mod office;
@@ -116,6 +117,71 @@ pub fn normalize_search(text: String) -> String {
 #[uniffi::export]
 pub fn search_contains(haystack: String, needle: String) -> bool {
     search::search_contains(&haystack, &needle)
+}
+
+/// One entry of an archive listing.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ArchiveEntryRecord {
+    /// Archive-native index, passed back to [`extract_archive_entry`].
+    pub index: u32,
+    /// Sanitised relative path with `/` separators.
+    pub name: String,
+    /// Unpacked size in bytes (0 for directories).
+    pub size: u64,
+    /// Packed size in bytes when the format stores it per entry, otherwise 0.
+    pub compressed_size: u64,
+    /// True for directory entries.
+    pub is_dir: bool,
+    /// True when the entry's data is encrypted.
+    pub encrypted: bool,
+}
+
+/// A bounded archive listing returned to Kotlin.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ArchiveListingRecord {
+    /// Canonical format id: `zip`, `7z`, `rar`, `tar`, `targz` or `gzip`.
+    pub format: String,
+    /// Entries in archive order.
+    pub entries: Vec<ArchiveEntryRecord>,
+    /// Sum of every listed entry's unpacked size in bytes.
+    pub total_uncompressed: u64,
+}
+
+/// Lists the entries of an archive without extracting any data.
+///
+/// See [`archive::list`] for the safety contract. Exposed to Kotlin as `listArchive(bytes, format)`.
+#[uniffi::export]
+pub fn list_archive(bytes: Vec<u8>, format: String) -> Result<ArchiveListingRecord, PulpError> {
+    let listing = archive::list(&bytes, &format)?;
+    Ok(ArchiveListingRecord {
+        format: listing.format,
+        entries: listing
+            .entries
+            .into_iter()
+            .map(|entry| ArchiveEntryRecord {
+                index: entry.index,
+                name: entry.name,
+                size: entry.size,
+                compressed_size: entry.compressed_size,
+                is_dir: entry.is_dir,
+                encrypted: entry.encrypted,
+            })
+            .collect(),
+        total_uncompressed: listing.total_uncompressed,
+    })
+}
+
+/// Extracts one archive entry into memory, bounded by the archive safety limits.
+///
+/// `index` is the value reported by [`list_archive`]. Exposed to Kotlin as
+/// `extractArchiveEntry(bytes, format, index)`.
+#[uniffi::export]
+pub fn extract_archive_entry(
+    bytes: Vec<u8>,
+    format: String,
+    index: u32,
+) -> Result<Vec<u8>, PulpError> {
+    archive::extract(&bytes, &format, index)
 }
 
 /// Extracts a reflowable document (EPUB, FB2, MOBI, HTML, RTF, Markdown, plain text) into chapters

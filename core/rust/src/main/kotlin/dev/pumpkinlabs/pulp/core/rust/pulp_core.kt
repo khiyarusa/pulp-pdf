@@ -741,6 +741,10 @@ internal interface UniffiForeignFutureCompleteVoid : com.sun.jna.Callback {
 
 
 
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -768,6 +772,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_erase_annotation(`annotation`: RustBuffer.ByValue,`x`: Float,`y`: Float,`radiusPt`: Float,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_extract_archive_entry(`bytes`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,`index`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_extract_office(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_extract_reflow(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -775,6 +781,8 @@ internal interface UniffiLib : Library {
     fun uniffi_pulp_core_fn_func_extract_sheet(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_extract_slides(`bytes`: RustBuffer.ByValue,`formatId`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_pulp_core_fn_func_list_archive(`bytes`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_pulp_core_fn_func_normalize_search(`text`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -910,6 +918,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_pulp_core_checksum_func_erase_annotation(
     ): Short
+    fun uniffi_pulp_core_checksum_func_extract_archive_entry(
+    ): Short
     fun uniffi_pulp_core_checksum_func_extract_office(
     ): Short
     fun uniffi_pulp_core_checksum_func_extract_reflow(
@@ -917,6 +927,8 @@ internal interface UniffiLib : Library {
     fun uniffi_pulp_core_checksum_func_extract_sheet(
     ): Short
     fun uniffi_pulp_core_checksum_func_extract_slides(
+    ): Short
+    fun uniffi_pulp_core_checksum_func_list_archive(
     ): Short
     fun uniffi_pulp_core_checksum_func_normalize_search(
     ): Short
@@ -963,6 +975,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_pulp_core_checksum_func_erase_annotation() != 18226.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_pulp_core_checksum_func_extract_archive_entry() != 57885.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_pulp_core_checksum_func_extract_office() != 20610.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -973,6 +988,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_extract_slides() != 6569.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_pulp_core_checksum_func_list_archive() != 5176.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_pulp_core_checksum_func_normalize_search() != 45880.toShort()) {
@@ -1040,6 +1058,29 @@ object NoPointer
 /**
  * @suppress
  */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterInt: FfiConverter<Int, Int> {
     override fun lift(value: Int): Int {
         return value
@@ -1057,6 +1098,29 @@ public object FfiConverterInt: FfiConverter<Int, Int> {
 
     override fun write(value: Int, buf: ByteBuffer) {
         buf.putInt(value)
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterULong: FfiConverter<ULong, Long> {
+    override fun lift(value: Long): ULong {
+        return value.toULong()
+    }
+
+    override fun read(buf: ByteBuffer): ULong {
+        return lift(buf.getLong())
+    }
+
+    override fun lower(value: ULong): Long {
+        return value.toLong()
+    }
+
+    override fun allocationSize(value: ULong) = 8UL
+
+    override fun write(value: ULong, buf: ByteBuffer) {
+        buf.putLong(value.toLong())
     }
 }
 
@@ -1459,6 +1523,123 @@ public object FfiConverterTypeAnnotationStyleRecord: FfiConverterRustBuffer<Anno
             FfiConverterFloat.write(value.`fontSizePt`, buf)
             FfiConverterOptionalLong.write(value.`fillColorArgb`, buf)
             FfiConverterLong.write(value.`seed`, buf)
+    }
+}
+
+
+
+/**
+ * One entry of an archive listing.
+ */
+data class ArchiveEntryRecord (
+    /**
+     * Archive-native index, passed back to [`extract_archive_entry`].
+     */
+    var `index`: kotlin.UInt, 
+    /**
+     * Sanitised relative path with `/` separators.
+     */
+    var `name`: kotlin.String, 
+    /**
+     * Unpacked size in bytes (0 for directories).
+     */
+    var `size`: kotlin.ULong, 
+    /**
+     * Packed size in bytes when the format stores it per entry, otherwise 0.
+     */
+    var `compressedSize`: kotlin.ULong, 
+    /**
+     * True for directory entries.
+     */
+    var `isDir`: kotlin.Boolean, 
+    /**
+     * True when the entry's data is encrypted.
+     */
+    var `encrypted`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveEntryRecord: FfiConverterRustBuffer<ArchiveEntryRecord> {
+    override fun read(buf: ByteBuffer): ArchiveEntryRecord {
+        return ArchiveEntryRecord(
+            FfiConverterUInt.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveEntryRecord) = (
+            FfiConverterUInt.allocationSize(value.`index`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterULong.allocationSize(value.`size`) +
+            FfiConverterULong.allocationSize(value.`compressedSize`) +
+            FfiConverterBoolean.allocationSize(value.`isDir`) +
+            FfiConverterBoolean.allocationSize(value.`encrypted`)
+    )
+
+    override fun write(value: ArchiveEntryRecord, buf: ByteBuffer) {
+            FfiConverterUInt.write(value.`index`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+            FfiConverterULong.write(value.`compressedSize`, buf)
+            FfiConverterBoolean.write(value.`isDir`, buf)
+            FfiConverterBoolean.write(value.`encrypted`, buf)
+    }
+}
+
+
+
+/**
+ * A bounded archive listing returned to Kotlin.
+ */
+data class ArchiveListingRecord (
+    /**
+     * Canonical format id: `zip`, `7z`, `rar`, `tar`, `targz` or `gzip`.
+     */
+    var `format`: kotlin.String, 
+    /**
+     * Entries in archive order.
+     */
+    var `entries`: List<ArchiveEntryRecord>, 
+    /**
+     * Sum of every listed entry's unpacked size in bytes.
+     */
+    var `totalUncompressed`: kotlin.ULong
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeArchiveListingRecord: FfiConverterRustBuffer<ArchiveListingRecord> {
+    override fun read(buf: ByteBuffer): ArchiveListingRecord {
+        return ArchiveListingRecord(
+            FfiConverterString.read(buf),
+            FfiConverterSequenceTypeArchiveEntryRecord.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ArchiveListingRecord) = (
+            FfiConverterString.allocationSize(value.`format`) +
+            FfiConverterSequenceTypeArchiveEntryRecord.allocationSize(value.`entries`) +
+            FfiConverterULong.allocationSize(value.`totalUncompressed`)
+    )
+
+    override fun write(value: ArchiveListingRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`format`, buf)
+            FfiConverterSequenceTypeArchiveEntryRecord.write(value.`entries`, buf)
+            FfiConverterULong.write(value.`totalUncompressed`, buf)
     }
 }
 
@@ -2229,6 +2410,31 @@ sealed class PulpException(message: String): kotlin.Exception(message) {
      */
         class ReflowTooLarge(message: String) : PulpException(message)
         
+    /**
+     * The archive is damaged, truncated or not an archive of the claimed format.
+     */
+        class ArchiveCorrupt(message: String) : PulpException(message)
+        
+    /**
+     * The archive or one of its entries is password protected.
+     */
+        class ArchiveEncrypted(message: String) : PulpException(message)
+        
+    /**
+     * The archive contains an entry path that could escape a directory when extracted.
+     */
+        class ArchiveUnsafe(message: String) : PulpException(message)
+        
+    /**
+     * The archive or one of its entries exceeds Pulp's safety limits.
+     */
+        class ArchiveTooLarge(message: String) : PulpException(message)
+        
+    /**
+     * The archive format or its compression method is not supported.
+     */
+        class ArchiveUnsupported(message: String) : PulpException(message)
+        
 
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<PulpException> {
         override fun lift(error_buf: RustBuffer.ByValue): PulpException = FfiConverterTypePulpError.lift(error_buf)
@@ -2251,6 +2457,11 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             7 -> PulpException.ReflowCorrupt(FfiConverterString.read(buf))
             8 -> PulpException.ReflowUnsupported(FfiConverterString.read(buf))
             9 -> PulpException.ReflowTooLarge(FfiConverterString.read(buf))
+            10 -> PulpException.ArchiveCorrupt(FfiConverterString.read(buf))
+            11 -> PulpException.ArchiveEncrypted(FfiConverterString.read(buf))
+            12 -> PulpException.ArchiveUnsafe(FfiConverterString.read(buf))
+            13 -> PulpException.ArchiveTooLarge(FfiConverterString.read(buf))
+            14 -> PulpException.ArchiveUnsupported(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
         
@@ -2296,6 +2507,26 @@ public object FfiConverterTypePulpError : FfiConverterRustBuffer<PulpException> 
             }
             is PulpException.ReflowTooLarge -> {
                 buf.putInt(9)
+                Unit
+            }
+            is PulpException.ArchiveCorrupt -> {
+                buf.putInt(10)
+                Unit
+            }
+            is PulpException.ArchiveEncrypted -> {
+                buf.putInt(11)
+                Unit
+            }
+            is PulpException.ArchiveUnsafe -> {
+                buf.putInt(12)
+                Unit
+            }
+            is PulpException.ArchiveTooLarge -> {
+                buf.putInt(13)
+                Unit
+            }
+            is PulpException.ArchiveUnsupported -> {
+                buf.putInt(14)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -2514,6 +2745,34 @@ public object FfiConverterSequenceTypeAnnotationRecord: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeAnnotationRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeArchiveEntryRecord: FfiConverterRustBuffer<List<ArchiveEntryRecord>> {
+    override fun read(buf: ByteBuffer): List<ArchiveEntryRecord> {
+        val len = buf.getInt()
+        return List<ArchiveEntryRecord>(len) {
+            FfiConverterTypeArchiveEntryRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ArchiveEntryRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeArchiveEntryRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ArchiveEntryRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeArchiveEntryRecord.write(it, buf)
         }
     }
 }
@@ -2816,6 +3075,22 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     
 
         /**
+         * Extracts one archive entry into memory, bounded by the archive safety limits.
+         *
+         * `index` is the value reported by [`list_archive`]. Exposed to Kotlin as
+         * `extractArchiveEntry(bytes, format, index)`.
+         */
+    @Throws(PulpException::class) fun `extractArchiveEntry`(`bytes`: kotlin.ByteArray, `format`: kotlin.String, `index`: kotlin.UInt): kotlin.ByteArray {
+            return FfiConverterByteArray.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_archive_entry(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`format`),FfiConverterUInt.lower(`index`),_status)
+}
+    )
+    }
+    
+
+        /**
          * Extracts a word-processing document (DOCX or ODT) into the reflow document model, including
          * tables as [`ReflowBlockKind::Table`] blocks and embedded images.
          */
@@ -2864,6 +3139,21 @@ public object FfiConverterSequenceSequenceString: FfiConverterRustBuffer<List<Li
     uniffiRustCallWithError(PulpException) { _status ->
     UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_extract_slides(
         FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`formatId`),FfiConverterString.lower(`fileName`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Lists the entries of an archive without extracting any data.
+         *
+         * See [`archive::list`] for the safety contract. Exposed to Kotlin as `listArchive(bytes, format)`.
+         */
+    @Throws(PulpException::class) fun `listArchive`(`bytes`: kotlin.ByteArray, `format`: kotlin.String): ArchiveListingRecord {
+            return FfiConverterTypeArchiveListingRecord.lift(
+    uniffiRustCallWithError(PulpException) { _status ->
+    UniffiLib.INSTANCE.uniffi_pulp_core_fn_func_list_archive(
+        FfiConverterByteArray.lower(`bytes`),FfiConverterString.lower(`format`),_status)
 }
     )
     }

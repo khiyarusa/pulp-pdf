@@ -36,4 +36,19 @@ pub enum PulpError {
     /// The reflowable input exceeds Pulp's size limit.
     #[error("the document is larger than Pulp's safety limit")]
     ReflowTooLarge,
+    /// The archive is damaged, truncated or not an archive of the claimed format.
+    #[error("the archive is damaged or incomplete")]
+    ArchiveCorrupt,
+    /// The archive or one of its entries is password protected.
+    #[error("this archive is password protected")]
+    ArchiveEncrypted,
+    /// The archive contains an entry path that could escape a directory when extracted.
+    #[error("the archive contains an unsafe path")]
+    ArchiveUnsafe,
+    /// The archive or one of its entries exceeds Pulp's safety limits.
+    #[error("the archive is larger than Pulp's safety limit")]
+    ArchiveTooLarge,
+    /// The archive format or its compression method is not supported.
+    #[error("this archive format or its compression is not supported")]
+    ArchiveUnsupported,
 }
