@@ -3,6 +3,7 @@ package dev.pumpkinlabs.pulp.core.data.backup
 import dev.pumpkinlabs.pulp.core.common.backup.PulpJson
 import dev.pumpkinlabs.pulp.core.common.model.Bookmark
 import dev.pumpkinlabs.pulp.core.common.model.BookmarkKind
+import dev.pumpkinlabs.pulp.core.common.model.CollectionSummary
 import dev.pumpkinlabs.pulp.core.common.model.DocumentMode
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.Flashcard
@@ -11,6 +12,7 @@ import dev.pumpkinlabs.pulp.core.common.model.StudyNote
 import dev.pumpkinlabs.pulp.core.common.model.StudySessionRecord
 import dev.pumpkinlabs.pulp.core.common.model.TextSnippet
 import dev.pumpkinlabs.pulp.core.data.db.BookmarkEntity
+import dev.pumpkinlabs.pulp.core.data.db.CollectionEntity
 import dev.pumpkinlabs.pulp.core.data.db.DocumentEntity
 import dev.pumpkinlabs.pulp.core.data.db.FlashcardEntity
 import dev.pumpkinlabs.pulp.core.data.db.NoteEntity
@@ -81,6 +83,9 @@ internal fun DocumentSummary.toEntity(tagsJson: String = encodeTags(tags)): Docu
     hasSignatures = hasSignatures,
     hasForms = hasForms,
 )
+
+internal fun CollectionEntity.toSummary(documentCount: Int = 0): CollectionSummary =
+    CollectionSummary(id, name, colorArgb, createdAt, documentCount)
 
 internal fun BookmarkEntity.toModel(): Bookmark = Bookmark(
     id = id,

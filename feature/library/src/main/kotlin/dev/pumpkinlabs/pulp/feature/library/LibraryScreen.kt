@@ -272,7 +272,9 @@ fun LibraryScreen(
                     )
                 }
             }
-            if (state.query.trim().length >= 2 && state.textHits.isNotEmpty()) {
+            val showTextHits = state.query.trim().length >= 2 && state.textHits.isNotEmpty()
+            val textHitsFirst = showTextHits && state.visibleBooks.isEmpty()
+            if (textHitsFirst) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "text_hits") {
                     TextSearchSection(
                         hits = state.textHits,
@@ -316,6 +318,17 @@ fun LibraryScreen(
                         onClick = { onOpenBook(book, null) },
                         onToggleFavorite = { viewModel.toggleFavorite(book) },
                         onDelete = { viewModel.delete(book) },
+                    )
+                }
+            }
+            if (showTextHits && !textHitsFirst) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "text_hits") {
+                    TextSearchSection(
+                        hits = state.textHits,
+                        books = hitBooks,
+                        strings = strings,
+                        colors = colors,
+                        onOpenHit = { book, page -> onOpenBook(book, page) },
                     )
                 }
             }
