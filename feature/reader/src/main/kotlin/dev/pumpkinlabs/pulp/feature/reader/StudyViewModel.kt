@@ -238,9 +238,10 @@ class StudyViewModel(application: Application, private val documentId: String?) 
     private suspend fun writeShareFile(name: String, text: String): File? {
         val dir = File(graph.appContext.cacheDir, "share").apply { mkdirs() }
         val file = File(dir, name)
-        return withContext(Dispatchers.IO) {
-            runCatching { file.writeText(text) }.getOrNull()
-        }?.takeIf { it.exists() && it.length() > 0 }
+        withContext(Dispatchers.IO) {
+            runCatching { file.writeText(text) }
+        }
+        return file.takeIf { it.exists() && it.length() > 0 }
     }
 
     override fun onCleared() {
