@@ -1092,6 +1092,89 @@ def make_media_samples() -> dict[str, bytes]:
     }
 
 
+def make_tone_wav(seconds: float = 8.0, rate: int = 16000) -> bytes:
+    import io
+    import math
+    import struct
+    import wave
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        frames = bytearray()
+        total = int(seconds * rate)
+        fade = int(0.08 * rate)
+        for i in range(total):
+            envelope = 1.0
+            if i < fade:
+                envelope = i / fade
+            elif i > total - fade:
+                envelope = (total - i) / fade
+            sample = math.sin(2 * math.pi * 440.0 * i / rate) * 0.28 * envelope
+            frames.extend(struct.pack("<h", int(sample * 32767)))
+        wav.writeframes(bytes(frames))
+    return buffer.getvalue()
+
+
+def make_text_media_samples() -> dict[str, bytes]:
+    srt = (
+        "1\n"
+        "00:00:00,000 --> 00:00:02,500\n"
+        "A steady tone plays from the library.\n\n"
+        "2\n"
+        "00:00:02,500 --> 00:00:05,000\n"
+        "زیرنویس فارسی همراه رسانه\n\n"
+        "3\n"
+        "00:00:05,000 --> 00:00:08,000\n"
+        "Sidecar subtitles load straight from the library.\n"
+    )
+    vtt = (
+        "WEBVTT\n\n"
+        "00:00.000 --> 00:02.500\n"
+        "First cue from a WebVTT file\n\n"
+        "00:02.500 --> 00:05.000\n"
+        "Second cue keeps <b>markup</b> stripped\n\n"
+        "00:05.000 --> 00:08.000\n"
+        "نکتهٔ سوم به فارسی\n"
+    )
+    json_sample = (
+        "{\n"
+        '  "library": {\n'
+        '    "name": "Pulp",\n'
+        '    "offline": true,\n'
+        '    "formats": ["pdf", "epub", "cbz", "srt"],\n'
+        '    "version": 2\n'
+        "  },\n"
+        '  "reading": {\n'
+        '    "theme": "paper",\n'
+        '    "fontScale": 1.0,\n'
+        '    "rtl": true,\n'
+        '    "lastBookmark": null\n'
+        "  }\n"
+        "}\n"
+    )
+    kotlin_sample = (
+        "// Pulp code viewer sample\n"
+        "package demo\n\n"
+        "data class Book(val title: String, val pages: Int = 1)\n\n"
+        "fun openBook(name: String): Book {\n"
+        "    val pages = 128\n"
+        '    return Book(title = name, pages = pages)\n'
+        "}\n\n"
+        "/* Highlighting happens in Rust */\n"
+        'val label = "Offline first"\n'
+    )
+    return {
+        "Media Tone.wav": make_tone_wav(),
+        "Media Tone.srt": srt.encode("utf-8"),
+        "Subtitle Demo.vtt": vtt.encode("utf-8"),
+        "Code Sample.json": json_sample.encode("utf-8"),
+        "Code Sample.kt": kotlin_sample.encode("utf-8"),
+    }
+
+
 def main() -> int:
     DEBUG_SAMPLES.mkdir(parents=True, exist_ok=True)
     TESTING_SAMPLES.mkdir(parents=True, exist_ok=True)
@@ -1107,8 +1190,11 @@ def main() -> int:
     samples.update(office)
     media = make_media_samples()
     samples.update(media)
+    text_media = make_text_media_samples()
+    samples.update(text_media)
+    debug_only = set(reflow) | set(office) | set(media) | set(text_media)
     for name, data in samples.items():
-        folders = (DEBUG_SAMPLES, TESTING_SAMPLES) if name not in reflow and name not in office and name not in media else (DEBUG_SAMPLES,)
+        folders = (DEBUG_SAMPLES,) if name in debug_only else (DEBUG_SAMPLES, TESTING_SAMPLES)
         for folder in folders:
             (folder / name).write_bytes(data)
         print(f"wrote {name}: {len(data)} bytes")

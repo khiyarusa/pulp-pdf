@@ -1,0 +1,11 @@
+1
+00:00:00,000 --> 00:00:02,500
+A steady tone plays from the library.
+
+2
+00:00:02,500 --> 00:00:05,000
+زیرنویس فارسی همراه رسانه
+
+3
+00:00:05,000 --> 00:00:08,000
+Sidecar subtitles load straight from the library.

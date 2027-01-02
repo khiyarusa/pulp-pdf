@@ -832,6 +832,59 @@ def stage6_media_phase() -> None:
         raise EvidenceError(f"media timing missing: {timing.strip()[-200:]}")
 
 
+def stage7_media_phase() -> None:
+    print("=== stage 7 media, subtitles and code phase (fa) ===")
+    wait_for_tag("library_root", timeout=20)
+    adb("logcat", "-c", check=False)
+    _search_library("Media Tone")
+    screenshot("library_media_audio_fa.png")
+    tap_desc("Media Tone.wav", settle=2.8)
+    wait_for_tag("media_root", timeout=20)
+    time.sleep(1.2)
+    screenshot("media_audio_fa.png")
+    tap_tag("media_play", settle=1.6)
+    screenshot("media_playing_fa.png")
+    tap_tag("media_play", settle=0.8)
+    tap_tag("media_bookmark", settle=1.0)
+    screenshot("media_bookmark_fa.png")
+    tap_tag("media_back", settle=1.4)
+    _search_library("Subtitle Demo")
+    tap_desc("Subtitle Demo.vtt", settle=2.2)
+    wait_for_tag("subtitle_root", timeout=20)
+    time.sleep(1.0)
+    screenshot("subtitle_vtt_fa.png")
+    tap_tag("subtitle_back", settle=1.4)
+    _search_library("Media Tone")
+    tap_desc("Media Tone.srt", settle=2.2)
+    wait_for_tag("subtitle_root", timeout=20)
+    time.sleep(1.0)
+    screenshot("subtitle_srt_fa.png")
+    tap_tag("subtitle_back", settle=1.4)
+    _search_library("Code Sample")
+    screenshot("library_code_fa.png")
+    tap_desc("Code Sample.kt", settle=2.4)
+    wait_for_tag("code_root", timeout=20)
+    time.sleep(1.0)
+    screenshot("code_kotlin_fa.png")
+    tap_tag("code_back", settle=1.4)
+    _search_library("Code Sample")
+    tap_desc("Code Sample.json", settle=2.4)
+    wait_for_tag("code_root", timeout=20)
+    time.sleep(1.0)
+    screenshot("code_json_fa.png")
+    tap_tag("code_tree", settle=1.2)
+    screenshot("code_json_tree_fa.png")
+    tap_tag("code_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
+    _reset_continue_to_pdf()
+    log = dump_logcat("logcat_media_stage7.txt")
+    assert_no_crash(log)
+    timing = timing_lines("PulpMedia", "stage7_timing.txt")
+    if "media_open" not in timing or "subtitle_open" not in timing or "code_open" not in timing:
+        raise EvidenceError(f"stage 7 timing missing: {timing.strip()[-200:]}")
+
+
 def english_phase() -> None:
     print("=== english screenshots ===")
     tap_tag("language_toggle", settle=1.4)
@@ -1153,6 +1206,10 @@ def verify_outputs() -> None:
         "comic_fa.png", "comic_page2_fa.png", "comic_rtl_fa.png", "comic_cbr_fa.png",
         "archive_zip_fa.png", "archive_folder_fa.png", "archive_inner_pdf_fa.png",
         "archive_inner_md_fa.png", "archive_tar_fa.png",
+        "library_media_audio_fa.png", "media_audio_fa.png", "media_playing_fa.png",
+        "media_bookmark_fa.png", "subtitle_vtt_fa.png", "subtitle_srt_fa.png",
+        "library_code_fa.png", "code_kotlin_fa.png", "code_json_fa.png",
+        "code_json_tree_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]
@@ -1204,6 +1261,7 @@ def main() -> int:
     stage4_reflow_phase()
     stage5_office_phase()
     stage6_media_phase()
+    stage7_media_phase()
     english_phase()
     # reader_fa.png: the pen-mode reader shot in Persian is the hero reader screenshot
     shutil.copyfile(OUT / "reader_pen_fa.png", OUT / "reader_fa.png")

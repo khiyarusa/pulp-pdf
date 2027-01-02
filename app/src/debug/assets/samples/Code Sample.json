@@ -1,0 +1,14 @@
+{
+  "library": {
+    "name": "Pulp",
+    "offline": true,
+    "formats": ["pdf", "epub", "cbz", "srt"],
+    "version": 2
+  },
+  "reading": {
+    "theme": "paper",
+    "fontScale": 1.0,
+    "rtl": true,
+    "lastBookmark": null
+  }
+}
