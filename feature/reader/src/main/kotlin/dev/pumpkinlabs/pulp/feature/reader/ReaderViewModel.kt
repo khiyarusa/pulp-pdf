@@ -413,13 +413,15 @@ class ReaderViewModel(
             val hit = links.firstOrNull { link ->
                 xPt >= link.left && xPt <= link.right && yPt >= link.top && yPt <= link.bottom
             }
+            val destination = hit?.destinationPage
+            val uri = hit?.uri
             when {
-                hit?.destinationPage != null -> {
+                destination != null -> {
                     _state.value = _state.value.copy(textSelection = null, linkUri = null)
-                    jumpToPage(hit.destinationPage)
+                    jumpToPage(destination)
                 }
-                !hit?.uri.isNullOrBlank() -> {
-                    _state.value = _state.value.copy(linkUri = hit?.uri)
+                !uri.isNullOrBlank() -> {
+                    _state.value = _state.value.copy(linkUri = uri)
                 }
                 else -> {
                     if (_state.value.textSelection != null) {
