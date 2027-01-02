@@ -778,6 +778,8 @@ def english_phase() -> None:
     tap_tag("reflow_back", settle=1.4)
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.8)
+    # The metrics phase opens the continue card and expects the paged reader, so leave a PDF there.
+    _reset_continue_to_pdf()
     dump_logcat("logcat_english.txt")
 
 
