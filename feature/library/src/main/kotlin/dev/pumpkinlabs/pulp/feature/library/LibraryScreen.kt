@@ -1372,7 +1372,7 @@ private fun TextSearchSection(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = strings.pageLabel(hit.pageIndex.toInt() + 1),
+                        text = strings.pageNumberLabel(hit.pageIndex.toInt() + 1),
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                         color = colors.pumpkin,
                         maxLines = 1,

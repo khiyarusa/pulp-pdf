@@ -2025,7 +2025,7 @@ private fun ReaderSearchPanel(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                text = strings.pageLabel(hit.pageIndex + 1),
+                                text = strings.pageNumberLabel(hit.pageIndex + 1),
                                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                                 color = palette.accent,
                                 maxLines = 1,
