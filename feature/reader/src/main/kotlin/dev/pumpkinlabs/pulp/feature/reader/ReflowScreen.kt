@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,18 +48,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +80,8 @@ import dev.pumpkinlabs.pulp.core.ui.components.PulpPill
 import dev.pumpkinlabs.pulp.core.ui.components.SpringPressBox
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
+import dev.pumpkinlabs.pulp.core.ui.text.asTextDirection
+import dev.pumpkinlabs.pulp.core.ui.text.contentDirection
 import dev.pumpkinlabs.pulp.core.ui.theme.ReadingPalette
 import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
 import kotlinx.coroutines.Dispatchers
@@ -209,6 +215,7 @@ fun ReflowScreen(
                         when (val row = rows.rows[index]) {
                             is ReflowRow.Header -> {
                                 if (row.show) {
+                                    val headerDir = contentDirection(row.title, LocalLayoutDirection.current)
                                     Text(
                                         text = row.title,
                                         style = MaterialTheme.typography.titleLarge.copy(
@@ -216,6 +223,8 @@ fun ReflowScreen(
                                             fontSize = (bodySize.value * 1.28f).sp,
                                             lineHeight = (bodyLine.value * 1.24f).sp,
                                             fontWeight = FontWeight.Bold,
+                                            textDirection = headerDir.asTextDirection(),
+                                            textAlign = if (headerDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
                                         ),
                                         color = palette.ink,
                                         modifier = Modifier
@@ -239,6 +248,18 @@ fun ReflowScreen(
                     }
                 }
 
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(104.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(palette.background, palette.background.copy(alpha = 0f)),
+                            ),
+                        ),
+                )
+
                 ReflowTopBar(
                     state = state,
                     strings = strings,
@@ -254,6 +275,18 @@ fun ReflowScreen(
                         tocOpen = false
                         typeOpen = !typeOpen
                     },
+                )
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(116.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(palette.background.copy(alpha = 0f), palette.background),
+                            ),
+                        ),
                 )
 
                 ReflowBottomBar(
@@ -307,11 +340,16 @@ private fun ReflowBlockView(
     images: Map<String, ByteArray>,
     strings: PulpStrings,
 ) {
+    val layoutDir = LocalLayoutDirection.current
+    val dir = contentDirection(block.text, layoutDir)
+    val align = if (dir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
     val base = MaterialTheme.typography.bodyLarge.copy(
         fontFamily = fontFamily,
         fontSize = bodySize,
         lineHeight = bodyLine,
         color = palette.ink,
+        textDirection = dir.asTextDirection(),
+        textAlign = align,
     )
     when (block.kind) {
         ReflowBlockKind.HEADING -> {
@@ -337,25 +375,27 @@ private fun ReflowBlockView(
             textAlign = TextAlign.Justify,
             modifier = Modifier.padding(vertical = 5.dp),
         )
-        ReflowBlockKind.QUOTE -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp)
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
+        ReflowBlockKind.QUOTE -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            Row(
                 modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(palette.accent.copy(alpha = 0.65f)),
-            )
-            Text(
-                text = block.text,
-                style = base.copy(color = palette.inkMuted),
-                modifier = Modifier.weight(1f),
-            )
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp)
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(palette.accent.copy(alpha = 0.65f)),
+                )
+                Text(
+                    text = block.text,
+                    style = base.copy(color = palette.inkMuted),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         ReflowBlockKind.CODE -> Box(
             modifier = Modifier
@@ -375,14 +415,16 @@ private fun ReflowBlockView(
                 ),
             )
         }
-        ReflowBlockKind.LIST_ITEM -> Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = (block.level.coerceIn(0, 4) * 16).dp, top = 3.dp, bottom = 3.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(text = "•", style = base)
-            Text(text = block.text, style = base, modifier = Modifier.weight(1f))
+        ReflowBlockKind.LIST_ITEM -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = (block.level.coerceIn(0, 4) * 16).dp, top = 3.dp, bottom = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = "•", style = base)
+                Text(text = block.text, style = base, modifier = Modifier.weight(1f))
+            }
         }
         ReflowBlockKind.RULE -> Box(
             modifier = Modifier
@@ -417,41 +459,49 @@ private fun ReflowTableView(
     val rows = remember(text) { text.split('\n').map { line -> line.split('\t') } }
     val columns = remember(rows) { rows.maxOfOrNull { it.size }?.coerceAtLeast(1) ?: 1 }
     val cellWidth = if (columns <= 3) 104.dp else 92.dp
+    val fits = columns <= 4
     val scroll = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.sheet)
-            .border(1.dp, palette.inkMuted.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
-            .horizontalScroll(scroll)
-            .testTag("reflow_table"),
-    ) {
-        rows.forEachIndexed { rowIndex, cells ->
-            val header = rowIndex == 0
-            Row(
-                modifier = Modifier.background(
-                    if (header) palette.accent.copy(alpha = 0.12f) else Color.Transparent,
-                ),
-            ) {
-                for (c in 0 until columns) {
-                    Text(
-                        text = cells.getOrNull(c).orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = fontFamily,
-                            fontSize = (bodySize.value * 0.82f).sp,
-                            lineHeight = (bodySize.value * 1.24f).sp,
-                            fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
-                        ),
-                        color = palette.ink,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .width(cellWidth)
-                            .border(0.5.dp, palette.inkMuted.copy(alpha = 0.18f))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    )
+    val layoutDir = LocalLayoutDirection.current
+    val dir = remember(text, layoutDir) { contentDirection(text, layoutDir) }
+    CompositionLocalProvider(LocalLayoutDirection provides dir) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(palette.sheet)
+                .border(1.dp, palette.inkMuted.copy(alpha = 0.22f), RoundedCornerShape(12.dp))
+                .then(if (fits) Modifier else Modifier.horizontalScroll(scroll))
+                .testTag("reflow_table"),
+        ) {
+            rows.forEachIndexed { rowIndex, cells ->
+                val header = rowIndex == 0
+                Row(
+                    modifier = Modifier
+                        .then(if (fits) Modifier.fillMaxWidth() else Modifier)
+                        .background(if (header) palette.accent.copy(alpha = 0.12f) else Color.Transparent),
+                ) {
+                    for (c in 0 until columns) {
+                        val cell = cells.getOrNull(c).orEmpty()
+                        val cellDir = contentDirection(cell, dir)
+                        Text(
+                            text = cell,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = fontFamily,
+                                fontSize = (bodySize.value * 0.82f).sp,
+                                lineHeight = (bodySize.value * 1.24f).sp,
+                                fontWeight = if (header) FontWeight.Bold else FontWeight.Normal,
+                                textDirection = cellDir.asTextDirection(),
+                                textAlign = if (cellDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+                            ),
+                            color = palette.ink,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = (if (fits) Modifier.weight(1f) else Modifier.width(cellWidth))
+                                .border(0.5.dp, palette.inkMuted.copy(alpha = 0.18f))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }

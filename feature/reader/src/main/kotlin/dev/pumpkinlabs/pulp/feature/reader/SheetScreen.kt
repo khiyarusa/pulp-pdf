@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -39,6 +40,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.pumpkinlabs.pulp.core.ui.components.PulpIcon
 import dev.pumpkinlabs.pulp.core.ui.components.PulpPill
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
+import dev.pumpkinlabs.pulp.core.ui.text.asTextDirection
 import dev.pumpkinlabs.pulp.core.ui.theme.ReadingPalette
 import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
 
@@ -97,9 +99,13 @@ fun SheetScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                val uiDir = LocalLayoutDirection.current
                                 Text(
-                                    text = "${sheet?.name.orEmpty()} · ${strings.sheetsCount(book.sheets.size)}",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = "\u2068${sheet?.name.orEmpty()}\u2069 · ${strings.sheetsCount(book.sheets.size)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        textDirection = uiDir.asTextDirection(),
+                                        textAlign = if (uiDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
+                                    ),
                                     color = palette.inkMuted,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,

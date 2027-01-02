@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -27,10 +28,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +46,8 @@ import dev.pumpkinlabs.pulp.core.ui.components.AnimatedProgressBar
 import dev.pumpkinlabs.pulp.core.ui.components.PulpIcon
 import dev.pumpkinlabs.pulp.core.ui.i18n.LocalPulpStrings
 import dev.pumpkinlabs.pulp.core.ui.i18n.PulpStrings
+import dev.pumpkinlabs.pulp.core.ui.text.asTextDirection
+import dev.pumpkinlabs.pulp.core.ui.text.contentDirection
 import dev.pumpkinlabs.pulp.core.ui.theme.ReadingPalette
 import dev.pumpkinlabs.pulp.core.ui.theme.readingPalette
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -197,36 +203,50 @@ private fun SlideCard(index: Int, slide: SlideData?, palette: ReadingPalette, st
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (slide == null) return@Column
+        val layoutDir = LocalLayoutDirection.current
         val title = slide.title.trim().ifBlank { "${strings.slideWord} ${strings.num(index + 1)}" }
+        val titleDir = contentDirection(title, layoutDir)
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium.copy(
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
+                textDirection = titleDir.asTextDirection(),
+                textAlign = if (titleDir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
             ),
             color = palette.ink,
         )
         slide.blocks.forEach { block ->
-            SlideBlock(block, palette, strings)
+            SlideBlock(block, palette, strings, layoutDir)
         }
     }
 }
 
 @Composable
-private fun SlideBlock(block: ReflowBlock, palette: ReadingPalette, strings: PulpStrings) {
+private fun SlideBlock(
+    block: ReflowBlock,
+    palette: ReadingPalette,
+    strings: PulpStrings,
+    layoutDir: LayoutDirection,
+) {
+    val dir = contentDirection(block.text, layoutDir)
     val base = MaterialTheme.typography.bodyLarge.copy(
         fontSize = 17.sp,
         lineHeight = 28.sp,
         color = palette.ink,
+        textDirection = dir.asTextDirection(),
+        textAlign = if (dir == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
     )
     when (block.kind) {
         ReflowBlockKind.HEADING -> Text(
             text = block.text,
             style = base.copy(fontWeight = FontWeight.Bold, fontSize = 19.sp),
         )
-        ReflowBlockKind.LIST_ITEM -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(text = "•", style = base)
-            Text(text = block.text, style = base, modifier = Modifier.weight(1f))
+        ReflowBlockKind.LIST_ITEM -> CompositionLocalProvider(LocalLayoutDirection provides dir) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(text = "•", style = base)
+                Text(text = block.text, style = base, modifier = Modifier.weight(1f))
+            }
         }
         ReflowBlockKind.QUOTE -> Text(
             text = block.text,
