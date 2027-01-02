@@ -506,7 +506,7 @@ class PulpStore(
                     other.startsWith("$base.") ||
                     other.startsWith("$base ") ||
                     other.startsWith("$base-") ||
-                    other.startsWith("$base_")
+                    other.startsWith("${base}_")
             }
     }
 
