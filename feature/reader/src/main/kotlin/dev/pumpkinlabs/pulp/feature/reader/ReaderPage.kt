@@ -356,6 +356,31 @@ fun ReaderPage(
                             )
                         }
                     }
+                    val searchHit = state.searchHighlight
+                    if (searchHit != null && searchHit.pageIndex == page) {
+                        val bounds = searchHit.bounds
+                        var cursor = 0
+                        while (cursor + 3 < bounds.size) {
+                            val left = bounds[cursor] * scaleX
+                            val top = bounds[cursor + 1] * scaleY
+                            val right = bounds[cursor + 2] * scaleX
+                            val bottom = bounds[cursor + 3] * scaleY
+                            val width = (right - left).coerceAtLeast(0f)
+                            val height = (bottom - top).coerceAtLeast(0f)
+                            if (width > 0f && height > 0f) {
+                                val boxSize = Size(width, height)
+                                val topLeft = Offset(left, top)
+                                drawRect(color = palette.accent.copy(alpha = 0.28f), topLeft = topLeft, size = boxSize)
+                                drawRect(
+                                    color = palette.accent.copy(alpha = 0.9f),
+                                    topLeft = topLeft,
+                                    size = boxSize,
+                                    style = Stroke(width = 1.4f),
+                                )
+                            }
+                            cursor += 4
+                        }
+                    }
                     // Live previews
                     if (livePoints.size >= 2 && (tool == AnnotationTool.PEN || tool == AnnotationTool.HIGHLIGHTER)) {
                         val highlighter = tool == AnnotationTool.HIGHLIGHTER

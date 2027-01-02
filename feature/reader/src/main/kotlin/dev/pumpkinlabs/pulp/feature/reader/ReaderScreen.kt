@@ -31,6 +31,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -54,6 +55,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -190,6 +192,7 @@ fun ReaderScreen(
         when {
             pendingNote != null -> pendingNote = null
             menuOpen -> menuOpen = false
+            state.searchOpen -> viewModel.closeSearch()
             state.pageJumpOpen -> viewModel.closePageJump()
             state.panel != ReaderPanel.NONE -> viewModel.closePanel()
             paletteOpen -> paletteOpen = false
@@ -199,8 +202,8 @@ fun ReaderScreen(
         }
     }
 
-    LaunchedEffect(chromeVisible, state.annotationActive, paletteOpen, state.panel, state.currentPage) {
-        if (chromeVisible && !state.annotationActive && !paletteOpen && state.panel == ReaderPanel.NONE && !EvidenceFlags.pinReaderChrome) {
+    LaunchedEffect(chromeVisible, state.annotationActive, paletteOpen, state.panel, state.currentPage, state.searchOpen) {
+        if (chromeVisible && !state.annotationActive && !paletteOpen && state.panel == ReaderPanel.NONE && !state.searchOpen && !EvidenceFlags.pinReaderChrome) {
             delay(4200)
             chromeVisible = false
         }
@@ -505,6 +508,7 @@ fun ReaderScreen(
                                 paletteOpen = !paletteOpen
                             },
                             onMode = { viewModel.setPagedMode(!state.pagedMode) },
+                            onSearch = { viewModel.openSearch() },
                             onOutline = { viewModel.openPanel(ReaderPanel.OUTLINE) },
                             onThumbs = { viewModel.openPanel(ReaderPanel.THUMBS) },
                             onBookmarks = { viewModel.openPanel(ReaderPanel.BOOKMARKS) },
@@ -654,6 +658,16 @@ fun ReaderScreen(
                             onDismiss = { viewModel.closePageJump() },
                         )
                     }
+                    if (state.searchOpen) {
+                        ReaderSearchPanel(
+                            state = state,
+                            strings = strings,
+                            palette = palette,
+                            onQuery = viewModel::setSearchQuery,
+                            onSelect = viewModel::selectSearchResult,
+                            onDismiss = viewModel::closeSearch,
+                        )
+                    }
                 }
 
                 pendingNote?.let { note ->
@@ -751,6 +765,7 @@ private fun ReaderTopBar(
     onPen: () -> Unit,
     onPalette: () -> Unit,
     onMode: () -> Unit,
+    onSearch: () -> Unit,
     onOutline: () -> Unit,
     onThumbs: () -> Unit,
     onBookmarks: () -> Unit,
@@ -818,6 +833,15 @@ private fun ReaderTopBar(
                 palette = palette,
                 onClick = onPalette,
                 active = paletteOpen,
+                size = 36.dp,
+            )
+            ReaderIconButton(
+                icon = PulpIcon.SEARCH,
+                contentDescription = strings.searchInDocument,
+                testTag = "search_button",
+                palette = palette,
+                onClick = onSearch,
+                active = state.searchOpen,
                 size = 36.dp,
             )
             ReaderIconButton(
@@ -1886,6 +1910,128 @@ private fun ThumbnailItem(
                 style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
                 color = if (selected) palette.accent else palette.inkMuted,
             )
+        }
+    }
+}
+
+@Composable
+private fun ReaderSearchPanel(
+    state: ReaderUiState,
+    strings: PulpStrings,
+    palette: ReadingPalette,
+    onQuery: (String) -> Unit,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.32f))
+            .pointerInput(Unit) { detectTapGestures { onDismiss() } },
+    ) {
+        Column(
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(22.dp))
+                .background(palette.chrome.copy(alpha = 1f))
+                .border(1.dp, palette.chromeInk.copy(alpha = 0.12f), RoundedCornerShape(22.dp))
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag("search_panel"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.chromeInk.copy(alpha = 0.06f))
+                        .border(1.dp, palette.chromeInk.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                ) {
+                    if (state.searchQuery.isEmpty()) {
+                        Text(
+                            text = strings.searchPlaceholder,
+                            color = palette.inkMuted.copy(alpha = 0.8f),
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(vertical = 10.dp),
+                        )
+                    }
+                    BasicTextField(
+                        value = state.searchQuery,
+                        onValueChange = onQuery,
+                        singleLine = true,
+                        textStyle = TextStyle(color = palette.chromeInk, fontSize = 15.sp),
+                        cursorBrush = SolidColor(palette.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).focusRequester(focusRequester).testTag("search_input"),
+                    )
+                }
+                ReaderIconButton(
+                    icon = PulpIcon.CLOSE,
+                    contentDescription = strings.closeAction,
+                    testTag = "search_close",
+                    palette = palette,
+                    onClick = onDismiss,
+                    size = 34.dp,
+                )
+            }
+            when {
+                state.searchBusy -> Text(
+                    text = strings.searchBusy,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = palette.inkMuted,
+                )
+                state.searchQuery.trim().length >= 2 && state.searchResults.isEmpty() -> Text(
+                    text = strings.searchNoResults,
+                    style = androidx.compose.material3.MaterialTheme.typography.labelMedium,
+                    color = palette.inkMuted,
+                    modifier = Modifier.testTag("search_empty"),
+                )
+                state.searchResults.isNotEmpty() -> LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(300.dp).testTag("search_results"),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    itemsIndexed(state.searchResults) { index, hit ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.chromeInk.copy(alpha = 0.05f))
+                                .clickable { onSelect(index) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("search_result_$index"),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = strings.pageLabel(hit.pageIndex + 1),
+                                style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
+                                color = palette.accent,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = hit.snippet,
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = palette.chromeInk,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+                else -> Unit
+            }
         }
     }
 }

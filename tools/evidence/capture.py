@@ -898,11 +898,25 @@ def stage8_search_phase() -> None:
     tap_tag("reflow_back", settle=1.4)
     if has_tag("search_clear"):
         tap_tag("search_clear", settle=0.8)
+    _search_library("The Art of Reading")
+    tap_desc("The Art of Reading", settle=2.6)
+    wait_for_tag("reader_root", timeout=20)
+    time.sleep(0.9)
+    tap_top("search_button", settle=1.0)
+    wait_for_tag("search_input", timeout=10)
+    type_text("reading")
+    time.sleep(2.0)
+    screenshot("reader_search_fa.png")
+    tap_tag("search_result_0", settle=1.6)
+    screenshot("reader_search_hit_fa.png")
+    tap_top("reader_back", settle=1.4)
+    if has_tag("search_clear"):
+        tap_tag("search_clear", settle=0.8)
     _reset_continue_to_pdf()
     log = dump_logcat("logcat_search.txt")
     assert_no_crash(log)
     timing = timing_lines("PulpSearch", "search_timing.txt")
-    if "text_search" not in timing:
+    if "text_search" not in timing or "doc_search" not in timing:
         raise EvidenceError(f"search timing missing: {timing.strip()[-200:]}")
 
 
@@ -1232,6 +1246,7 @@ def verify_outputs() -> None:
         "library_code_fa.png", "code_kotlin_fa.png", "code_json_fa.png",
         "code_json_tree_fa.png",
         "library_text_search_fa.png", "text_hit_open_fa.png",
+        "reader_search_fa.png", "reader_search_hit_fa.png",
         "slice1_tour.gif", "stage3_tools.gif", "stage4_reflow.gif",
     ]
     documents = ["metrics.json", "a11y.json"]

@@ -13,6 +13,7 @@ import dev.pumpkinlabs.pulp.core.common.model.AnnotationType
 import dev.pumpkinlabs.pulp.core.common.model.DocumentSummary
 import dev.pumpkinlabs.pulp.core.common.model.OutlineNode
 import dev.pumpkinlabs.pulp.core.common.model.PageSizePt
+import dev.pumpkinlabs.pulp.core.common.model.PdfSearchHit
 import dev.pumpkinlabs.pulp.core.data.AnnotationStore
 import dev.pumpkinlabs.pulp.core.data.AppLanguage
 import dev.pumpkinlabs.pulp.core.data.OpenOutcome
@@ -30,6 +31,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -82,6 +84,11 @@ data class ReaderUiState(
     val orientationLocked: Boolean = false,
     val rotationSteps: Int = 0,
     val sizeRevision: Int = 0,
+    val searchOpen: Boolean = false,
+    val searchQuery: String = "",
+    val searchResults: List<PdfSearchHit> = emptyList(),
+    val searchBusy: Boolean = false,
+    val searchHighlight: PdfSearchHit? = null,
 ) {
     /** Any tool other than SELECT captures gestures on the page (pages do not swipe). */
     val annotationActive: Boolean get() = tool != AnnotationTool.SELECT
@@ -112,6 +119,7 @@ class ReaderViewModel(
     @Volatile
     private var firstPageLogged = false
     private var progressJob: Job? = null
+    private var searchJob: Job? = null
     private val undoStack = ArrayDeque<AnnotationEdit>()
     private val redoStack = ArrayDeque<AnnotationEdit>()
     private var session: PdfSession? = null
@@ -311,6 +319,59 @@ class ReaderViewModel(
 
     fun openPageJump() {
         _state.value = _state.value.copy(pageJumpOpen = true, panel = ReaderPanel.NONE)
+    }
+
+    /** Opens the in-document text search panel. */
+    fun openSearch() {
+        _state.value = _state.value.copy(searchOpen = true, panel = ReaderPanel.NONE, pageJumpOpen = false)
+    }
+
+    /** Closes the in-document text search panel and cancels any running scan. */
+    fun closeSearch() {
+        searchJob?.cancel()
+        _state.value = _state.value.copy(searchOpen = false, searchBusy = false)
+    }
+
+    /** Searches the document text in Rust-parsed PDFium text pages within a time budget. */
+    fun setSearchQuery(query: String) {
+        _state.value = _state.value.copy(searchQuery = query)
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _state.value = _state.value.copy(searchResults = emptyList(), searchBusy = false)
+            return
+        }
+        _state.value = _state.value.copy(searchBusy = true)
+        searchJob = viewModelScope.launch {
+            delay(200)
+            val active = session ?: return@launch
+            val started = SystemClock.uptimeMillis()
+            val results = ArrayList<PdfSearchHit>()
+            val pages = _state.value.pageCount
+            var scanned = 0
+            for (page in 0 until pages) {
+                if (SystemClock.uptimeMillis() - started > SEARCH_BUDGET_MS) break
+                scanned++
+                val hits = runCatching { active.searchPage(page, trimmed, 20) }.getOrDefault(emptyList())
+                results.addAll(hits)
+                if (results.size >= MAX_SEARCH_RESULTS) break
+            }
+            if (_state.value.searchQuery.trim() != trimmed) return@launch
+            val elapsed = (SystemClock.uptimeMillis() - started).toInt()
+            Log.i(
+                "PulpSearch",
+                "doc_search query_len=${trimmed.length} hits=${results.size} pages_scanned=$scanned total_pages=$pages search_ms=$elapsed",
+            )
+            _state.value = _state.value.copy(searchResults = results, searchBusy = false)
+        }
+    }
+
+    /** Jumps to a search result page, closes the panel and highlights the hit bounds. */
+    fun selectSearchResult(index: Int) {
+        val hit = _state.value.searchResults.getOrNull(index) ?: return
+        searchJob?.cancel()
+        _state.value = _state.value.copy(searchOpen = false, searchBusy = false, searchHighlight = hit)
+        jumpToPage(hit.pageIndex)
     }
 
     fun closePageJump() {
@@ -758,6 +819,9 @@ class ReaderViewModel(
     companion object {
         private const val MAX_HISTORY = 80
         private val zoomMemory = ConcurrentHashMap<String, ZoomState>()
+
+        private const val SEARCH_BUDGET_MS = 2_500L
+        private const val MAX_SEARCH_RESULTS = 200
 
         /** Uptime of the library tap that opened this reader (for tap-to-first-page evidence). */
         @Volatile

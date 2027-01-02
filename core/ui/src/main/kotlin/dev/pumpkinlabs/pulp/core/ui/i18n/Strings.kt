@@ -217,6 +217,10 @@ interface PulpStrings {
     // Full-text search (stage 08)
     val textResultsTitle: String
     fun pageLabel(page: Int): String
+    val searchInDocument: String
+    val searchPlaceholder: String
+    val searchNoResults: String
+    val searchBusy: String
 }
 
 private fun formatBadge(mimeType: String?): String = when (mimeType?.lowercase()?.substringBefore(';')?.trim()) {
@@ -514,6 +518,10 @@ class FaStrings : PulpStrings {
 
     override val textResultsTitle = "در متن سندها"
     override fun pageLabel(page: Int): String = "صفحهٔ ${num(page)}"
+    override val searchInDocument = "جستجو در سند"
+    override val searchPlaceholder = "جستجو در متن…"
+    override val searchNoResults = "چیزی پیدا نشد"
+    override val searchBusy = "در حال جستجو…"
 }
 
 class EnStrings : PulpStrings {
@@ -747,6 +755,10 @@ class EnStrings : PulpStrings {
 
     override val textResultsTitle = "In document text"
     override fun pageLabel(page: Int): String = "Page $page"
+    override val searchInDocument = "Search in document"
+    override val searchPlaceholder = "Search text…"
+    override val searchNoResults = "No matches"
+    override val searchBusy = "Searching…"
 }
 
 val LocalPulpStrings = compositionLocalOf<PulpStrings> { FaStrings() }
